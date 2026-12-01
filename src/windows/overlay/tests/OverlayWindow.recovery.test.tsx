@@ -30,7 +30,7 @@ vi.mock("../timeline/Timeline", () => ({ Timeline: () => null }));
 
 // Node URL avoids Vite rewriting a stylesheet URL to its browser asset path.
 const initial = useStore.getState();
-const failure = "The Tencent Cloud realtime translation connection stopped responding.";
+const failure = "The OpenAI Realtime Translation connection stopped responding.";
 let root: Root, host: HTMLDivElement;
 let pointer: (point: OverlayPointerMotion) => void;
 let previousHitTest: PropertyDescriptor | undefined;
@@ -53,7 +53,7 @@ beforeEach(() => {
   Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => host });
   setStoredUiLanguage("en");
   useStore.setState({ ...initial,
-    settings: { ...initial.settings, activeProfileId: "configured", profiles: [{ id: "configured", provider: "alibabaCloud", name: "Configured service", credentialState: "present" }], isOverlayLocked: false, subtitleBlendsWithBackground: false,
+    settings: { ...initial.settings, activeProfileId: "configured", profiles: [{ id: "configured", provider: "customOpenAIASR", name: "Configured service", credentialState: "present", speechCredentialState: "present", textCredentialState: "present", textTranslation: "openAICompatible" }], isOverlayLocked: false, subtitleBlendsWithBackground: false,
       subtitleBackgroundOpacity: 75, pulseAnimation: false, subtitleAnimation: false },
     session: { ...initial.session, status: { kind: "error", message: failure },
       isActive: false, isPaused: false, isOverlayCollapsed: false },

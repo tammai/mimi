@@ -6,9 +6,9 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { diagnosticCopy, profileErrorMessage } from "../../../../lib/providers/connectionDiagnostics";
-import { speechLanguageGuidance, targetLanguageOptionLabel } from "../../../../lib/providers/speechLanguageGuidance";
+import { speechLanguageGuidance } from "../../../../lib/providers/speechLanguageGuidance";
 import { I18N, UI_LANGUAGES, providerDisplayName, setStoredUiLanguage } from "../../../../lib/i18n";
-import { openAlibabaSetupPage, openTextTranslationSetupPage, openServiceSetupPage, getAppleSpeechSupport, prepareAppleSpeechLanguage, profileCredentialEditorState, profileRevealCredential, testProfileConnection } from "../../../../lib/ipc";
+import { openTextTranslationSetupPage, openServiceSetupPage, getAppleSpeechSupport, prepareAppleSpeechLanguage, profileCredentialEditorState, profileRevealCredential, testProfileConnection } from "../../../../lib/ipc";
 import { SERVICE_PROVIDERS, sourceLanguagesForSettings, targetLanguagesForSettings } from "../../../../lib/providers/providerCapabilities";
 import { SOURCE_LANGUAGE_DISPLAY_NAMES, TARGET_LANGUAGE_DISPLAY_NAMES } from "../../../../lib/types";
 import type { AppleSpeechSupport, ServiceProfile, SettingsSnapshot } from "../../../../lib/types";
@@ -22,9 +22,9 @@ const actions = vi.hoisted(() => ({
 }));
 const boot = vi.hoisted(() => ({ initializationStatus: "ready" as "ready" | "loading" | "error", initializationError: null as "timeout" | "unavailable" | null, init: vi.fn(), nativeSettings: null as SettingsSnapshot | null }));
 vi.mock("../../../../lib/store", () => ({ useStore: (select: (state: typeof actions & typeof boot & { settings: { windowsAudioSource?: string }; session: { isActive: boolean; isPaused: boolean } }) => unknown) => select({ ...actions, ...boot, settings: boot.nativeSettings ?? { windowsAudioSource: "" }, session: { isActive: false, isPaused: false } }) }));
-vi.mock("../../../../lib/ipc", () => ({ isTauri: false, openAlibabaSetupPage: vi.fn(), openTextTranslationSetupPage: vi.fn(), openServiceSetupPage: vi.fn(), getAppleSpeechSupport: vi.fn(), prepareAppleSpeechLanguage: vi.fn(), testProfileConnection: vi.fn(), profileRevealCredential: vi.fn(), profileCredentialEditorState: vi.fn(), setOverlayPointerCursor: vi.fn() }));
+vi.mock("../../../../lib/ipc", () => ({ isTauri: false, openTextTranslationSetupPage: vi.fn(), openServiceSetupPage: vi.fn(), getAppleSpeechSupport: vi.fn(), prepareAppleSpeechLanguage: vi.fn(), testProfileConnection: vi.fn(), profileRevealCredential: vi.fn(), profileCredentialEditorState: vi.fn(), setOverlayPointerCursor: vi.fn() }));
 
-const profile: ServiceProfile = { id: "synthetic", name: "Alibaba", provider: "alibabaCloud", credentialState: "unavailable" };
+const profile: ServiceProfile = { id: "synthetic", name: "Custom", provider: "customOpenAIASR", credentialState: "unavailable" };
 const settings: SettingsSnapshot = {
   profiles: [profile], activeProfileId: profile.id, sourceLanguage: "auto", targetLanguage: "zh",
   translationMode: "turbo", fontSize: 18, subtitleBackgroundOpacity: 80, subtitleColor: "white", subtitleAlignment: "center",
@@ -32,7 +32,6 @@ const settings: SettingsSnapshot = {
   showSubtitleDividers: false,
   subtitleBlendsWithBackground: false, isOverlayLocked: false, uiLanguage: "en",
   retainSessionHistory: false, recordSessionAudio: false, audioInput: "system", windowsAudioSource: "", systemAudioTarget: { kind: "system" }, showInDock: false,
-  networkProxy: { mode: "system", url: null },
 };
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
@@ -42,7 +41,6 @@ beforeEach(() => {
   vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla Linux");
   for (const action of Object.values(actions)) action.mockReset();
   vi.mocked(openServiceSetupPage).mockReset().mockResolvedValue(undefined);
-  vi.mocked(openAlibabaSetupPage).mockReset().mockResolvedValue(undefined);
   vi.mocked(openTextTranslationSetupPage).mockReset().mockResolvedValue(undefined);
   vi.mocked(testProfileConnection).mockReset();
   vi.mocked(profileRevealCredential).mockReset();
@@ -99,7 +97,7 @@ it("keeps the profile heading and owned name aligned after newer settings arrive
 });
 
 it("opens a distinct configuration copy without selecting or revealing credentials", async () => {
-  const copy = { ...profile, id: "synthetic-copy", name: "Alibaba (copy)" };
+  const copy = { ...profile, id: "synthetic-copy", name: "Custom (copy)" };
   const snapshot = { ...settings, profiles: [profile, copy] };
   actions.duplicateProfile.mockResolvedValue(snapshot);
   await render();
@@ -280,43 +278,8 @@ it("blocks a deletion confirmation if a session starts while the dialog is open"
   expect(actions.deleteProfile).not.toHaveBeenCalled();
 });
 
-it.each([undefined, "localFile"] as const)("saves the Alibaba text model for %s profiles without changing credentials", async credentialStorage => {
-  const ready = { ...profile, credentialState: "present" as const, credentialStorage };
-  const initial = { ...settings, profiles: [ready] };
-  const changed = { ...initial, profiles: [{ ...ready, qwenMtModel: "flash" as const }] };
-  actions.updateProfile.mockResolvedValue(changed);
-  await render(initial);
-  await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
-  const picker = host.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="Translation model"]')!;
-  expect(picker.textContent).toBe("Qwen-MT Lite（fast · streaming）");
-  await act(async () => picker.click());
-  const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
-  expect(options.map(option => option.textContent)).toEqual(["Qwen-MT Lite（fast · streaming）", "Qwen-MT Flash（balanced · streaming）", "Qwen-MT Plus（quality · full text）"]);
-  await act(async () => options[1].click());
-  expect(actions.updateProfile).toHaveBeenCalledExactlyOnceWith(ready.id, undefined, { qwenMtModel: "flash" });
-  expect(actions.saveProfileCredentials).not.toHaveBeenCalled();
-  expect(actions.selectProfile).not.toHaveBeenCalled();
-  await render(changed);
-  expect(host.querySelector('[role="combobox"][aria-label="Translation model"]')!.textContent).toBe("Qwen-MT Flash（balanced · streaming）");
-  expect(document.querySelector('.settings-toast')).toBeNull();
-});
 
-it("keeps the saved model and reports a failed model save through the toast", async () => {
-  actions.updateProfile.mockRejectedValue(new Error("synthetic-private-error"));
-  await render({ ...settings, profiles: [{ ...profile, credentialState: "present" }] });
-  await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
-  await act(async () => host.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="Translation model"]')!.click());
-  const plus = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(option => option.textContent === "Qwen-MT Plus（quality · full text）")!;
-  await act(async () => plus.click());
-  expect(host.querySelector('[role="combobox"][aria-label="Translation model"]')!.textContent).toBe("Qwen-MT Lite（fast · streaming）");
-  expect(document.body.textContent).toContain("Could not save the translation model. Try again.");
-  expect(document.body.textContent).not.toContain("synthetic-private-error");
-});
 
-it.each([false, true])("disables the model picker while subtitles are active (paused=%s)", async paused => {
-  await act(async () => root.render(<ServiceProfiles settings={settings} sessionIsActive={!paused} sessionIsPaused={paused} profileEditorRequest={1} />));
-  expect(host.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="Translation model"]')!.disabled).toBe(true);
-});
 
 const appleSupport: AppleSpeechSupport = { available: true, languages: [{ sourceLanguage: "en" as const, locale: "en-US", installed: false, status: "supported" }, { sourceLanguage: "ja" as const, locale: "ja-JP", installed: true }] };
 const appleProfile: ServiceProfile = { id: "apple", name: "Apple Speech", provider: "appleSpeech", credentialState: "missing", speechCredentialState: "missing", textCredentialState: "missing", textTranslation: "followService" };
@@ -344,12 +307,11 @@ function appleSettings(): SettingsSnapshot {
   return { ...settings, profiles: [appleProfile], activeProfileId: appleProfile.id, sourceLanguage: "en", targetLanguage: "original", languageCapabilities: { profileId: appleProfile.id, provider: "appleSpeech", textTranslation: "followService", targetLanguage: "original", sourceLanguages: ["en", "ja"], targetLanguages: ["original"] } };
 }
 
-it("shows no network proxy or credential form for Apple recognition plus Apple translation", async () => {
+it("shows no credential form for Apple recognition plus Apple translation", async () => {
   vi.mocked(getAppleSpeechSupport).mockResolvedValue(appleSupport);
   const native = { ...appleProfile, textTranslation: "apple" as const, credentialState: "present" as const, textCredentialState: "present" as const };
   await render({ ...appleSettings(), targetLanguage: "zh", profiles: [native], languageCapabilities: { profileId: native.id, provider: native.provider, textTranslation: "apple", targetLanguage: "zh", sourceLanguages: ["en"], targetLanguages: ["original", "zh", "en"] } });
   await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
-  expect(host.querySelector(".service-proxies")).toBeNull();
   expect(host.querySelector<HTMLInputElement>('input[type="password"]')?.value ?? "").toBe("");
   expect(profileCredentialEditorState).not.toHaveBeenCalled();
   expect(profileRevealCredential).not.toHaveBeenCalled();
@@ -376,28 +338,7 @@ it("does not bind active language controls to an inactive Apple configuration", 
   expect(host.querySelector(".apple-translation-language-controls")).toBeNull();
 });
 
-it("retains only the recognition proxy when Alibaba uses local Apple translation", async () => {
-  await render({ ...settings, sourceLanguage: "en", profiles: [{ ...profile, credentialState: "present", speechCredentialState: "present", textCredentialState: "present", textTranslation: "apple" }] });
-  await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
-  expect(host.querySelectorAll(".service-proxies .network-proxy-form")).toHaveLength(1);
-  expect(host.querySelector(".service-proxies")?.textContent).toContain(I18N.settings.speechRecognition);
-  expect(host.querySelector(".service-proxies")?.textContent).not.toContain(I18N.settings.textTranslationLabel);
-});
 
-it("announces a local Apple route save without claiming credentials were stored", async () => {
-  const native = { ...profile, credentialState: "missing" as const, speechCredentialState: "present" as const, textTranslation: "apple" as const };
-  const snapshot = { ...settings, sourceLanguage: "en" as const, profiles: [native] };
-  actions.saveProfileCredentials.mockResolvedValue(snapshot);
-  actions.selectProfile.mockResolvedValue(snapshot);
-  await render(snapshot);
-  await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
-  await click(I18N.settings.saveAndUse);
-  expect(actions.saveProfileCredentials).toHaveBeenCalledExactlyOnceWith(native.id, {
-    kind: "alibabaTranslation", apiKey: "", textTranslation: "apple", endpoint: "", token: "", model: "",
-  });
-  expect(document.body.textContent).toContain(I18N.settings.translationConfigurationSaved);
-  expect(document.body.textContent).not.toContain(I18N.settings.credentialsSaved);
-});
 
 it("offers Apple only after this Mac reports availability and does not create it on preview", async () => {
   let resolve!: (value: typeof appleSupport) => void;
@@ -435,7 +376,7 @@ it("keeps a saved Apple profile editable but unusable on an unsupported device",
   expect(actions.selectProfile).not.toHaveBeenCalled();
 });
 
-it.each(["zh", "en", "ja"] as const)("shows local Apple resources and independent stage controls without speech credentials in %s", async language => {
+it.each(["en", "ja"] as const)("shows local Apple resources and independent stage controls without speech credentials in %s", async language => {
   setStoredUiLanguage(language);
   vi.mocked(getAppleSpeechSupport).mockResolvedValue(appleSupport);
   await render(appleSettings());
@@ -446,7 +387,6 @@ it.each(["zh", "en", "ja"] as const)("shows local Apple resources and independen
   expect(host.textContent).toContain(I18N.settings.appleSpeechNotInstalled);
   expect(host.textContent).toContain(I18N.settings.checkSpeechRecognition);
   expect(host.textContent).not.toContain(I18N.settings.checkTextTranslation);
-  expect(host.querySelectorAll(".service-proxies .network-proxy-form").length).toBeLessThanOrEqual(1);
   expect(host.querySelector("#translation-languages")).toBeNull();
   expect(host.querySelectorAll(`[role="combobox"][aria-label="${I18N.settings.sourceLanguage}"]`)).toHaveLength(1);
   expect(host.textContent).toContain(I18N.settings.appleSpeechDownloadAndUse);
@@ -542,7 +482,7 @@ it("discards late Apple support failures after leaving the service surface", asy
   expect(host.querySelector(".settings-toast")).toBeNull();
 });
 it("shows a custom speech profile as ready for Original even when its independent translation key is missing", async () => {
-  const custom: ServiceProfile = { ...profile, provider: "customDashScopeASR", credentialState: "missing", speechCredentialState: "present", textCredentialState: "missing", textTranslation: "deepL" };
+  const custom: ServiceProfile = { ...profile, provider: "customOpenAIASR", credentialState: "missing", speechCredentialState: "present", textCredentialState: "missing", textTranslation: "deepL" };
   await render({ ...settings, targetLanguage: "original", profiles: [custom] });
   expect(host.querySelector(".service-row__heading .settings-help-control")).toBeNull();
   expect(host.querySelector(".service-row__state")).toBeNull();
@@ -581,7 +521,7 @@ it("keeps local-file translation configuration editable", async () => {
   const save = host.querySelector<HTMLButtonElement>('.service-stages button[type="submit"]')!;
   expect(save.disabled).toBe(false);
   await act(async () => save.click());
-  expect(actions.saveProfileCredentials).toHaveBeenCalledExactlyOnceWith(regular.id, { kind: "alibabaTranslation", apiKey: "", textTranslation: "chatMock", endpoint: "http://127.0.0.1:8000/v1", token: "", model: "synthetic-chat-model" });
+  expect(actions.saveProfileCredentials).toHaveBeenCalledExactlyOnceWith(regular.id, { kind: "textTranslation", textTranslation: "chatMock", endpoint: "http://127.0.0.1:8000/v1", token: "", model: "synthetic-chat-model" });
   expect(actions.selectProfile).toHaveBeenCalledExactlyOnceWith(regular.id);
 });
 async function click(label: string) {
@@ -603,16 +543,11 @@ async function change(selector: string, value: string) {
     node.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
-async function chooseCustomTranslation() {
-  await act(async () => host.querySelector<HTMLButtonElement>('.service-stage--translation [role="combobox"]')!.click());
-  const custom = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(node => node.textContent === I18N.settings.textTranslationCustom)!;
-  await act(async () => custom.click());
-}
 async function submit() {
   await act(async () => host.querySelector(".credential-form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
 }
 
-it.each(["zh", "en", "ja"] as const)("omits normal credential status and keeps actionable credential problems visible in %s", async language => {
+it.each(["en", "ja"] as const)("omits normal credential status and keeps actionable credential problems visible in %s", async language => {
   setStoredUiLanguage(language);
   for (const [credentialState, label] of [["present", I18N.settings.credentialPresent], ["missing", I18N.settings.credentialMissing], ["unavailable", I18N.settings.credentialUnavailable]] as const) {
     await renderList({ ...settings, profiles: [{ ...profile, credentialState }] });
@@ -650,13 +585,13 @@ it.each(["timeout", "unavailable"] as const)("shows loading or a retryable %s wi
   expect(testProfileConnection).not.toHaveBeenCalled();
 });
 
-it.each(["zh", "en", "ja"] as const)("previews a provider and leaves settings unchanged when cancelled in %s", async language => {
+it.each(["en", "ja"] as const)("previews a provider and leaves settings unchanged when cancelled in %s", async language => {
   setStoredUiLanguage(language);
   await render();
   await click(I18N.settings.addProfile);
   const options = [...host.querySelectorAll<HTMLButtonElement>(".provider-option")];
   expect(options.map(option => option.dataset.provider)).toEqual(SERVICE_PROVIDERS.filter(provider => provider !== "appleSpeech"));
-  expect(options.slice(-2).map(option => option.dataset.provider)).toEqual(["customDashScopeASR", "customOpenAIASR"]);
+  expect(options.slice(-1).map(option => option.dataset.provider)).toEqual(["customOpenAIASR"]);
   expect(host.querySelector(".provider-picker small, .provider-picker p")).toBeNull();
   expect(host.querySelector(".provider-picker__heading .settings-help-control")).toBeNull();
   expect(host.querySelector('.provider-option[data-provider="customOpenAIASR"]')?.parentElement?.querySelector(".settings-help-control__description")?.textContent).toBe(I18N.settings.customSpeechDescription);
@@ -667,7 +602,7 @@ it.each(["zh", "en", "ja"] as const)("previews a provider and leaves settings un
   await click(I18N.settings.cancel);
   expect(document.querySelector(".provider-picker__preview")).toBeNull();
   expect(host.querySelectorAll(".provider-option")).toHaveLength(SERVICE_PROVIDERS.length - 1);
-  await previewProvider("alibabaCloud");
+  await previewProvider("googleGeminiLive");
   await click(I18N.settings.cancel);
   expect(document.querySelector('[role="alertdialog"], [role="dialog"]')).toBeNull();
   expect(actions.createProfile).not.toHaveBeenCalled();
@@ -819,7 +754,7 @@ it("discards an unflushed name when a settings event removes its profile before 
 it("allows cancelling a provider preview after the session starts while keeping creation blocked", async () => {
   await render();
   await click(I18N.settings.addProfile);
-  await previewProvider("alibabaCloud");
+  await previewProvider("googleGeminiLive");
   await act(async () => root.render(<><ServiceProfiles settings={settings} sessionIsActive sessionStatusKind="listening" /><SettingsToastRegion /></>));
   const dialog = document.querySelector('[role="dialog"]')!;
   expect(dialog.querySelector('.settings-feedback[data-tone="info"]')?.textContent).toBe(I18N.settings.profileCreateRequiresStop);
@@ -839,7 +774,7 @@ it("keeps provider-picker and preview cancellation blocked only while creation i
   actions.createProfile.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }));
   await render();
   await click(I18N.settings.addProfile);
-  await previewProvider("alibabaCloud");
+  await previewProvider("googleGeminiLive");
   await click(I18N.settings.confirmAddProfile);
   expect(host.querySelector<HTMLButtonElement>(".provider-picker__heading button.settings-link")?.disabled).toBe(true);
   expect(document.querySelector('.settings-feedback[data-tone="info"]')).toBeNull();
@@ -857,7 +792,7 @@ it("keeps provider-picker and preview cancellation blocked only while creation i
 });
 
 it("creates the selected provider only after confirmation and opens the created profile", async () => {
-  const provider = "customDashScopeASR" as const;
+  const provider = "customOpenAIASR" as const;
   const created: ServiceProfile = { id: "created-synthetic", provider, name: providerDisplayName(provider), credentialState: "missing" };
   const next = { ...settings, profiles: [...settings.profiles, created] };
   actions.createProfile.mockResolvedValue(next);
@@ -935,7 +870,7 @@ it("guards duplicate confirmation synchronously and keeps a failed provider prev
   expect(host.querySelector(".provider-picker")).toBeNull();
 });
 
-it.each(["alibabaCloud", "customDashScopeASR", "customOpenAIASR"] as const)("checks %s recognition and translation separately and retains each stage's own outcome", async provider => {
+it.each(["customOpenAIASR"] as const)("checks %s recognition and translation separately and retains each stage's own outcome", async provider => {
   const configured: ServiceProfile = { ...profile, provider, credentialState: "present", speechCredentialState: "present", textCredentialState: "present", textTranslation: "deepLX" };
   vi.mocked(testProfileConnection).mockResolvedValueOnce({ credential: "present", service: "available", reason: null, elapsedMs: 123 })
     .mockResolvedValueOnce({ credential: "present", service: "unavailable", reason: "authenticationRejected", elapsedMs: 456 });
@@ -961,7 +896,7 @@ it("does not publish a late translation check into a subsequent recognition chec
   let finishSpeech!: (result: Awaited<ReturnType<typeof testProfileConnection>>) => void;
   vi.mocked(testProfileConnection).mockImplementationOnce(() => new Promise(resolve => { finishText = resolve; }))
     .mockImplementationOnce(() => new Promise(resolve => { finishSpeech = resolve; }));
-  await render({ ...settings, profiles: [{ ...profile, credentialState: "present", textTranslation: "deepLX" }] });
+  await render({ ...settings, profiles: [{ ...profile, credentialState: "present", speechCredentialState: "present", textCredentialState: "present", textTranslation: "deepLX" }] });
   await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
   await click(I18N.settings.checkTextTranslation);
   await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
@@ -981,7 +916,7 @@ it("does not publish a late translation check into a subsequent recognition chec
 
 it("waits for required draft fields and checks them without saving while leaving recognition available", async () => {
   vi.mocked(testProfileConnection).mockResolvedValue({ credential: "present", service: "available", reason: null });
-  await render({ ...settings, profiles: [{ ...profile, credentialState: "present", textTranslation: "deepLX" }] });
+  await render({ ...settings, profiles: [{ ...profile, credentialState: "present", speechCredentialState: "present", textCredentialState: "present", textTranslation: "deepLX" }] });
   await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
   await click(I18N.settings.checkTextTranslation);
   const textCheck = host.querySelector<HTMLDivElement>(".service-stage--translation .connection-check")!;
@@ -1002,7 +937,7 @@ it("waits for required draft fields and checks them without saving while leaving
   expect(textCheck.querySelector<HTMLButtonElement>("button.settings-button")!.disabled).toBe(false);
   await click(I18N.settings.checkTextTranslation);
   expect(testProfileConnection).toHaveBeenLastCalledWith(profile.id, "text", {
-    kind: "alibabaTranslation", apiKey: "", textTranslation: "deepL", endpoint: "", token: "synthetic-draft-key", model: "",
+    kind: "textTranslation", textTranslation: "deepL", endpoint: "", token: "synthetic-draft-key", model: "",
   });
   expect(textCheck.querySelector('[data-tone="success"]')).not.toBeNull();
   await change('input[id$="-token"]', "synthetic-new-key");
@@ -1053,13 +988,13 @@ it("guards repeated clicks synchronously and clears the deadline when the check 
 
 it("clears an old-route connection result without replacing an unsaved credential or name draft", async () => {
   vi.mocked(testProfileConnection).mockResolvedValue({ credential: "present", service: "available", reason: null });
-  const snapshot = { ...settings, profiles: [{ ...profile, credentialState: "present" as const }] };
+  const snapshot = { ...settings, profiles: [{ ...profile, provider: "openAIRealtime" as const, credentialState: "present" as const }] };
   await render(snapshot); await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
   await click(diagnosticCopy().test);
   expect(host.querySelector(".connection-check .settings-feedback")?.textContent).toBe(diagnosticCopy().available);
   await change('.credential-panel input[type="password"]', "synthetic-unsaved-key");
   await change(".service-detail__name input", "Unsaved name");
-  await render({ ...snapshot, networkProxy: { mode: "direct", url: null } });
+  await render({ ...snapshot, profiles: [{ ...snapshot.profiles[0]!, speechTranslationMode: "asrMt" as const }] });
   expect(host.querySelector(".connection-check .settings-feedback")).toBeNull();
   expect(host.querySelector<HTMLInputElement>('.credential-panel input[type="password"]')!.value).toBe("synthetic-unsaved-key");
   expect(host.querySelector<HTMLInputElement>(".service-detail__name input")!.value).toBe("Unsaved name");
@@ -1067,13 +1002,13 @@ it("clears an old-route connection result without replacing an unsaved credentia
   expect(actions.saveProfileCredentials).not.toHaveBeenCalled();
 });
 
-it("rejects a late check from the old proxy and only checks the new route after a manual retry", async () => {
+it("rejects a late check from the old route and only checks the new route after a manual retry", async () => {
   let finish!: (result: Awaited<ReturnType<typeof testProfileConnection>>) => void;
   vi.mocked(testProfileConnection).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
     .mockResolvedValueOnce({ credential: "present", service: "available", reason: null });
   await render(); await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
   await click(diagnosticCopy().test);
-  await render({ ...settings, networkProxy: { mode: "direct", url: null } });
+  await render({ ...settings, profiles: [{ ...profile, speechTranslationMode: "asrMt" }] });
   await act(async () => { finish({ credential: "present", service: "unavailable", reason: "unreachable" }); });
   expect(host.querySelector(".connection-check .settings-feedback")).toBeNull();
   expect(host.querySelector<HTMLButtonElement>(".connection-check button")!.disabled).toBe(false);
@@ -1083,17 +1018,17 @@ it("rejects a late check from the old proxy and only checks the new route after 
   expect(testProfileConnection).toHaveBeenCalledTimes(2);
 });
 
-it("releases a timed-out old-route check without claiming the new proxy timed out", async () => {
+it("releases a timed-out old-route check without claiming the new route timed out", async () => {
   vi.useFakeTimers(); vi.mocked(testProfileConnection).mockImplementation(() => new Promise(() => {}));
   await render(); await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
-  await click(diagnosticCopy().test); await render({ ...settings, networkProxy: { mode: "direct", url: null } });
+  await click(diagnosticCopy().test); await render({ ...settings, profiles: [{ ...profile, speechTranslationMode: "asrMt" }] });
   await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
   expect(host.querySelector(".connection-check .settings-feedback")).toBeNull();
   expect(host.querySelector<HTMLButtonElement>(".connection-check button")!.disabled).toBe(false);
   expect(testProfileConnection).toHaveBeenCalledOnce();
 });
 
-it.each(["zh", "en", "ja"] as const)("groups the service identity, credential state and existing actions without hiding them in %s", async (language) => {
+it.each(["en", "ja"] as const)("groups the service identity, credential state and existing actions without hiding them in %s", async (language) => {
   setStoredUiLanguage(language);
   await render({ ...settings, profiles: [{ ...profile, provider: "openAIRealtime", credentialState: "present" }] });
   await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
@@ -1129,16 +1064,16 @@ it.each(["zh", "en", "ja"] as const)("groups the service identity, credential st
   expect(profileRevealCredential).not.toHaveBeenCalled();
 });
 
-it.each(["zh", "en", "ja"] as const)("shows a default provider name once and keeps custom names distinct in %s", async (language) => {
+it.each(["en", "ja"] as const)("shows a default provider name once and keeps custom names distinct in %s", async (language) => {
   setStoredUiLanguage(language);
-  const providerName = providerDisplayName("alibabaCloud");
+  const providerName = providerDisplayName("customOpenAIASR");
   await renderList({ ...settings, profiles: [{ ...profile, name: providerName }, { ...profile, id: "custom", name: "Custom configuration" }] });
   const rows = [...host.querySelectorAll(".service-row")];
   expect(rows[0].querySelector(".service-row__copy strong")?.textContent).toBe(providerName);
   expect(rows[0].querySelector(".service-row__provider")).toBeNull();
   expect(rows[1].querySelector(".service-row__copy strong")?.textContent).toBe("Custom configuration");
   expect(rows[1].querySelector(".service-row__provider")).toBeNull();
-  expect(rows[1].querySelector(".provider-icon")?.getAttribute("data-provider")).toBe("alibabaCloud");
+  expect(rows[1].querySelector(".provider-icon")?.getAttribute("data-provider")).toBe("customOpenAIASR");
   expect(rows.some(row => !!row.querySelector(".service-row__copy small"))).toBe(false);
   expect(rows.every((row) => !!row.querySelector(".service-row__main") && !!row.querySelector(".service-row__edit"))).toBe(true);
   await renderList({ ...settings, profiles: [{ ...profile, name: providerName, textTranslation: "deepL" }] });
@@ -1166,12 +1101,12 @@ it("autosaves a name without a save button, stealing focus or touching a credent
   expect(actions.saveProfileCredentials).not.toHaveBeenCalled();
 });
 
-it.each(["openAIRealtime", "volcanoEngine", "tencentCloud", "baiduTranslate"] as const)("makes supported %s languages directly selectable in the active service", async (provider) => {
+it.each(["openAIRealtime", "googleGeminiLive", "xAIRealtime"] as const)("makes supported %s languages directly selectable in the active service", async (provider) => {
   const snapshot = { ...settings, profiles: [{ ...profile, provider }] };
   await act(async () => root.render(<ProfileLanguageSettings settings={snapshot} />));
   for (const [label, names] of [
     [I18N.settings.sourceLanguage, sourceLanguagesForSettings(snapshot).map(speechLanguageGuidance(snapshot).optionLabel)],
-    [I18N.settings.translateTo, targetLanguagesForSettings(snapshot).map(language => targetLanguageOptionLabel(snapshot, language))],
+    [I18N.settings.translateTo, targetLanguagesForSettings(snapshot).map(language => TARGET_LANGUAGE_DISPLAY_NAMES[language])],
   ] as const) {
     const picker = host.querySelector<HTMLButtonElement>(`#translation-languages [role="combobox"][aria-label="${label}"]`)!;
     if (names.length === 1) {
@@ -1191,7 +1126,7 @@ it.each(["openAIRealtime", "volcanoEngine", "tencentCloud", "baiduTranslate"] as
 it.each(["deepL", "deepLX", "openAICompatible", "chatMock"] as const)("keeps %s choices scoped to the actual translation route", async (textTranslation) => {
   const snapshot = { ...settings, profiles: [{ ...profile, textTranslation }] };
   await act(async () => root.render(<ProfileLanguageSettings settings={snapshot} />));
-  const targets = targetLanguagesForSettings(snapshot).map(language => targetLanguageOptionLabel(snapshot, language));
+  const targets = targetLanguagesForSettings(snapshot).map(language => TARGET_LANGUAGE_DISPLAY_NAMES[language]);
   expect(host.querySelectorAll("#translation-languages [role=combobox]")).toHaveLength(2);
   await act(async () => host.querySelector<HTMLButtonElement>(`#translation-languages [role="combobox"][aria-label="${I18N.settings.translateTo}"]`)!.click());
   expect([...document.querySelectorAll('[role="option"]')].map(option => option.textContent)).toEqual(targets);
@@ -1254,44 +1189,6 @@ it("reveals an existing key in its original editable input without treating view
   expect(actions.saveProfileCredentials).not.toHaveBeenCalled();
 });
 
-it.each(["credential_service_unavailable", "credential_store_access_denied", "credential_store_unavailable"])("retains unsaved Alibaba edits after %s and subsequent connection checks", async (error) => {
-  actions.saveProfileCredentials.mockRejectedValue(error);
-  await render();
-  await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
-  await change('input[type="password"]', "synthetic-asr");
-  await chooseCustomTranslation();
-  await change('.service-stage--translation input[id$="-endpoint"]', "https://example.com/translate");
-  await change('input[id$="-token"]', "synthetic-token");
-  await submit();
-  expect(actions.selectProfile).not.toHaveBeenCalled();
-  expect(host.querySelector('.settings-feedback[data-tone="error"]')?.textContent).toBe(profileErrorMessage(error));
-
-  for (const [credential, reason] of [["serviceUnavailable", "credentialsServiceUnavailable"], ["accessDenied", "credentialsAccessDenied"], ["missing", "credentialsMissing"]] as const) {
-    vi.mocked(testProfileConnection).mockResolvedValue({ credential, service: "unavailable", reason });
-    await click(diagnosticCopy("linux").test);
-    expect(testProfileConnection).toHaveBeenLastCalledWith(profile.id, "speech", {
-      kind: "alibabaTranslation", apiKey: "synthetic-asr", textTranslation: "followService", endpoint: "", token: "", model: "",
-    });
-    expect(host.querySelector(".connection-check .settings-feedback")?.textContent).toBe(`${diagnosticCopy("linux").unavailable}: ${diagnosticCopy("linux").reasons[reason]}`);
-    expect(host.querySelector<HTMLInputElement>('input[type="password"]')!.value).toBe("synthetic-asr");
-    expect(host.querySelector<HTMLInputElement>('input[id$="-token"]')!.value).toBe("synthetic-token");
-    expect(host.querySelector<HTMLInputElement>('.service-stage--translation input[id$="-endpoint"]')!.value).toBe("https://example.com/translate");
-    expect(host.querySelector('.service-stage--translation [role="combobox"]')!.textContent).toBe(I18N.settings.textTranslationCustom);
-    expect(host.querySelector("select")).toBeNull();
-    expect(host.querySelector<HTMLButtonElement>('.credential-form button[type="submit"]')!.disabled).toBe(false);
-  }
-
-  // A recoverable status refresh must also keep the existing write-only draft.
-  await render({ ...settings, profiles: [{ ...profile, credentialState: "missing" }] });
-  await submit();
-  expect(actions.saveProfileCredentials).toHaveBeenLastCalledWith(profile.id, {
-    kind: "alibabaTranslation", model: "", apiKey: "synthetic-asr", textTranslation: "deepLX",
-    endpoint: "https://example.com/translate", token: "synthetic-token",
-  });
-  expect(actions.saveProfileCredentials).toHaveBeenCalledTimes(2);
-  expect(host.textContent).not.toContain("synthetic-asr");
-  expect(host.textContent).not.toContain("synthetic-token");
-});
 
 it("shows the same platform-aware storage guidance for other service profiles", async () => {
   await render({ ...settings, profiles: [{ ...profile, provider: "openAIRealtime" }] });
@@ -1310,7 +1207,7 @@ it("replaces generic storage guidance with the failed save error", async () => {
   expect(host.querySelector('.credential-unavailable[role="status"]')).toBeNull();
 });
 
-it.each(["alibabaCloud", "openAIRealtime"] as const)("keeps an unsaved %s key visible when a connection check recovers stored credentials", async (provider) => {
+it.each(["openAIRealtime"] as const)("keeps an unsaved %s key visible when a connection check recovers stored credentials", async (provider) => {
   await render({ ...settings, profiles: [{ ...profile, provider }] });
   await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
   await change('input[type="password"]', "synthetic-unsaved-replacement");
@@ -1327,9 +1224,7 @@ it.each(["alibabaCloud", "openAIRealtime"] as const)("keeps an unsaved %s key vi
   actions.saveProfileCredentials.mockResolvedValue(recovered);
   actions.selectProfile.mockResolvedValue(recovered);
   await submit();
-  expect(actions.saveProfileCredentials).toHaveBeenCalledExactlyOnceWith(profile.id, provider === "alibabaCloud" ? {
-    kind: "alibabaTranslation", model: "", apiKey: "synthetic-unsaved-replacement", textTranslation: "followService", endpoint: "", token: "",
-  } : { kind: "apiKey", apiKey: "synthetic-unsaved-replacement" });
+  expect(actions.saveProfileCredentials).toHaveBeenCalledExactlyOnceWith(profile.id, { kind: "apiKey", apiKey: "synthetic-unsaved-replacement" });
   expect(host.querySelector<HTMLInputElement>('input[type="password"]')?.value ?? "").toBe("");
   expect(host.querySelector<HTMLInputElement>('input[type="password"]')!.value).toBe("");
 });
@@ -1348,7 +1243,7 @@ it("clears a generic replacement draft before confirmed credential deletion", as
 });
 
 it("clears an active profile's previous check on session failure and discards its in-flight result", async () => {
-  const configured = { ...settings, profiles: [{ ...profile, credentialState: "present" as const }] };
+  const configured = { ...settings, profiles: [{ ...profile, provider: "openAIRealtime" as const, credentialState: "present" as const }] };
   await render(configured);
   await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
   vi.mocked(testProfileConnection).mockResolvedValue({ credential: "present", service: "available", reason: null });
@@ -1371,8 +1266,8 @@ it("clears an active profile's previous check on session failure and discards it
 
 it("keeps an independent check for another profile when the active session fails", async () => {
   const configured = { ...settings, profiles: [
-    { ...profile, credentialState: "present" as const },
-    { ...profile, id: "other-synthetic", name: "Other service", credentialState: "present" as const },
+    { ...profile, provider: "openAIRealtime" as const, credentialState: "present" as const },
+    { ...profile, provider: "openAIRealtime" as const, id: "other-synthetic", name: "Other service", credentialState: "present" as const },
   ] };
   await render(configured);
   await act(async () => host.querySelectorAll<HTMLButtonElement>(".service-row__edit")[1].click());
@@ -1380,14 +1275,8 @@ it("keeps an independent check for another profile when the active session fails
   await click(diagnosticCopy().test);
   await render(configured, "error");
   expect(host.querySelector('.connection-check [data-tone="success"]')?.textContent).toBe(diagnosticCopy().available);
-  expect(testProfileConnection).toHaveBeenCalledExactlyOnceWith("other-synthetic", "speech");
+  expect(testProfileConnection).toHaveBeenCalledExactlyOnceWith("other-synthetic");
 });
-
-async function chooseStageProxy(index: number, label: string) {
-  await act(async () => host.querySelectorAll<HTMLButtonElement>('.service-proxies [role="combobox"]')[index]!.click());
-  const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(node => node.textContent === label)!;
-  await act(async () => option.click());
-}
 
 async function chooseTranslationPreset(id: string) {
   const copy = EN_PROVIDER_COPY;
@@ -1419,9 +1308,8 @@ it("shows each text preset's brand in the menu and selected value without saving
     expect(option.querySelector("[data-preset]")?.getAttribute("data-preset")).toBe(preset.id);
     expect(option.querySelector("img")?.getAttribute("alt")).toBe("");
   }
-  expect(options.find(node => node.textContent === "Baidu Qianfan")!.querySelector('[data-provider="baiduTranslate"]')).toBeNull();
-  await act(async () => options.find(node => node.textContent === "Kimi")!.click());
-  expect(picker().querySelector("[data-preset]")?.getAttribute("data-preset")).toBe("kimi");
+  await act(async () => options.find(node => node.textContent === "OpenRouter")!.click());
+  expect(picker().querySelector("[data-preset]")?.getAttribute("data-preset")).toBe("openrouter");
   await chooseTranslationPreset("custom");
   expect(picker().querySelector("[data-preset]")).toBeNull();
   expect(picker().querySelector(".provider-icon__generic")).not.toBeNull();
@@ -1431,16 +1319,16 @@ it("shows each text preset's brand in the menu and selected value without saving
 
 it("keeps preset selection local and preserves unsaved model/key when opening its setup pages", async () => {
   await renderPresetEditor();
-  await chooseTranslationPreset("kimi");
+  await chooseTranslationPreset("openrouter");
   expect(openTextTranslationSetupPage).not.toHaveBeenCalled();
   expect(actions.saveProfileCredentials).not.toHaveBeenCalled();
   expect(testProfileConnection).not.toHaveBeenCalled();
   await change('.service-stage--translation input[id$="-model"]', "synthetic-edited-model");
   await change('.service-stage--translation input[id$="-token"]', "synthetic-edited-key");
   await act(async () => host.querySelector<HTMLButtonElement>('.service-stage--translation .translation-setup-link[aria-label^="' + EN_PROVIDER_COPY.compatibleSetupGetKey + '"]')!.click());
-  expect(openTextTranslationSetupPage).toHaveBeenLastCalledWith("kimi", "apiKey");
+  expect(openTextTranslationSetupPage).toHaveBeenLastCalledWith("openrouter", "apiKey");
   await act(async () => host.querySelector<HTMLButtonElement>('.service-stage--translation .translation-setup-link[aria-label^="' + EN_PROVIDER_COPY.compatibleSetupGuide + '"]')!.click());
-  expect(openTextTranslationSetupPage).toHaveBeenLastCalledWith("kimi", "guide");
+  expect(openTextTranslationSetupPage).toHaveBeenLastCalledWith("openrouter", "guide");
   expect(host.querySelector<HTMLInputElement>('.service-stage--translation input[id$="-model"]')!.value).toBe("synthetic-edited-model");
   expect(host.querySelector<HTMLInputElement>('.service-stage--translation input[id$="-token"]')!.value).toBe("synthetic-edited-key");
   expect(actions.saveProfileCredentials).not.toHaveBeenCalled();
@@ -1448,11 +1336,8 @@ it("keeps preset selection local and preserves unsaved model/key when opening it
   expect(profileRevealCredential).not.toHaveBeenCalled();
 });
 
-it("shows keyless/local guidance and removes provider links for explicit Custom", async () => {
+it("shows local guidance and removes provider links for explicit Custom", async () => {
   await renderPresetEditor();
-  await chooseTranslationPreset("indexTranslate");
-  expect(host.querySelector(".translation-setup-keyless")?.textContent).toBe(EN_PROVIDER_COPY.compatibleSetupNoKey);
-  expect([...host.querySelectorAll(".translation-setup-link")].map(node => node.textContent)).toEqual([EN_PROVIDER_COPY.compatibleSetupGuide]);
   await chooseTranslationPreset("ollama");
   expect(host.querySelector(".translation-setup-link")?.textContent).toBe(EN_PROVIDER_COPY.compatibleSetupLocalGuide);
   await chooseTranslationPreset("custom");
@@ -1461,23 +1346,23 @@ it("shows keyless/local guidance and removes provider links for explicit Custom"
 });
 
 it("prefills a compatible service without saving or probing and only submits its newly entered key", async () => {
-  await renderPresetEditor();
+  await renderPresetEditor("https://synthetic.example/v1");
   await change('.service-stage--translation input[id$="-token"]', "synthetic-old-token");
-  await chooseTranslationPreset("deepseek");
-  expect(host.querySelector<HTMLInputElement>('.service-stage--translation input[id$="-endpoint"]')!.value).toBe("https://api.deepseek.com");
-  expect(host.querySelector<HTMLInputElement>('.service-stage--translation input[id$="-model"]')!.value).toBe("deepseek-flash");
+  await chooseTranslationPreset("openai");
+  expect(host.querySelector<HTMLInputElement>('.service-stage--translation input[id$="-endpoint"]')!.value).toBe("https://api.openai.com/v1");
+  expect(host.querySelector<HTMLInputElement>('.service-stage--translation input[id$="-model"]')!.value).toBe("gpt-6-luna");
   expect(host.querySelector<HTMLInputElement>('.service-stage--translation input[id$="-token"]')!.value).toBe("");
   expect(actions.saveProfileCredentials).not.toHaveBeenCalled();
   expect(testProfileConnection).not.toHaveBeenCalled();
   expect(profileRevealCredential).not.toHaveBeenCalled();
   await change('.service-stage--translation input[id$="-token"]', "synthetic-new-token");
   await act(async () => host.querySelector<HTMLButtonElement>('.service-stages button[type="submit"]')!.click());
-  expect(actions.saveProfileCredentials).toHaveBeenCalledExactlyOnceWith(profile.id, { kind: "alibabaTranslation", apiKey: "", textTranslation: "openAICompatible", endpoint: "https://api.deepseek.com", model: "deepseek-flash", token: "synthetic-new-token" });
+  expect(actions.saveProfileCredentials).toHaveBeenCalledExactlyOnceWith(profile.id, { kind: "textTranslation", textTranslation: "openAICompatible", endpoint: "https://api.openai.com/v1", model: "gpt-6-luna", token: "synthetic-new-token" });
 });
 
 it("does not resurrect a saved key after switching presets and returning to its old address", async () => {
   await renderPresetEditor();
-  await chooseTranslationPreset("deepseek");
+  await chooseTranslationPreset("openrouter");
   await chooseTranslationPreset("openai");
   const key = host.querySelector<HTMLInputElement>('.service-stage--translation input[id$="-token"]')!;
   expect(key.value).toBe("");
@@ -1513,56 +1398,8 @@ it("requires a local model ID after choosing Ollama and can save it without a ke
   expect(actions.saveProfileCredentials.mock.calls[0]?.[1]).toMatchObject({ endpoint: "http://127.0.0.1:11434/v1", model: "synthetic-local-model", token: "", clearToken: true });
 });
 
-it("saves only the chosen stage with its profile and restores saved choices when switching editors", async () => {
-  const other = { ...profile, id: "other", name: "Other", speechNetworkProxy: { mode: "direct" as const, url: null } };
-  const snapshot = { ...settings, profiles: [profile, other] };
-  actions.updateProfile.mockResolvedValue(snapshot);
-  await render(snapshot);
-  await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
-  const selectors = host.querySelectorAll('.service-proxies [role="combobox"]');
-  expect(selectors.length).toBe(2);
-  expect(selectors[0]!.getAttribute("aria-label")).toBe(I18N.settings.speechRecognition);
-  expect(selectors[1]!.getAttribute("aria-label")).toBe(I18N.settings.textTranslationLabel);
-  await change(".service-detail__name input", "Unsaved name");
-  await chooseStageProxy(1, I18N.settings.networkProxyDirect);
-  expect(actions.updateProfile).toHaveBeenCalledExactlyOnceWith(profile.id, undefined, { textNetworkProxy: { mode: "direct", url: null } });
-  expect(host.querySelector<HTMLInputElement>(".service-detail__name input")!.value).toBe("Unsaved name");
-  await chooseStageProxy(0, I18N.settings.networkProxyCustom);
-  await click(I18N.settings.backToServices);
-  await act(async () => host.querySelectorAll<HTMLButtonElement>(".service-row__edit")[1]!.click());
-  expect(host.querySelector('.service-proxies [role="combobox"]')?.textContent).toContain(I18N.settings.networkProxyDirect);
-  expect(host.querySelector('.service-proxies input')).toBeNull();
-  await click(I18N.settings.backToServices);
-  await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
-  expect(host.querySelector('.service-proxies [role="combobox"]')?.textContent).toContain(I18N.settings.networkProxySystem);
-  expect(host.querySelector('.service-proxies input')).toBeNull();
-});
 
-it("keeps recognition check results when only the text route changes, and rejects a stale text result", async () => {
-  vi.mocked(testProfileConnection).mockResolvedValueOnce({ credential: "present", service: "available", reason: null });
-  const snapshot = { ...settings, profiles: [{ ...profile, credentialState: "present" as const }] };
-  await render(snapshot); await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
-  await click(I18N.settings.checkSpeechRecognition);
-  let finish!: (result: Awaited<ReturnType<typeof testProfileConnection>>) => void;
-  vi.mocked(testProfileConnection).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-  await click(I18N.settings.checkTextTranslation);
-  await render({ ...snapshot, profiles: [{ ...snapshot.profiles[0]!, textNetworkProxy: { mode: "direct", url: null } }] });
-  await act(async () => { finish({ credential: "present", service: "available", reason: null }); });
-  const results = host.querySelectorAll('.connection-check .settings-feedback');
-  expect(results.length).toBe(1);
-  expect(results[0]!.textContent).toBe(diagnosticCopy().available);
-  expect(testProfileConnection).toHaveBeenCalledTimes(2);
-});
 
-it("shows only one effective proxy for an integrated realtime service and locks profile proxies during a paused session", async () => {
-  await render({ ...settings, profiles: [{ ...profile, provider: "openAIRealtime" }] });
-  await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
-  expect(host.querySelectorAll('.service-proxies [role="combobox"]').length).toBe(1);
-  expect(host.querySelector('.service-proxies .settings-help-control__description')?.textContent).toContain(I18N.settings.networkProxyIntegratedScope);
-  await act(async () => root.render(<><ServiceProfiles settings={settings} sessionIsActive={false} sessionIsPaused /><SettingsToastRegion /></>));
-  for (const selector of host.querySelectorAll<HTMLButtonElement>('.service-proxies [role="combobox"]')) expect(selector.disabled).toBe(true);
-  expect(actions.updateProfile).not.toHaveBeenCalled();
-});
 
 
 it("prefills Azure nonsecret fields without reading its key and preserves an edited field against late metadata", async () => {
@@ -1680,9 +1517,6 @@ it.each([
   { provider: "openAIRealtime", fields: { apiKey: "synthetic-new-key" }, expected: { kind: "apiKey", apiKey: "synthetic-new-key" } },
   { provider: "azureOpenAIRealtime", fields: { endpoint: "https://synthetic.openai.azure.com", deployment: "translate", transcriptionDeployment: "transcribe", apiKey: "synthetic-new-key" },
     expected: { kind: "azureOpenAI", endpoint: "https://synthetic.openai.azure.com", deployment: "translate", transcriptionDeployment: "transcribe", apiKey: "synthetic-new-key" } },
-  { provider: "tencentCloud", fields: { appId: "123", secretId: "synthetic-id", secretKey: "synthetic-key" },
-    expected: { kind: "tencentCloud", appId: "123", secretId: "synthetic-id", secretKey: "synthetic-key" } },
-  { provider: "baiduTranslate", fields: { appId: "123", appKey: "synthetic-key" }, expected: { kind: "baiduTranslate", appId: "123", appKey: "synthetic-key" } },
 ] as const)("checks an explicit complete $provider replacement while saved metadata is unavailable", async ({ provider, fields, expected }) => {
   let reject!: (reason: unknown) => void;
   vi.mocked(profileCredentialEditorState).mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }));
@@ -1753,7 +1587,7 @@ it("shows independent translation names in the profile list and route picker wit
   expect(actions.selectProfile).not.toHaveBeenCalled();
 });
 
-it.each(["alibabaCloud", "customDashScopeASR", "customOpenAIASR"] as const)(
+it.each(["customOpenAIASR"] as const)(
   "saves and clears a %s translation name independently of pending credentials and profile-name edits", async provider => {
     const named: ServiceProfile = { ...profile, provider, credentialState: "present", speechCredentialState: "present", textCredentialState: "present",
       textTranslation: "openAICompatible", textTranslationNames: { openAICompatible: "Old name" } };
@@ -1798,7 +1632,7 @@ it.each(["alibabaCloud", "customDashScopeASR", "customOpenAIASR"] as const)(
   },
 );
 
-it.each(["customDashScopeASR", "customOpenAIASR"] as const)(
+it.each(["customOpenAIASR"] as const)(
   "shows and saves a %s recognition name independently of configuration, translation, and credential drafts", async provider => {
     vi.useFakeTimers();
     const named: ServiceProfile = { ...profile, provider, name: "Whisper · Index", credentialState: "present", speechCredentialState: "present", textCredentialState: "present",
@@ -1915,7 +1749,7 @@ it.each([
 });
 
 it("disables recognition-name editing during an active session", async () => {
-  const named: ServiceProfile = { ...profile, provider: "customDashScopeASR", credentialState: "present", speechCredentialState: "present", speechRecognitionName: "Whisper",
+  const named: ServiceProfile = { ...profile, provider: "customOpenAIASR", credentialState: "present", speechCredentialState: "present", speechRecognitionName: "Whisper",
     credentialStorage: "localFile" as const };
   const snapshot = { ...settings, profiles: [named] };
   await render(snapshot);
@@ -2035,7 +1869,7 @@ it("checks saved OpenAI credentials after reveal, then checks an actual secret e
 
 
 it.each([true, false])("saves a declaration and reports normalized recognition when event-first is %s", async eventFirst => {
-  const custom: ServiceProfile = { ...profile, provider: "customDashScopeASR", textTranslation: "openAICompatible", customSpeechSourceLanguages: ["en", "fr"] };
+  const custom: ServiceProfile = { ...profile, provider: "customOpenAIASR", textTranslation: "openAICompatible", customSpeechSourceLanguages: ["en", "fr"] };
   const before: SettingsSnapshot = { ...settings, profiles: [custom], sourceLanguage: "fr" };
   const after: SettingsSnapshot = { ...before, sourceLanguage: "auto", profiles: [{ ...custom, customSpeechSourceLanguages: ["en"] }] };
   let resolve!: (value: SettingsSnapshot) => void;
@@ -2103,7 +1937,7 @@ it("reports reconnect failure after the selected profile is already saved withou
   const other: ServiceProfile = { ...profile, id: "other", credentialState: "present" };
   const snapshot = { ...settings, profiles: [profile, other] };
   const saved = { ...snapshot, activeProfileId: other.id };
-  const error = "audio3_error.setup.unsupported_language.UNSUPPORTED_LANGUAGE";
+  const error = "gemini_transcribe_language_unsupported";
   let reject!: (reason: string) => void;
   actions.selectProfile.mockReturnValue(new Promise<SettingsSnapshot>((_resolve, failure) => { reject = failure; }));
   await act(async () => root.render(<><ServiceProfiles settings={snapshot} sessionIsActive sessionStatusKind="listening" /><SettingsToastRegion /></>));
@@ -2257,7 +2091,7 @@ it("waits for settings initialization before consuming a current-configuration n
 
 it.each([true, false])("defers current-configuration navigation until a pending save ends, keeping a failed draft when success=%s", async success => {
   const current = { ...profile, id: "current", name: "Current", credentialState: "present" as const };
-  const other: ServiceProfile = { ...profile, id: "other", name: "Other", provider: "customDashScopeASR", textTranslation: "openAICompatible", customSpeechSourceLanguages: ["en", "fr"] };
+  const other: ServiceProfile = { ...profile, id: "other", name: "Other", provider: "customOpenAIASR", textTranslation: "openAICompatible", customSpeechSourceLanguages: ["en", "fr"] };
   const snapshot = { ...settings, profiles: [current, other], activeProfileId: current.id };
   let resolve!: (value: SettingsSnapshot) => void, reject!: (error: Error) => void;
   actions.updateProfile.mockImplementationOnce(() => new Promise((done, failed) => { resolve = done; reject = failed; }));
@@ -2281,91 +2115,16 @@ it.each([true, false])("defers current-configuration navigation until a pending 
 });
 
 
-it("shows LiveTranslate as the single integrated opt-in mode and hides independent MT", async () => {
-  const mode = "liveTranslate";
-  const realtime: ServiceProfile = { ...profile, credentialState: "present", speechCredentialState: "present", alibabaRealtimeMode: mode, alibabaWorkspaceId: "test-workspace", textTranslation: "deepLX" };
-  await render({ ...settings, profiles: [realtime] });
-  await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
-  expect(host.querySelector(".alibaba-realtime-settings")?.textContent).toContain("Simultaneous translation");
-  expect(host.querySelector(".service-stage--translation")).toBeNull();
-  expect(host.querySelector(".service-proxies")?.textContent).not.toContain(I18N.settings.textTranslationLabel);
-  expect(host.querySelector<HTMLInputElement>(`#profile-workspace-${profile.id}`)?.value).toBe("test-workspace");
-  expect(actions.updateProfile).not.toHaveBeenCalled();
-});
-
-it("requires an explicit workspace before saving an experimental mode", async () => {
-  const ready = { ...profile, credentialState: "present" as const };
-  await render({ ...settings, profiles: [ready] });
-  await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
-  const select = host.querySelector<HTMLButtonElement>('.alibaba-realtime-settings [role="combobox"]')!;
-  await act(async () => select.click());
-  const live = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(node => node.querySelector(".mimi-select__label")?.textContent === "Simultaneous translation")!;
-  await act(async () => live.click());
-  const save = [...host.querySelectorAll<HTMLButtonElement>('.alibaba-realtime-settings button')].find(node => node.textContent === "Save")!;
-  expect(save.disabled).toBe(true);
-  expect(actions.updateProfile).not.toHaveBeenCalled();
-  const workspace = host.querySelector<HTMLInputElement>(`#profile-workspace-${profile.id}`)!;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(workspace, "test-workspace");
-    workspace.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  actions.updateProfile.mockResolvedValue({ ...settings, profiles: [{ ...ready, alibabaRealtimeMode: "liveTranslate", alibabaWorkspaceId: "test-workspace" }] });
-  await act(async () => save.click());
-  expect(actions.updateProfile).toHaveBeenCalledExactlyOnceWith(profile.id, undefined, { alibabaRealtimeMode: "liveTranslate", alibabaWorkspaceId: "test-workspace" });
-});
 
 
-it("retains a failed realtime workspace edit for retry and hides provider errors", async () => {
-  const realtime: ServiceProfile = { ...profile, credentialState: "present", alibabaRealtimeMode: "liveTranslate", alibabaWorkspaceId: "saved-workspace" };
-  await render({ ...settings, profiles: [realtime] });
-  await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
-  await change(`#profile-workspace-${profile.id}`, "edited-workspace");
-  actions.updateProfile.mockRejectedValueOnce(new Error("private-provider-detail"));
-  const save = () => [...host.querySelectorAll<HTMLButtonElement>('.alibaba-realtime-settings button')].find(node => node.textContent === "Save")!;
-  await act(async () => save().click());
-  expect(host.querySelector<HTMLInputElement>(`#profile-workspace-${profile.id}`)?.value).toBe("edited-workspace");
-  expect(host.querySelector('.alibaba-realtime-settings [role="alert"]')?.textContent).toContain("Check the workspace ID");
-  expect(document.body.textContent).not.toContain("private-provider-detail");
-  actions.updateProfile.mockResolvedValue({ ...settings, profiles: [{ ...realtime, alibabaWorkspaceId: "edited-workspace" }] });
-  await act(async () => save().click());
-  expect(actions.updateProfile).toHaveBeenCalledTimes(2);
-});
-
-it.each([false, true])("blocks realtime mode edits during active or paused subtitles (paused=%s)", async paused => {
-  const realtime: ServiceProfile = { ...profile, credentialState: "present", alibabaRealtimeMode: "liveTranslate", alibabaWorkspaceId: "saved-workspace" };
-  await act(async () => root.render(<ServiceProfiles settings={{ ...settings, profiles: [realtime] }} sessionIsActive={!paused} sessionIsPaused={paused} profileEditorRequest={1} />));
-  expect(host.querySelector<HTMLButtonElement>('.alibaba-realtime-settings [role="combobox"]')?.disabled).toBe(true);
-  expect(host.querySelector<HTMLInputElement>(`#profile-workspace-${profile.id}`)?.disabled).toBe(true);
-  expect(actions.updateProfile).not.toHaveBeenCalled();
-});
 
 
-it("keeps Alibaba configuration links next to their controls without provider requests", async () => {
-  const realtime: ServiceProfile = { ...profile, credentialState: "present", speechCredentialState: "present", alibabaRealtimeMode: "liveTranslate", alibabaWorkspaceId: "saved-workspace" };
-  await render({ ...settings, profiles: [realtime] });
-  await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
-  expect(openAlibabaSetupPage).not.toHaveBeenCalled();
-  await act(async () => host.querySelector<HTMLButtonElement>('.alibaba-realtime-settings .settings-field:not(.service-stage__selector) .alibaba-setup-link')!.click());
-  expect(openAlibabaSetupPage).toHaveBeenLastCalledWith("workspace");
-  await act(async () => host.querySelector<HTMLButtonElement>('.credential-panel .alibaba-setup-control .alibaba-setup-link')!.click());
-  expect(openAlibabaSetupPage).toHaveBeenLastCalledWith("apiKey");
-  expect(testProfileConnection).not.toHaveBeenCalled();
-  expect(actions.updateProfile).not.toHaveBeenCalled();
-  expect(actions.saveProfileCredentials).not.toHaveBeenCalled();
-});
 
 
-it("keeps unfinished LiveTranslate setup inactive even after its key was saved", async () => {
-  const incomplete: ServiceProfile = { ...profile, credentialState: "present", alibabaRealtimeMode: "liveTranslate", alibabaWorkspaceId: "" };
-  await render({ ...settings, activeProfileId: "other", profiles: [incomplete, { ...incomplete, id: "other", alibabaRealtimeMode: "disabled" }] });
-  expect(host.querySelector<HTMLButtonElement>('.service-row[data-active="false"] .service-row__use')?.disabled).toBe(true);
-  await act(async () => host.querySelector<HTMLButtonElement>('.service-row[data-active="false"] .service-row__edit')!.click());
-  expect([...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === I18N.settings.checkSpeechRecognition)?.disabled).toBe(true);
-  expect(testProfileConnection).not.toHaveBeenCalled();
-  expect(actions.selectProfile).not.toHaveBeenCalled();
-});
 
-it.each(["alibabaCloud", "googleGeminiLive"] as const)("saves a replacement for an inactive configured %s profile without selecting it", async provider => {
+
+
+it.each(["openAIRealtime", "googleGeminiLive"] as const)("saves a replacement for an inactive configured %s profile without selecting it", async provider => {
   const other = { ...profile, id: "other", name: "Other", provider, credentialState: "present" as const, speechCredentialState: "present" as const };
   const snapshot = { ...settings, profiles: [profile, other] };
   actions.saveProfileCredentials.mockResolvedValue(snapshot);
@@ -2404,7 +2163,7 @@ it("opens the provider picker at the top, keeps modal cancellation in place and 
   expect(host.scrollTop).toBe(0);
   expect(document.activeElement).toBe(host.querySelector("[data-service-page-heading]"));
   host.scrollTop = 220;
-  await act(async () => host.querySelector<HTMLButtonElement>('.provider-option[data-provider="tencentCloud"]')!.click());
+  await act(async () => host.querySelector<HTMLButtonElement>('.provider-option[data-provider="googleGeminiLive"]')!.click());
   expect(document.querySelector('[role="dialog"]')).not.toBeNull();
   await act(async () => document.querySelector('[role="dialog"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
   expect(host.scrollTop).toBe(220);
@@ -2489,7 +2248,7 @@ it("hides a revealed saved key when opening Add and does not reveal it again on 
 it("keeps first-time setup available after failed creation and restores the chosen service on cancellation", async () => {
   actions.createProfile.mockRejectedValue("synthetic-private-create-error");
   await render({ ...settings, profiles: [], activeProfileId: "" });
-  const option = host.querySelector<HTMLButtonElement>('.provider-option[data-provider="alibabaCloud"]')!;
+  const option = host.querySelector<HTMLButtonElement>('.provider-option[data-provider="googleGeminiLive"]')!;
   option.focus();
   await act(async () => option.click());
   await click(I18N.settings.confirmAddProfile);
@@ -2518,7 +2277,6 @@ it("keeps legacy xAI Voice until explicitly switched and then shows the shared t
   expect(host.querySelector('.service-stage--translation [role="combobox"]')?.textContent).toBe("xAI Grok");
   expect(host.querySelector('#profile-xai-model-xai')).toBeNull();
   expect(host.querySelectorAll('.connection-check button')).toHaveLength(2);
-  expect(host.querySelectorAll('.service-proxies .network-proxy-form')).toHaveLength(2);
 });
 
 it("checks xAI recognition with only the speech draft and saves independent text model/key only on explicit submit", async () => {
@@ -2540,9 +2298,9 @@ it("checks xAI recognition with only the speech draft and saves independent text
   expect(actions.updateProfile).not.toHaveBeenCalled();
   expect(actions.saveProfileCredentials).not.toHaveBeenCalled();
   await click(I18N.settings.checkTextTranslation);
-  expect(testProfileConnection).toHaveBeenLastCalledWith(xai.id, "text", { kind: "alibabaTranslation", apiKey: "", textTranslation: "xAI", endpoint: "", model: "custom-text-model", token: "synthetic-text-key" });
+  expect(testProfileConnection).toHaveBeenLastCalledWith(xai.id, "text", { kind: "textTranslation", textTranslation: "xAI", endpoint: "", model: "custom-text-model", token: "synthetic-text-key" });
   await click(I18N.settings.saveTranslationConfiguration);
-  expect(actions.saveProfileCredentials).toHaveBeenLastCalledWith(xai.id, { kind: "alibabaTranslation", apiKey: "", textTranslation: "xAI", endpoint: "", model: "custom-text-model", token: "synthetic-text-key" });
+  expect(actions.saveProfileCredentials).toHaveBeenLastCalledWith(xai.id, { kind: "textTranslation", textTranslation: "xAI", endpoint: "", model: "custom-text-model", token: "synthetic-text-key" });
 });
 
 it("does not bind xAI ASR to Grok and lets other recognition select Grok in the same editor", async () => {
@@ -2582,9 +2340,6 @@ it.each(UI_LANGUAGES)("keeps xAI recognition identity in every independent trans
     const description = host.querySelector('.service-detail__name-help .settings-help-control__description')?.textContent;
     expect(description).toContain(`${I18N.settings.speechRecognition}: ${providerDisplayName("xAIRealtime")}`);
     expect(description).toContain(I18N.settings.customSpeechTranslationHelp);
-    expect(description).not.toContain(I18N.settings.deepLChain);
-    expect(description).not.toContain(I18N.settings.deepLXChain);
-    expect(description).not.toContain(I18N.settings.openAICompatibleChain);
     expect(description).toContain(`${I18N.settings.textTranslationLabel}: ${route === "followService" ? I18N.settings.customSpeechNoTranslation : textTranslationDisplayName(xai)}`);
     const voice = { ...xai, xaiSpeechMode: "voice" as const };
     await render({ ...settings, profiles: [voice], activeProfileId: voice.id });
@@ -2599,14 +2354,12 @@ it.each(["openAIRealtime", "googleGeminiLive", "azureOpenAIRealtime"] as const)(
   await render(snapshot);
   expect(host.querySelector('.speech-translation-mode-settings [role="combobox"]')?.textContent).toBe("Simultaneous translation");
   expect(host.querySelector('.service-stage--translation')).toBeNull();
-  expect(host.querySelectorAll('.service-proxies .network-proxy-form')).toHaveLength(1);
   await act(async () => host.querySelector<HTMLButtonElement>('.speech-translation-mode-settings [role="combobox"]')!.click());
   await act(async () => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(node => node.textContent === "ASR + MT")!.click());
   expect(actions.updateProfile).toHaveBeenCalledExactlyOnceWith(current.id, undefined, { speechTranslationMode: "asrMt" });
   await render({ ...snapshot, profiles: [{ ...current, speechTranslationMode: "asrMt" }] });
   expect(host.querySelector('.service-stage--translation [role="combobox"]')?.textContent).toBe("DeepL");
   expect(host.querySelectorAll('.connection-check button')).toHaveLength(2);
-  expect(host.querySelectorAll('.service-proxies .network-proxy-form')).toHaveLength(2);
   await act(async () => host.querySelector<HTMLButtonElement>('.speech-translation-mode-settings [role="combobox"]')!.click());
   await act(async () => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(node => node.textContent === "Simultaneous translation")!.click());
   expect(actions.updateProfile).toHaveBeenLastCalledWith(current.id, undefined, { speechTranslationMode: "simultaneous" });
@@ -2651,10 +2404,9 @@ it("lets Azure ASR check recognition without a translation deployment or text cr
 });
 
 
-it.each(["openAIRealtime", "googleGeminiLive", "azureOpenAIRealtime", "volcanoEngine", "baiduTranslate", "xAIRealtime"] as const)("opens the %s speech key page without discarding drafts or running services", async provider => {
+it.each(["openAIRealtime", "googleGeminiLive", "azureOpenAIRealtime", "xAIRealtime"] as const)("opens the %s speech key page without discarding drafts or running services", async provider => {
   await render({ ...settings, profiles: [{ ...profile, provider, credentialState: "missing" }] });
-  const field = provider === "baiduTranslate" ? "appKey" : "apiKey";
-  const selector = `.credential-form input[id$="-${field}"]`;
+  const selector = '.credential-form input[id$="-apiKey"]';
   await change(selector, "synthetic-unsaved-key");
   const button = host.querySelector<HTMLButtonElement>('.service-stage--integrated .translation-setup-link')!;
   expect(button).not.toBeNull();
@@ -2677,17 +2429,4 @@ it.each(["deepL", "xAI"] as const)("opens the dedicated %s translation key page 
   expect(actions.saveProfileCredentials).not.toHaveBeenCalled();
   expect(testProfileConnection).not.toHaveBeenCalled();
   expect(profileRevealCredential).not.toHaveBeenCalled();
-});
-
-
-it("keeps Alibaba recognition key access in legacy DeepLX configurations", async () => {
-  await render({ ...settings, profiles: [{ ...profile, provider: "deepLX", credentialState: "missing" }] });
-  const selector = '.credential-form input[id$="-apiKey"]';
-  await change(selector, "synthetic-legacy-recognition-key");
-  const link = host.querySelector<HTMLButtonElement>('.service-stage .alibaba-setup-link')!;
-  expect(link).not.toBeNull();
-  await act(async () => link.click());
-  expect(openAlibabaSetupPage).toHaveBeenCalledExactlyOnceWith("apiKey");
-  expect(host.querySelector<HTMLInputElement>(selector)!.value).toBe("synthetic-legacy-recognition-key");
-  expect(actions.saveProfileCredentials).not.toHaveBeenCalled();
 });

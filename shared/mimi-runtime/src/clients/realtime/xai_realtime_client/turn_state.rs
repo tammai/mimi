@@ -1,7 +1,7 @@
 //! Synchronous turn pairing state machine for xAI Grok Voice.
 
 use crate::core::models::UtteranceRole;
-use crate::core::protocols::realtime::live_translate::LiveTranslateServerEvent;
+use crate::core::protocols::realtime::server_event::RealtimeServerEvent;
 use std::collections::VecDeque;
 
 pub(super) const MAXIMUM_TRANSCRIPT_BYTES: usize = 128 * 1_024;
@@ -75,7 +75,7 @@ impl GrokTurnState {
         item_id: Option<String>,
         language: Option<String>,
         completed: bool,
-    ) -> Vec<LiveTranslateServerEvent> {
+    ) -> Vec<RealtimeServerEvent> {
         if item_id
             .as_ref()
             .is_some_and(|id| self.retired_source_ids.contains(id))
@@ -118,7 +118,7 @@ impl GrokTurnState {
             .as_ref()
             .filter(|_| !self.source.is_empty())
             .map(|item_id| {
-                vec![LiveTranslateServerEvent::UtteranceText {
+                vec![RealtimeServerEvent::UtteranceText {
                     utterance_id: item_id.clone(),
                     role: UtteranceRole::Source,
                     text: self.source.clone(),
@@ -172,7 +172,7 @@ impl GrokTurnState {
         &mut self,
         delta: String,
         response_id: Option<String>,
-    ) -> Vec<LiveTranslateServerEvent> {
+    ) -> Vec<RealtimeServerEvent> {
         if !self.accepts_response(response_id) {
             return Vec::new();
         }
@@ -190,7 +190,7 @@ impl GrokTurnState {
         &mut self,
         final_transcript: Option<String>,
         response_id: Option<String>,
-    ) -> Vec<LiveTranslateServerEvent> {
+    ) -> Vec<RealtimeServerEvent> {
         if !self.accepts_response(response_id) {
             return Vec::new();
         }
@@ -211,10 +211,10 @@ impl GrokTurnState {
         events
     }
 
-    fn translation_preview(&self) -> Option<LiveTranslateServerEvent> {
+    fn translation_preview(&self) -> Option<RealtimeServerEvent> {
         self.item_id
             .as_ref()
-            .map(|item_id| LiveTranslateServerEvent::UtteranceText {
+            .map(|item_id| RealtimeServerEvent::UtteranceText {
                 utterance_id: item_id.clone(),
                 role: UtteranceRole::Translation,
                 text: self.translation.clone(),
@@ -229,7 +229,7 @@ impl GrokTurnState {
     pub(super) fn response_done(
         &mut self,
         response_id: Option<String>,
-    ) -> Vec<LiveTranslateServerEvent> {
+    ) -> Vec<RealtimeServerEvent> {
         self.finish_response(response_id, true).unwrap_or_default()
     }
 
@@ -237,7 +237,7 @@ impl GrokTurnState {
         &mut self,
         response_id: Option<String>,
         successful: bool,
-    ) -> Option<Vec<LiveTranslateServerEvent>> {
+    ) -> Option<Vec<RealtimeServerEvent>> {
         let response_id = response_id?;
         if self.retired_response_ids.contains(&response_id)
             || identifiers_conflict(self.response_id.as_deref(), Some(&response_id))
@@ -266,7 +266,7 @@ impl GrokTurnState {
         Some(self.take_pair_if_complete().into_iter().collect())
     }
 
-    fn take_pair_if_complete(&mut self) -> Option<LiveTranslateServerEvent> {
+    fn take_pair_if_complete(&mut self) -> Option<RealtimeServerEvent> {
         if !self.source_complete
             || !self.translation_complete
             || !self.response_complete
@@ -275,7 +275,7 @@ impl GrokTurnState {
             return None;
         }
         let event = (is_meaningful(&self.source) && is_meaningful(&self.translation)).then(|| {
-            LiveTranslateServerEvent::SubtitleIdentifiedFinalPair {
+            RealtimeServerEvent::SubtitleIdentifiedFinalPair {
                 utterance_id: self.item_id.clone().unwrap(),
                 source: self.source.trim().to_string(),
                 language: self.source_language.clone(),
@@ -356,7 +356,7 @@ impl GrokTurnState {
         }
     }
 
-    fn safety_limit_error(&mut self) -> Vec<LiveTranslateServerEvent> {
+    fn safety_limit_error(&mut self) -> Vec<RealtimeServerEvent> {
         let discarded_item_id = self.item_id.clone();
         let response_id = self.response_id.clone();
         self.retire_pending_source();
@@ -364,7 +364,7 @@ impl GrokTurnState {
         self.response_id = response_id;
         self.discard_current_turn = true;
         self.discarded_item_id = discarded_item_id;
-        vec![LiveTranslateServerEvent::Error {
+        vec![RealtimeServerEvent::Error {
             code: "xai_transcript_safety_limit".into(),
             message: "xAI Grok Voice transcript buffering exceeded its safety limit.".into(),
         }]
@@ -406,7 +406,7 @@ impl GrokTurnState {
         item_id: Option<String>,
         language: Option<String>,
         completed: bool,
-    ) -> Vec<LiveTranslateServerEvent> {
+    ) -> Vec<RealtimeServerEvent> {
         let Some(item_id) = item_id else {
             return Vec::new();
         };
@@ -432,7 +432,7 @@ impl GrokTurnState {
             self.retire_pending_source();
             self.discarded_pending_response = true;
             remember_retired_id(&mut self.retired_source_ids, item_id);
-            return vec![LiveTranslateServerEvent::Error {
+            return vec![RealtimeServerEvent::Error {
                 code: "xai_transcript_safety_limit".into(),
                 message: "xAI Grok Voice transcript buffering exceeded its safety limit.".into(),
             }];
@@ -468,7 +468,7 @@ impl GrokTurnState {
             .as_ref()
             .filter(|pending| !pending.transcript.is_empty())
             .map(|pending| {
-                vec![LiveTranslateServerEvent::UtteranceText {
+                vec![RealtimeServerEvent::UtteranceText {
                     utterance_id: pending.item_id.clone(),
                     role: UtteranceRole::Source,
                     text: pending.transcript.clone(),

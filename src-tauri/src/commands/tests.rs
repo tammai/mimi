@@ -18,7 +18,7 @@ impl crate::settings_store::SecretStore for BootstrapCredentialStore {
     ) -> Result<Option<String>, crate::settings_store::SecretStoreError> {
         self.reads.lock().unwrap().push(account.into());
         match account {
-            "provider-profile:alibaba-default:alibabaCloud:api-key" => {
+            "provider-profile:openai-default:openAIRealtime:api-key" => {
                 Ok(Some("synthetic-key".into()))
             }
             "provider-profile:bootstrap-custom:customOpenAIASR:text-translation" => {
@@ -54,7 +54,7 @@ impl crate::settings_store::SecretStore for PartiallyUnavailableSecretStore {
         _service: &str,
         account: &str,
     ) -> Result<Option<String>, crate::settings_store::SecretStoreError> {
-        if account.contains("alibaba-default") {
+        if account.contains("openai-default") {
             Err(crate::settings_store::SecretStoreError::Unavailable)
         } else {
             Ok(None)
@@ -89,8 +89,6 @@ fn diagnostics_are_registered_and_allowed_only_in_settings() {
         "profile_reveal_credential",
         "profile_credential_editor_state",
         "profile_duplicate",
-        "open_tencent_setup_page",
-        "open_alibaba_setup_page",
         "open_text_translation_setup_page",
         "open_service_setup_page",
     ] {

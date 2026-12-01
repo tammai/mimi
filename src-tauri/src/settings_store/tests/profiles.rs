@@ -8,7 +8,7 @@ fn duplicate_profile_copies_private_slots_and_metadata_without_selecting() {
     let fake = FakeSecretStore::default();
     let store = fresh_store(directory.path(), &fake);
     let source = store
-        .create_profile(ProviderKind::AlibabaCloud, "Original")
+        .create_profile(ProviderKind::OpenAIRealtime, "Original")
         .unwrap();
     store
         .save_api_key(&source.id, "synthetic-original-key")
@@ -21,7 +21,6 @@ fn duplicate_profile_copies_private_slots_and_metadata_without_selecting() {
         source_language: SourceLanguage::Japanese,
         target_language: TargetLanguage::SimplifiedChinese,
     });
-    preset.qwen_mt_model = crate::core::protocols::translation::qwen_mt::QwenMTModel::Flash;
     store
         .mutate_catalog_with_normalization(None, |catalog| {
             catalog.profiles[0] = preset.clone();
@@ -34,7 +33,6 @@ fn duplicate_profile_copies_private_slots_and_metadata_without_selecting() {
         .unwrap();
     assert_ne!(copy.id, source.id);
     assert_eq!(copy.language_preset, preset.language_preset);
-    assert_eq!(copy.qwen_mt_model, preset.qwen_mt_model);
     assert_eq!(store.active_profile().unwrap().id, source.id);
     assert_eq!(store.preferences(), before);
     assert_eq!(
@@ -66,7 +64,7 @@ fn duplicate_profile_failure_keeps_original_and_removes_partial_new_slots() {
         let fake = FakeSecretStore::default();
         let store = fresh_store(directory.path(), &fake);
         let source = store
-            .create_profile(ProviderKind::AlibabaCloud, "Original")
+            .create_profile(ProviderKind::OpenAIRealtime, "Original")
             .unwrap();
         store
             .save_api_key(&source.id, "synthetic-original-key")
@@ -158,7 +156,7 @@ fn first_confirmed_profile_becomes_active_and_survives_restart() {
         .unwrap();
     assert_eq!(store.active_profile().unwrap(), first);
     let second = store
-        .create_profile(ProviderKind::AlibabaCloud, "Second service")
+        .create_profile(ProviderKind::OpenAIRealtime, "Second service")
         .unwrap();
     drop(store);
     let restarted = fresh_store(directory.path(), &fake);
@@ -170,6 +168,11 @@ fn first_confirmed_profile_becomes_active_and_survives_restart() {
 fn profile_selection_preserves_original_without_reading_custom_text_credentials() {
     let fake = FakeSecretStore::default();
     let store = settings(&fake);
+    // The OpenAI default only translates; xAI also offers recognition only.
+    let current = store
+        .create_profile(ProviderKind::XAIRealtime, "Current")
+        .unwrap();
+    store.select_profile(&current.id).unwrap();
     let next = store
         .create_profile(ProviderKind::CustomOpenAIASR, "Recognition only")
         .unwrap();
@@ -186,7 +189,7 @@ fn profile_selection_preserves_original_without_reading_custom_text_credentials(
     store
         .save_credentials(
             &next.id,
-            &translation_request(TextTranslation::DeepL, "", "", "synthetic-text:fx"),
+            &translation_request(TextTranslation::DeepL, "", "synthetic-text:fx"),
         )
         .unwrap();
     let next = store.profile(&next.id).unwrap();
@@ -211,10 +214,7 @@ fn profile_selection_preserves_original_without_reading_custom_text_credentials(
         fake.load_count(PROFILE_KEYCHAIN_SERVICE, &destination),
         previous_reads
     );
-    assert_eq!(
-        store.active_profile().unwrap().id,
-        DEFAULT_ALIBABA_PROFILE_ID
-    );
+    assert_eq!(store.active_profile().unwrap().id, current.id);
 }
 
 #[test]
@@ -248,8 +248,7 @@ fn speech_draft_reuses_saved_key_and_checks_new_profile_without_persistence() {
 }
 
 #[test]
-fn profile_metadata_patches_preserve_independent_names_and_proxies() {
-    use crate::core::services::network_proxy::ProxyMode;
+fn profile_metadata_patches_preserve_independent_names() {
     let directory = tempfile::tempdir().unwrap();
     let fake = FakeSecretStore::default();
     let store = SettingsStore::at_path(directory.path().into(), Box::new(fake.clone()));
@@ -259,16 +258,10 @@ fn profile_metadata_patches_preserve_independent_names_and_proxies() {
     store
         .update_profile(&profile.id, &format!("  {configuration_name}  "))
         .unwrap();
-    let text_proxy = ProxyConfig {
-        mode: ProxyMode::Direct,
-        url: None,
-    };
     store
         .update_profile_options(
             &profile.id,
             None,
-            None,
-            Some(text_proxy.clone()),
             Some(TextTranslationName {
                 route: TextTranslation::OpenAICompatible,
                 name: format!("  {translator_name}  "),
@@ -278,28 +271,14 @@ fn profile_metadata_patches_preserve_independent_names_and_proxies() {
             None,
         )
         .unwrap();
-    // An independently saved alias or proxy must not replay a name copied
-    // from an older snapshot. Renaming in turn preserves those fields.
+    // An independently saved alias must not replay a name copied from an
+    // older snapshot. Renaming in turn preserves the alias.
     assert_eq!(store.profile(&profile.id).unwrap().name, configuration_name);
     let renamed = format!("{configuration_name} 2");
     store.update_profile(&profile.id, &renamed).unwrap();
-    store
-        .update_profile_options(
-            &profile.id,
-            None,
-            Some(ProxyConfig::default()),
-            None,
-            None,
-            None,
-            None,
-            None,
-        )
-        .unwrap();
     let reloaded = SettingsStore::at_path(directory.path().into(), Box::new(fake.clone()));
     let saved = reloaded.profile(&profile.id).unwrap();
     assert_eq!(saved.name, renamed);
-    assert_eq!(saved.text_network_proxy, Some(text_proxy));
-    assert_eq!(saved.speech_network_proxy, Some(ProxyConfig::default()));
     assert_eq!(
         saved.text_translation_names[&TextTranslation::OpenAICompatible],
         translator_name
@@ -322,8 +301,6 @@ fn profile_name_patches_enforce_unicode_bounds_without_losing_saved_metadata() {
         .update_profile_options(
             &profile.id,
             Some(&name),
-            None,
-            None,
             Some(TextTranslationName {
                 route: TextTranslation::OpenAICompatible,
                 name: name.clone(),
@@ -342,8 +319,6 @@ fn profile_name_patches_enforce_unicode_bounds_without_losing_saved_metadata() {
         .update_profile_options(
             &profile.id,
             None,
-            None,
-            None,
             Some(TextTranslationName {
                 route: TextTranslation::OpenAICompatible,
                 name: "😀".repeat(65),
@@ -361,7 +336,7 @@ fn profile_name_patches_enforce_unicode_bounds_without_losing_saved_metadata() {
 fn settings_snapshots_and_profile_switches_never_authorize_keys() {
     let fake = FakeSecretStore::default();
     let store = settings(&fake);
-    let first = ServiceProfile::alibaba_default();
+    let first = ServiceProfile::openai_default();
     let second = openai_profile(&store, "Second provider");
     let third = store
         .create_profile(ProviderKind::GoogleGeminiLive, "Third provider")
@@ -397,18 +372,12 @@ fn settings_snapshots_and_profile_switches_never_authorize_keys() {
             1
         );
     }
-    assert_eq!(
-        fake.load_count(PROFILE_KEYCHAIN_SERVICE, LEGACY_MIGRATION_TOMBSTONE_ACCOUNT),
-        0
-    );
 }
 
 #[test]
 fn custom_speech_retains_only_its_unchanged_endpoint_key_and_never_borrows_another_profile() {
-    for provider in [
-        ProviderKind::CustomDashScopeASR,
-        ProviderKind::CustomOpenAIASR,
-    ] {
+    {
+        let provider = ProviderKind::CustomOpenAIASR;
         let fake = FakeSecretStore::default();
         let store = settings(&fake);
         let profile = store.create_profile(provider, "Custom speech").unwrap();
@@ -474,124 +443,27 @@ fn custom_speech_retains_only_its_unchanged_endpoint_key_and_never_borrows_anoth
 }
 
 #[test]
-fn advanced_translation_survives_restart_without_secret_metadata() {
-    let fake = FakeSecretStore::default();
-    let directory = std::env::temp_dir().join(format!(
-        "mimi-text-translation-test-{}",
-        uuid::Uuid::new_v4().simple()
-    ));
-    let store = SettingsStore::at_path(directory.clone(), Box::new(fake.clone()));
-    let profile = store
-        .create_profile(ProviderKind::AlibabaCloud, "Ali")
-        .unwrap();
-    store
-        .save_credentials(
-            &profile.id,
-            &translation_request(
-                TextTranslation::DeepLX,
-                "synthetic-asr",
-                "http://localhost:1188",
-                "",
-            ),
-        )
-        .unwrap();
-    store.select_profile(&profile.id).unwrap();
-    drop(store);
-    let reloaded = SettingsStore::at_path(directory.clone(), Box::new(fake.clone()));
-    assert_eq!(
-        reloaded.configuration().unwrap().provider,
-        ProviderKind::DeepLX
-    );
-    assert_eq!(reloaded.active_profile().unwrap().id, profile.id);
-    assert_eq!(
-        fake.value(PROFILE_KEYCHAIN_SERVICE, &credential_account(&profile))
-            .as_deref(),
-        Some("synthetic-asr")
-    );
-    let metadata = std::fs::read_to_string(directory.join(PROFILE_CATALOG_FILE)).unwrap();
-    for secret in ["synthetic-asr", "localhost", "endpoint", "token"] {
-        assert!(!metadata.contains(secret));
-    }
-    let _ = std::fs::remove_dir_all(directory);
-}
-
-#[test]
-fn failed_advanced_catalog_write_restores_key_destination_and_selection() {
-    let fake = FakeSecretStore::default();
-    let store = SettingsStore::in_memory(Box::new(fake.clone()), false);
-    let profile = store
-        .create_profile(ProviderKind::AlibabaCloud, "Ali")
-        .unwrap();
-    store.save_api_key(&profile.id, "synthetic-old").unwrap();
-    store
-        .save_credentials(
-            &profile.id,
-            &translation_request(
-                TextTranslation::DeepLX,
-                "",
-                "https://example.com/old",
-                "old-token",
-            ),
-        )
-        .unwrap();
-    let previous_key = fake.value(PROFILE_KEYCHAIN_SERVICE, &credential_account(&profile));
-    let previous_destination = fake.value(
-        PROFILE_KEYCHAIN_SERVICE,
-        &SettingsStore::destination_account(&profile),
-    );
-    let directory = std::env::temp_dir().join(format!(
-        "mimi-text-write-test-{}",
-        uuid::Uuid::new_v4().simple()
-    ));
-    std::fs::create_dir_all(&directory).unwrap();
-    let mut store = store;
-    // A directory cannot be replaced by the atomic catalog file write.
-    store.catalog_path = directory.clone();
-    assert!(store
-        .save_credentials(
-            &profile.id,
-            &translation_request(
-                TextTranslation::DeepLX,
-                "synthetic-new",
-                "https://example.com/new",
-                "new-token"
-            )
-        )
-        .is_err());
-    assert_eq!(
-        fake.value(PROFILE_KEYCHAIN_SERVICE, &credential_account(&profile)),
-        previous_key
-    );
-    assert_eq!(
-        fake.value(
-            PROFILE_KEYCHAIN_SERVICE,
-            &SettingsStore::destination_account(&profile)
-        ),
-        previous_destination
-    );
-    assert_eq!(
-        store.profile(&profile.id).unwrap().text_translation(),
-        TextTranslation::DeepLX
-    );
-    let _ = std::fs::remove_dir_all(directory);
-}
-
-#[test]
 fn failed_destination_delete_preserves_profile_and_key() {
     let fake = FakeSecretStore::default();
     let store = SettingsStore::in_memory(Box::new(fake.clone()), false);
     let profile = store
-        .create_profile(ProviderKind::AlibabaCloud, "Ali")
+        .create_profile(ProviderKind::CustomOpenAIASR, "Custom")
         .unwrap();
     store
         .save_credentials(
             &profile.id,
-            &translation_request(
-                TextTranslation::DeepLX,
+            &custom_speech_request(
+                "wss://speech.example/realtime",
+                "speech-model",
                 "synthetic-asr",
-                "https://example.com",
-                "",
             ),
+        )
+        .unwrap();
+    let speech_before = fake.value(PROFILE_KEYCHAIN_SERVICE, &credential_account(&profile));
+    store
+        .save_credentials(
+            &profile.id,
+            &translation_request(TextTranslation::DeepLX, "https://example.com", ""),
         )
         .unwrap();
     fake.make_delete_unavailable(
@@ -601,9 +473,8 @@ fn failed_destination_delete_preserves_profile_and_key() {
     assert!(store.delete_profile(&profile.id).is_err());
     assert!(store.profile(&profile.id).is_ok());
     assert_eq!(
-        fake.value(PROFILE_KEYCHAIN_SERVICE, &credential_account(&profile))
-            .as_deref(),
-        Some("synthetic-asr")
+        fake.value(PROFILE_KEYCHAIN_SERVICE, &credential_account(&profile)),
+        speech_before
     );
     assert!(fake
         .value(
@@ -611,31 +482,6 @@ fn failed_destination_delete_preserves_profile_and_key() {
             &SettingsStore::destination_account(&profile)
         )
         .is_some());
-}
-
-#[test]
-fn deeplx_values_use_profile_secure_storage_and_never_snapshot_json() {
-    let fake = FakeSecretStore::default();
-    let store = settings(&fake);
-    let profile = store
-        .create_profile(ProviderKind::DeepLX, "Third-party translation")
-        .unwrap();
-    let credentials = ProviderCredentials::DeepLX {
-        asr_api_key: "synthetic-asr".into(),
-        endpoint: "https://example.com/translate".into(),
-        token: "synthetic-token".into(),
-    };
-    store.save_credentials(&profile.id, &credentials).unwrap();
-    store.select_profile(&profile.id).unwrap();
-    assert_eq!(store.configuration().unwrap().credentials, credentials);
-    assert_eq!(store.credential_state(&profile), CredentialState::Present);
-    let snapshot =
-        serde_json::to_string(&(store.profile_catalog().unwrap(), store.preferences())).unwrap();
-    for value in ["synthetic-asr", "synthetic-token", "https://example.com"] {
-        assert!(!snapshot.contains(value));
-    }
-    store.delete_api_key(&profile.id).unwrap();
-    assert_eq!(store.credential_state(&profile), CredentialState::Missing);
 }
 
 #[test]
@@ -665,9 +511,7 @@ fn credentials_are_isolated_by_profile_and_provider() {
 fn creating_a_profile_never_copies_the_active_secret() {
     let fake = FakeSecretStore::default();
     let store = settings(&fake);
-    store
-        .save_api_key(DEFAULT_ALIBABA_PROFILE_ID, "sk-alibaba")
-        .unwrap();
+    store.save_api_key(DEFAULT_PROFILE_ID, "sk-openai").unwrap();
     let profile = openai_profile(&store, "OpenAI");
 
     assert_eq!(store.credential_state(&profile), CredentialState::Missing);
@@ -685,7 +529,7 @@ fn diagnostic_does_not_retry_another_profiles_failed_slot() {
     let account = credential_account(&other);
     fake.make_unavailable(PROFILE_KEYCHAIN_SERVICE, &account);
     assert_eq!(store.credential_state(&other), CredentialState::Unavailable);
-    store.credential_diagnostic(&ServiceProfile::alibaba_default());
+    store.credential_diagnostic(&ServiceProfile::openai_default());
     assert_eq!(store.credential_state(&other), CredentialState::Unavailable);
     assert_eq!(fake.load_count(PROFILE_KEYCHAIN_SERVICE, &account), 1);
 }
@@ -700,7 +544,7 @@ fn profile_crud_preserves_catalog_invariants() {
     store.select_profile(&created.id).unwrap();
     assert_eq!(store.active_profile().unwrap().id, created.id);
 
-    store.delete_profile(DEFAULT_ALIBABA_PROFILE_ID).unwrap();
+    store.delete_profile(DEFAULT_PROFILE_ID).unwrap();
     assert_eq!(store.profile_catalog().unwrap().1.len(), 1);
     assert_eq!(store.delete_profile(&created.id).unwrap_err(), LAST_PROFILE);
 }
@@ -862,10 +706,8 @@ fn invalid_catalog_is_preserved_and_blocks_mutation() {
 
 #[test]
 fn speech_name_patches_persist_independently_without_credential_access() {
-    for provider in [
-        ProviderKind::CustomDashScopeASR,
-        ProviderKind::CustomOpenAIASR,
-    ] {
+    {
+        let provider = ProviderKind::CustomOpenAIASR;
         let directory = tempfile::tempdir().unwrap();
         let fake = FakeSecretStore::default();
         let store = SettingsStore::at_path(directory.path().into(), Box::new(fake.clone()));
@@ -875,8 +717,6 @@ fn speech_name_patches_persist_independently_without_credential_access() {
         store
             .update_profile_options(
                 &profile.id,
-                None,
-                Some(ProxyConfig::default()),
                 None,
                 Some(TextTranslationName {
                     route: TextTranslation::OpenAICompatible,
@@ -895,8 +735,6 @@ fn speech_name_patches_persist_independently_without_credential_access() {
                 &profile.id,
                 None,
                 None,
-                None,
-                None,
                 Some("  Whisper · 本地  "),
                 None,
                 None,
@@ -907,7 +745,6 @@ fn speech_name_patches_persist_independently_without_credential_access() {
             named.speech_recognition_name.as_deref(),
             Some("Whisper · 本地")
         );
-        assert_eq!(named.speech_network_proxy, Some(ProxyConfig::default()));
         assert_eq!(
             named.text_translation_names[&TextTranslation::OpenAICompatible],
             "Independent translator"
@@ -917,12 +754,11 @@ fn speech_name_patches_persist_independently_without_credential_access() {
         let reloaded = SettingsStore::at_path(directory.path().into(), Box::new(fake.clone()));
         assert_eq!(reloaded.profile(&profile.id).unwrap(), named);
         let cleared = reloaded
-            .update_profile_options(&profile.id, None, None, None, None, Some("  "), None, None)
+            .update_profile_options(&profile.id, None, None, Some("  "), None, None)
             .unwrap();
         assert!(cleared.speech_recognition_name.is_none());
         assert_eq!(cleared.name, named.name);
         assert_eq!(cleared.text_translation_names, named.text_translation_names);
-        assert_eq!(cleared.speech_network_proxy, named.speech_network_proxy);
         let reopened = SettingsStore::at_path(directory.path().into(), Box::new(fake.clone()));
         assert_eq!(reopened.profile(&profile.id).unwrap(), cleared);
         let secrets = fake.state.lock().unwrap();
@@ -938,16 +774,7 @@ fn speech_name_updates_validate_and_roll_back_failed_writes() {
     let mut store = SettingsStore::at_path(directory.path().into(), Box::new(fake.clone()));
     let built_in = store.active_profile().unwrap();
     assert!(store
-        .update_profile_options(
-            &built_in.id,
-            None,
-            None,
-            None,
-            None,
-            Some("Unsupported"),
-            None,
-            None
-        )
+        .update_profile_options(&built_in.id, None, None, Some("Unsupported"), None, None,)
         .is_err());
     assert_eq!(store.active_profile().unwrap(), built_in);
     let profile = store
@@ -963,8 +790,6 @@ fn speech_name_updates_validate_and_roll_back_failed_writes() {
                 &profile.id,
                 Some("Unpersisted configuration"),
                 None,
-                None,
-                None,
                 Some(&invalid),
                 None,
                 None,
@@ -977,8 +802,6 @@ fn speech_name_updates_validate_and_roll_back_failed_writes() {
     assert!(store
         .update_profile_options(
             &profile.id,
-            None,
-            None,
             None,
             None,
             Some("Unpersisted recognition"),
@@ -1005,8 +828,6 @@ fn translation_names_persist_independently_without_credential_access() {
             .update_profile_options(
                 &profile.id,
                 None,
-                None,
-                None,
                 Some(TextTranslationName {
                     route,
                     name: name.into(),
@@ -1021,7 +842,7 @@ fn translation_names_persist_independently_without_credential_access() {
         .update_profile(&profile.id, "Renamed profile")
         .unwrap();
     let other = store
-        .create_profile(ProviderKind::AlibabaCloud, "Other")
+        .create_profile(ProviderKind::OpenAIRealtime, "Other")
         .unwrap();
     assert!(other.text_translation_names.is_empty());
     let reloaded = SettingsStore::at_path(directory.path().into(), Box::new(fake.clone()));
@@ -1039,8 +860,6 @@ fn translation_names_persist_independently_without_credential_access() {
     reloaded
         .update_profile_options(
             &profile.id,
-            None,
-            None,
             None,
             Some(TextTranslationName {
                 route: TextTranslation::OpenAICompatible,
@@ -1077,8 +896,6 @@ fn translation_name_updates_reject_invalid_values_and_roll_back_failed_writes() 
             .update_profile_options(
                 &profile.id,
                 Some("Unpersisted profile name"),
-                None,
-                None,
                 Some(TextTranslationName { route, name }),
                 None,
                 None,
@@ -1092,8 +909,6 @@ fn translation_name_updates_reject_invalid_values_and_roll_back_failed_writes() 
     assert!(store
         .update_profile_options(
             &profile.id,
-            None,
-            None,
             None,
             Some(TextTranslationName {
                 route: TextTranslation::OpenAICompatible,
@@ -1111,21 +926,27 @@ fn translation_name_updates_reject_invalid_values_and_roll_back_failed_writes() 
 
 #[test]
 fn translation_names_survive_route_saves_without_changing_saved_secrets() {
-    for provider in [ProviderKind::AlibabaCloud, ProviderKind::CustomOpenAIASR] {
+    for provider in [ProviderKind::AppleSpeech, ProviderKind::CustomOpenAIASR] {
         let fake = FakeSecretStore::default();
         let store = settings(&fake);
         let profile = store.create_profile(provider, "Named translator").unwrap();
-        let speech = if provider.is_custom_speech() {
-            custom_speech_request("wss://speech.example/realtime", "speech-model", "synthetic")
-        } else {
-            ProviderCredentials::api_key("synthetic")
-        };
-        store.save_credentials(&profile.id, &speech).unwrap();
+        // Apple Speech has no recognition credential to preserve.
+        if provider.is_custom_speech() {
+            store
+                .save_credentials(
+                    &profile.id,
+                    &custom_speech_request(
+                        "wss://speech.example/realtime",
+                        "speech-model",
+                        "synthetic",
+                    ),
+                )
+                .unwrap();
+        }
         store
             .save_credentials(
                 &profile.id,
                 &openai_compatible_request(
-                    "",
                     "https://translation.example/v1",
                     "synthetic-text-key",
                     "text-model",
@@ -1137,8 +958,6 @@ fn translation_names_survive_route_saves_without_changing_saved_secrets() {
         let named = store
             .update_profile_options(
                 &profile.id,
-                None,
-                None,
                 None,
                 Some(TextTranslationName {
                     route: TextTranslation::OpenAICompatible,
@@ -1156,7 +975,7 @@ fn translation_names_survive_route_saves_without_changing_saved_secrets() {
             TextTranslation::OpenAICompatible,
         ] {
             store
-                .save_credentials(&profile.id, &translation_request(route, "", "", ""))
+                .save_credentials(&profile.id, &translation_request(route, "", ""))
                 .unwrap();
             let switched = store.profile(&profile.id).unwrap();
             assert_eq!(switched.text_translation(), route);

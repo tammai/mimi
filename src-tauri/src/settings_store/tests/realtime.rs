@@ -13,9 +13,7 @@ fn realtime_modes_default_to_simultaneous_and_restore_independent_configuration(
         let directory = tempfile::tempdir().unwrap();
         let fake = FakeSecretStore::default();
         let store = fresh_store(directory.path(), &fake);
-        let profile = store
-            .create_profile_for_setup(provider, "Realtime fixture")
-            .unwrap();
+        let profile = store.create_profile(provider, "Realtime fixture").unwrap();
         assert_eq!(
             profile.speech_translation_mode,
             SpeechTranslationMode::Simultaneous
@@ -102,7 +100,7 @@ fn azure_asr_configuration_remains_editable_when_simultaneous_needs_a_deployment
     };
     let store = fresh_store(directory.path(), &fake);
     let profile = store
-        .create_profile_for_setup(ProviderKind::AzureOpenAIRealtime, "Azure fixture")
+        .create_profile(ProviderKind::AzureOpenAIRealtime, "Azure fixture")
         .unwrap();
     let profile =
         save_realtime_speech_mode(&store, &profile.id, SpeechTranslationMode::AsrMt).unwrap();
@@ -165,7 +163,7 @@ fn azure_incomplete_snapshot_keeps_corrupt_or_unreadable_credentials_unavailable
     };
     let store = settings(&fake);
     let profile = store
-        .create_profile_for_setup(ProviderKind::AzureOpenAIRealtime, "Azure state")
+        .create_profile(ProviderKind::AzureOpenAIRealtime, "Azure state")
         .unwrap();
     let account = credential_account(&profile);
     assert_eq!(
@@ -227,7 +225,7 @@ fn azure_saved_key_repairs_simultaneous_deployment_without_crossing_resource_bou
     let fake = FakeSecretStore::default();
     let store = fresh_store(directory.path(), &fake);
     let profile = store
-        .create_profile_for_setup(ProviderKind::AzureOpenAIRealtime, "Azure repair")
+        .create_profile(ProviderKind::AzureOpenAIRealtime, "Azure repair")
         .unwrap();
     let profile =
         save_realtime_speech_mode(&store, &profile.id, SpeechTranslationMode::AsrMt).unwrap();
@@ -277,33 +275,12 @@ fn azure_saved_key_repairs_simultaneous_deployment_without_crossing_resource_bou
         saved
     );
     let other = store
-        .create_profile_for_setup(ProviderKind::AzureOpenAIRealtime, "Other Azure")
+        .create_profile(ProviderKind::AzureOpenAIRealtime, "Other Azure")
         .unwrap();
     assert!(store.save_credentials(&other.id, &repair).is_err());
     assert!(fake
         .value(PROFILE_KEYCHAIN_SERVICE, &credential_account(&other))
         .is_none());
-}
-
-#[test]
-fn realtime_mode_patch_rejects_other_providers_without_mutating_catalog() {
-    let directory = tempfile::tempdir().unwrap();
-    let fake = FakeSecretStore::default();
-    let store = fresh_store(directory.path(), &fake);
-    let profile = store
-        .create_profile_for_setup(ProviderKind::TencentCloud, "Tencent fixture")
-        .unwrap();
-    let before = std::fs::read(directory.path().join(PROFILE_CATALOG_FILE)).unwrap();
-    assert!(save_realtime_speech_mode(
-        &store,
-        &profile.id,
-        crate::core::services::provider::SpeechTranslationMode::AsrMt
-    )
-    .is_err());
-    assert_eq!(
-        std::fs::read(directory.path().join(PROFILE_CATALOG_FILE)).unwrap(),
-        before
-    );
 }
 
 #[test]
@@ -313,7 +290,7 @@ fn xai_mode_switch_preserves_independent_text_credentials_and_legacy_metadata() 
     let fake = FakeSecretStore::default();
     let store = fresh_store(directory.path(), &fake);
     let profile = store
-        .create_profile_for_setup(ProviderKind::XAIRealtime, "xAI")
+        .create_profile(ProviderKind::XAIRealtime, "xAI")
         .unwrap();
     assert_eq!(profile.xai_speech_mode, XAISpeechMode::AsrMt);
     assert_eq!(
@@ -376,43 +353,21 @@ fn xai_mode_switch_preserves_independent_text_credentials_and_legacy_metadata() 
     assert!(reopened.configuration().unwrap().uses_xai_asr());
     assert!(
         matches!(reopened.configuration_for_text_probe(&profile).unwrap().credentials,
-            crate::core::services::configuration::TextTranslationProbeCredentials::Independent(TextTranslationCredentials::XAI { model, api_key })
+            crate::core::services::credentials::TextTranslationCredentials::XAI { model, api_key }
                 if model == "chosen-text-model" && api_key == "synthetic-text-key")
     );
 }
 
 #[test]
-fn xai_checks_use_independent_keys_and_proxies_without_persisting_drafts() {
-    use crate::core::services::configuration::TextTranslationProbeCredentials;
-    use crate::core::services::network_proxy::ProxyMode;
+fn xai_checks_use_independent_keys_without_persisting_drafts() {
     let directory = tempfile::tempdir().unwrap();
     let fake = FakeSecretStore::default();
     let store = fresh_store(directory.path(), &fake);
     let profile = store
-        .create_profile_for_setup(ProviderKind::XAIRealtime, "xAI")
+        .create_profile(ProviderKind::XAIRealtime, "xAI")
         .unwrap();
     let profile = store
-        .update_profile_options_with_xai(
-            &profile.id,
-            None,
-            Some(ProxyConfig {
-                mode: ProxyMode::Direct,
-                url: None,
-            }),
-            Some(ProxyConfig {
-                mode: ProxyMode::Custom,
-                url: Some("http://127.0.0.1:8080".into()),
-            }),
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-        )
+        .update_profile_options_with_xai(&profile.id, None, None, None, None, None, None, None)
         .unwrap();
     let catalog_before = std::fs::read(directory.path().join(PROFILE_CATALOG_FILE)).unwrap();
     let speech = store
@@ -424,16 +379,14 @@ fn xai_checks_use_independent_keys_and_proxies_without_persisting_drafts() {
         .unwrap();
     assert!(speech.uses_xai_asr());
     assert_eq!(speech.target_language, TargetLanguage::Original);
-    assert_eq!(speech.network_proxy.mode, ProxyMode::Direct);
     let text = store
         .configuration_for_text_draft_probe(
             &profile,
             &xai_text_request("synthetic-unsaved-text", "chosen-grok"),
         )
         .unwrap();
-    assert_eq!(text.network_proxy.mode, ProxyMode::Custom);
     assert!(matches!(text.credentials,
-            TextTranslationProbeCredentials::Independent(TextTranslationCredentials::XAI { api_key, model })
+            TextTranslationCredentials::XAI { api_key, model }
                 if api_key == "synthetic-unsaved-text" && model == "chosen-grok"));
     assert_eq!(
         std::fs::read(directory.path().join(PROFILE_CATALOG_FILE)).unwrap(),
@@ -463,7 +416,7 @@ fn xai_checks_use_independent_keys_and_proxies_without_persisting_drafts() {
         .unwrap();
     assert!(
         matches!(store.configuration_for_text_probe(&store.profile(&profile.id).unwrap()).unwrap().credentials,
-            TextTranslationProbeCredentials::Independent(TextTranslationCredentials::XAI { api_key, model })
+            TextTranslationCredentials::XAI { api_key, model }
                 if api_key == "synthetic-text-key" && model == "saved-grok")
     );
     assert_eq!(
@@ -495,7 +448,7 @@ fn legacy_xai_stt_migrates_once_and_deleted_text_credentials_never_return() {
         let fake = FakeSecretStore::default();
         let store = fresh_store(directory.path(), &fake);
         let profile = store
-            .create_profile_for_setup(ProviderKind::XAIRealtime, "Old xAI")
+            .create_profile(ProviderKind::XAIRealtime, "Old xAI")
             .unwrap();
         store
             .save_api_key(&profile.id, "synthetic-old-key")
@@ -543,8 +496,7 @@ fn legacy_xai_stt_migrates_once_and_deleted_text_credentials_never_return() {
         store
             .save_credentials(
                 &profile.id,
-                &ProviderCredentials::AlibabaTranslation {
-                    api_key: String::new(),
+                &ProviderCredentials::TextTranslation {
                     text_translation: TextTranslation::FollowService,
                     endpoint: String::new(),
                     token: String::new(),
@@ -572,7 +524,7 @@ fn failed_legacy_xai_mode_migration_preserves_the_saved_mode_and_preferences() {
     let fake = FakeSecretStore::default();
     let store = fresh_store(directory.path(), &fake);
     let profile = store
-        .create_profile_for_setup(ProviderKind::XAIRealtime, "Legacy voice")
+        .create_profile(ProviderKind::XAIRealtime, "Legacy voice")
         .unwrap();
     store
         .save_api_key(&profile.id, "synthetic-legacy-key")
@@ -613,7 +565,7 @@ fn legacy_xai_mode_retry_reuses_verified_destination_after_catalog_failure() {
     let fake = FakeSecretStore::default();
     let store = fresh_store(directory.path(), &fake);
     let profile = store
-        .create_profile_for_setup(ProviderKind::XAIRealtime, "Legacy voice")
+        .create_profile(ProviderKind::XAIRealtime, "Legacy voice")
         .unwrap();
     store
         .save_api_key(&profile.id, "synthetic-original-key")
@@ -661,7 +613,7 @@ fn legacy_xai_model_without_a_key_remains_editable_and_never_borrows_a_later_key
     let fake = FakeSecretStore::default();
     let store = fresh_store(directory.path(), &fake);
     let profile = store
-        .create_profile_for_setup(ProviderKind::XAIRealtime, "No key yet")
+        .create_profile(ProviderKind::XAIRealtime, "No key yet")
         .unwrap();
     mark_legacy_xai_profile(&store, &profile.id);
     let profile = store.profile(&profile.id).unwrap();
@@ -698,7 +650,7 @@ fn legacy_xai_upgrade_retries_transient_credential_errors_in_the_same_store() {
         let fake = FakeSecretStore::default();
         let store = fresh_store(directory.path(), &fake);
         let profile = store
-            .create_profile_for_setup(ProviderKind::XAIRealtime, "Old xAI")
+            .create_profile(ProviderKind::XAIRealtime, "Old xAI")
             .unwrap();
         store
             .save_api_key(&profile.id, "synthetic-migration-key")
@@ -734,7 +686,7 @@ fn legacy_xai_upgrade_reuses_verified_destination_after_catalog_write_failure() 
     let fake = FakeSecretStore::default();
     let store = fresh_store(directory.path(), &fake);
     let profile = store
-        .create_profile_for_setup(ProviderKind::XAIRealtime, "Old xAI")
+        .create_profile(ProviderKind::XAIRealtime, "Old xAI")
         .unwrap();
     store
         .save_api_key(&profile.id, "synthetic-original-key")
@@ -776,7 +728,7 @@ fn xai_saved_route_metadata_can_be_restored_without_revealing_an_inactive_key() 
     let fake = FakeSecretStore::default();
     let store = fresh_store(directory.path(), &fake);
     let profile = store
-        .create_profile_for_setup(ProviderKind::XAIRealtime, "xAI")
+        .create_profile(ProviderKind::XAIRealtime, "xAI")
         .unwrap();
     store
         .save_api_key(&profile.id, "synthetic-recognition-key")
@@ -790,8 +742,7 @@ fn xai_saved_route_metadata_can_be_restored_without_revealing_an_inactive_key() 
     store
         .save_credentials(
             &profile.id,
-            &ProviderCredentials::AlibabaTranslation {
-                api_key: String::new(),
+            &ProviderCredentials::TextTranslation {
                 text_translation: TextTranslation::DeepL,
                 endpoint: String::new(),
                 token: "synthetic-deepl:fx".into(),
@@ -833,7 +784,7 @@ fn xai_voice_probes_never_change_provider_or_use_an_independent_text_route() {
     let fake = FakeSecretStore::default();
     let store = fresh_store(directory.path(), &fake);
     let profile = store
-        .create_profile_for_setup(ProviderKind::XAIRealtime, "Voice")
+        .create_profile(ProviderKind::XAIRealtime, "Voice")
         .unwrap();
     store
         .save_api_key(&profile.id, "synthetic-voice-key")
@@ -871,58 +822,13 @@ fn xai_voice_probes_never_change_provider_or_use_an_independent_text_route() {
 }
 
 #[test]
-fn alibaba_original_to_translation_restores_the_selected_grok_destination() {
-    let fake = FakeSecretStore::default();
-    let store = settings(&fake);
-    let profile = ServiceProfile::alibaba_default();
-    store
-        .save_credentials(
-            &profile.id,
-            &ProviderCredentials::AlibabaTranslation {
-                api_key: "synthetic-alibaba-key".into(),
-                text_translation: TextTranslation::XAI,
-                endpoint: String::new(),
-                token: "synthetic-grok-key".into(),
-                model: "chosen-grok".into(),
-                clear_token: false,
-            },
-        )
-        .unwrap();
-    let profile = store.profile(&profile.id).unwrap();
-    store
-        .save_preferences(|prefs| prefs.target_language = TargetLanguage::Original)
-        .unwrap();
-    let original = store.configuration().unwrap();
-    assert!(original.text_credentials.is_none());
-    let selection = profile
-        .preferences_after_target_switch(
-            ProviderPreferences {
-                source_language: original.source_language,
-                target_language: TargetLanguage::Original,
-                translation_mode: original.translation_mode,
-            },
-            TargetLanguage::Japanese,
-        )
-        .unwrap();
-    let translated = store
-        .configuration_for_target_switch(&profile, original, selection)
-        .unwrap();
-    assert!(matches!(translated.text_credentials,
-            Some(TextTranslationCredentials::XAI { api_key, model }) if api_key=="synthetic-grok-key" && model=="chosen-grok"));
-    assert_eq!(
-        translated.credentials.direct_api_key(),
-        Some("synthetic-alibaba-key")
-    );
-}
-
-#[test]
 fn xai_metadata_rejections_do_not_change_catalog_or_credentials() {
     use crate::core::services::provider::XAISpeechMode;
     let directory = tempfile::tempdir().unwrap();
     let fake = FakeSecretStore::default();
     let store = fresh_store(directory.path(), &fake);
     let profile = store
-        .create_profile_for_setup(ProviderKind::XAIRealtime, "xAI")
+        .create_profile(ProviderKind::XAIRealtime, "xAI")
         .unwrap();
     let before = std::fs::read(directory.path().join(PROFILE_CATALOG_FILE)).unwrap();
     assert!(save_xai_options(&store, &profile.id, None, Some("bad\nmodel")).is_err());
@@ -930,437 +836,11 @@ fn xai_metadata_rejections_do_not_change_catalog_or_credentials() {
         std::fs::read(directory.path().join(PROFILE_CATALOG_FILE)).unwrap(),
         before
     );
-    assert!(save_xai_options(
-        &store,
-        DEFAULT_ALIBABA_PROFILE_ID,
-        Some(XAISpeechMode::Voice),
-        None
-    )
-    .is_err());
+    assert!(
+        save_xai_options(&store, DEFAULT_PROFILE_ID, Some(XAISpeechMode::Voice), None).is_err()
+    );
     assert_eq!(
         std::fs::read(directory.path().join(PROFILE_CATALOG_FILE)).unwrap(),
         before
-    );
-}
-
-#[test]
-fn new_alibaba_setup_defaults_to_livetranslate_and_survives_restart() {
-    use crate::core::services::provider::AlibabaRealtimeMode;
-    let directory = tempfile::tempdir().unwrap();
-    let fake = FakeSecretStore::default();
-    let store = fresh_store(directory.path(), &fake);
-    let legacy = store
-        .create_profile(ProviderKind::AlibabaCloud, "Legacy")
-        .unwrap();
-    let profile = store
-        .create_profile_for_setup(ProviderKind::AlibabaCloud, "New")
-        .unwrap();
-    assert_eq!(
-        profile.alibaba_realtime_mode,
-        AlibabaRealtimeMode::LiveTranslate
-    );
-    assert!(profile.alibaba_workspace_id.is_empty());
-    assert_eq!(
-        store.profile(&legacy.id).unwrap().alibaba_realtime_mode,
-        AlibabaRealtimeMode::Disabled
-    );
-    let copy = store.duplicate_profile(&legacy.id, "Copy").unwrap();
-    assert_eq!(copy.alibaba_realtime_mode, AlibabaRealtimeMode::Disabled);
-    let other = store
-        .create_profile_for_setup(ProviderKind::OpenAIRealtime, "Other")
-        .unwrap();
-    assert_eq!(other.alibaba_realtime_mode, AlibabaRealtimeMode::Disabled);
-    drop(store);
-    let reopened = fresh_store(directory.path(), &fake);
-    assert_eq!(
-        reopened.profile(&profile.id).unwrap().alibaba_realtime_mode,
-        AlibabaRealtimeMode::LiveTranslate
-    );
-    assert_eq!(
-        reopened.profile(&legacy.id).unwrap().alibaba_realtime_mode,
-        AlibabaRealtimeMode::Disabled
-    );
-}
-
-#[test]
-fn alibaba_realtime_metadata_switch_reuses_key_and_preserves_text_destination() {
-    use crate::core::services::provider::AlibabaRealtimeMode;
-    let directory = tempfile::tempdir().unwrap();
-    let fake = FakeSecretStore::default();
-    let store = fresh_store(directory.path(), &fake);
-    let profile = store
-        .create_profile(ProviderKind::AlibabaCloud, "Synthetic")
-        .unwrap();
-    store
-        .save_credentials(
-            &profile.id,
-            &translation_request(
-                TextTranslation::DeepL,
-                "synthetic-asr",
-                "",
-                "synthetic-text",
-            ),
-        )
-        .unwrap();
-    let speech_before = fake.value(PROFILE_KEYCHAIN_SERVICE, &credential_account(&profile));
-    let text_before = fake.value(
-        PROFILE_KEYCHAIN_SERVICE,
-        &SettingsStore::destination_account(&profile),
-    );
-    let selected = store
-        .update_profile_options_with_realtime(
-            &profile.id,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            Some(AlibabaRealtimeMode::LiveTranslate),
-            Some("synthetic-workspace"),
-        )
-        .unwrap();
-    let configuration = store.configuration().unwrap();
-    assert_eq!(
-        configuration.alibaba_realtime_mode,
-        AlibabaRealtimeMode::LiveTranslate
-    );
-    assert_eq!(configuration.alibaba_workspace_id, "synthetic-workspace");
-    assert_eq!(configuration.source_language, SourceLanguage::Automatic);
-    assert_eq!(
-        configuration.credentials.alibaba_key(),
-        Some("synthetic-asr")
-    );
-    assert_eq!(selected.text_translation, Some(TextTranslation::DeepL));
-    assert_eq!(
-        store
-            .configuration_for_speech_draft_probe(
-                &selected,
-                &ProviderCredentials::api_key(""),
-                true,
-            )
-            .unwrap()
-            .alibaba_realtime_mode,
-        AlibabaRealtimeMode::LiveTranslate
-    );
-    assert_eq!(
-        store
-            .configuration_for_speech_probe(&selected)
-            .unwrap()
-            .alibaba_realtime_mode,
-        AlibabaRealtimeMode::LiveTranslate
-    );
-    store
-        .update_profile_options_with_realtime(
-            &profile.id,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            Some(AlibabaRealtimeMode::Disabled),
-            None,
-        )
-        .unwrap();
-    assert_eq!(
-        store.profile(&profile.id).unwrap().text_translation(),
-        TextTranslation::DeepL
-    );
-    assert_eq!(
-        fake.value(PROFILE_KEYCHAIN_SERVICE, &credential_account(&profile)),
-        speech_before
-    );
-    assert_eq!(
-        fake.value(
-            PROFILE_KEYCHAIN_SERVICE,
-            &SettingsStore::destination_account(&profile)
-        ),
-        text_before
-    );
-}
-
-#[test]
-fn alibaba_realtime_missing_workspace_does_not_commit_partial_profile_changes() {
-    use crate::core::services::provider::AlibabaRealtimeMode;
-    let directory = tempfile::tempdir().unwrap();
-    let fake = FakeSecretStore::default();
-    let store = fresh_store(directory.path(), &fake);
-    let profile = store
-        .create_profile(ProviderKind::AlibabaCloud, "Synthetic")
-        .unwrap();
-    let before = std::fs::read(directory.path().join(PROFILE_CATALOG_FILE)).unwrap();
-    assert!(store
-        .update_profile_options_with_realtime(
-            &profile.id,
-            Some("Changed"),
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            Some(AlibabaRealtimeMode::LiveTranslate),
-            Some(""),
-        )
-        .is_err());
-    assert_eq!(
-        std::fs::read(directory.path().join(PROFILE_CATALOG_FILE)).unwrap(),
-        before
-    );
-    assert_eq!(store.profile(&profile.id).unwrap(), profile);
-}
-
-#[test]
-fn qwen_model_metadata_survives_reopening_settings_without_reading_credentials() {
-    use crate::core::protocols::translation::qwen_mt::QwenMTModel;
-    let directory = tempfile::tempdir().unwrap();
-    atomic_write(
-        &directory.path().join(PROFILE_CATALOG_FILE),
-        &serde_json::to_vec(&ProfileCatalog::legacy_alibaba()).unwrap(),
-    )
-    .unwrap();
-    let fake = FakeSecretStore::default();
-    let open = || {
-        SettingsStore::load_with_secret(
-            directory.path().into(),
-            false,
-            Box::new(fake.clone()),
-            PROFILE_KEYCHAIN_SERVICE,
-        )
-    };
-    let store = open();
-    store
-        .update_profile_options_with_model(
-            DEFAULT_ALIBABA_PROFILE_ID,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            Some(QwenMTModel::Flash),
-        )
-        .unwrap();
-    drop(store);
-    assert_eq!(
-        open().active_profile().unwrap().qwen_mt_model,
-        QwenMTModel::Flash
-    );
-    assert_eq!(
-        fake.load_count(
-            PROFILE_KEYCHAIN_SERVICE,
-            "provider-profile:alibaba-default:alibabaCloud:api-key"
-        ),
-        0
-    );
-}
-
-#[test]
-fn qwen_model_selection_is_scoped_and_reaches_both_session_and_text_probe() {
-    use crate::core::protocols::translation::qwen_mt::QwenMTModel;
-    let fake = FakeSecretStore::default();
-    let store = settings(&fake);
-    store
-        .save_api_key(DEFAULT_ALIBABA_PROFILE_ID, "synthetic-asr")
-        .unwrap();
-    let second = store
-        .create_profile(ProviderKind::AlibabaCloud, "Second")
-        .unwrap();
-    for model in [QwenMTModel::Flash, QwenMTModel::Plus, QwenMTModel::Lite] {
-        let profile = store
-            .update_profile_options_with_model(
-                DEFAULT_ALIBABA_PROFILE_ID,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                Some(model),
-            )
-            .unwrap();
-        assert_eq!(store.configuration().unwrap().qwen_mt_model, model);
-        assert_eq!(
-            store
-                .configuration_for_text_probe(&profile)
-                .unwrap()
-                .qwen_mt_model,
-            model
-        );
-        assert_eq!(
-            store
-                .profile_catalog()
-                .unwrap()
-                .1
-                .iter()
-                .find(|p| p.id == second.id)
-                .unwrap()
-                .qwen_mt_model,
-            QwenMTModel::Lite
-        );
-    }
-    let other = store
-        .create_profile(ProviderKind::GoogleGeminiLive, "Other")
-        .unwrap();
-    assert!(store
-        .update_profile_options_with_model(
-            &other.id,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            Some(QwenMTModel::Flash)
-        )
-        .is_err());
-}
-
-#[test]
-fn narrowing_the_active_qwen_model_immediately_persists_supported_languages() {
-    use crate::core::protocols::translation::qwen_mt::QwenMTModel;
-    for model in [QwenMTModel::Flash, QwenMTModel::Plus] {
-        for (source, target) in [
-            (SourceLanguage::Romanian, TargetLanguage::English),
-            (SourceLanguage::English, TargetLanguage::Ukrainian),
-            (SourceLanguage::Romanian, TargetLanguage::Ukrainian),
-        ] {
-            let directory = tempfile::tempdir().unwrap();
-            let fake = FakeSecretStore::default();
-            let store = fresh_store(directory.path(), &fake);
-            let profile = store
-                .create_profile(ProviderKind::AlibabaCloud, "Qwen catalog fixture")
-                .unwrap();
-            store.save_api_key(&profile.id, "synthetic-asr").unwrap();
-            store
-                .update_profile_options_with_model(
-                    &profile.id,
-                    None,
-                    None,
-                    None,
-                    None,
-                    None,
-                    None,
-                    None,
-                    Some(model),
-                )
-                .unwrap();
-            store
-                .save_preferences_for_active_profile(|prefs| {
-                    prefs.source_language = source;
-                    prefs.target_language = target;
-                })
-                .unwrap();
-            assert_eq!(store.preferences().source_language, source);
-            assert_eq!(store.preferences().target_language, target);
-            let updated = store
-                .update_profile_options_with_model(
-                    &profile.id,
-                    None,
-                    None,
-                    None,
-                    None,
-                    None,
-                    None,
-                    None,
-                    Some(QwenMTModel::Lite),
-                )
-                .unwrap();
-            let normalized = store.preferences();
-            if source == SourceLanguage::Romanian {
-                assert_ne!(normalized.source_language, source);
-            }
-            if target == TargetLanguage::Ukrainian {
-                assert_ne!(normalized.target_language, target);
-            }
-            let capabilities = updated.capabilities(normalized.target_language);
-            assert!(capabilities
-                .source_languages
-                .contains(&normalized.source_language));
-            assert!(capabilities
-                .target_languages
-                .contains(&normalized.target_language));
-            assert_eq!(
-                store.configuration().unwrap().qwen_mt_model,
-                QwenMTModel::Lite
-            );
-            let persisted: Preferences = serde_json::from_slice(
-                &std::fs::read(directory.path().join("preferences.json")).unwrap(),
-            )
-            .unwrap();
-            assert_eq!(persisted, normalized);
-            drop(store);
-            let reopened = fresh_store(directory.path(), &fake);
-            assert_eq!(reopened.preferences(), normalized);
-            assert_eq!(
-                reopened.configuration().unwrap().qwen_mt_model,
-                QwenMTModel::Lite
-            );
-        }
-    }
-}
-
-#[test]
-fn changing_an_inactive_qwen_model_preserves_the_active_language_selection() {
-    use crate::core::protocols::translation::qwen_mt::QwenMTModel;
-    let directory = tempfile::tempdir().unwrap();
-    let fake = FakeSecretStore::default();
-    let store = fresh_store(directory.path(), &fake);
-    let active = store
-        .create_profile(ProviderKind::AlibabaCloud, "Active")
-        .unwrap();
-    let inactive = store
-        .create_profile(ProviderKind::AlibabaCloud, "Inactive")
-        .unwrap();
-    for profile in [&active, &inactive] {
-        store
-            .update_profile_options_with_model(
-                &profile.id,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                Some(QwenMTModel::Flash),
-            )
-            .unwrap();
-    }
-    store
-        .save_preferences_for_active_profile(|prefs| {
-            prefs.source_language = SourceLanguage::Romanian;
-            prefs.target_language = TargetLanguage::Ukrainian;
-        })
-        .unwrap();
-    let before = store.preferences();
-    let persisted = std::fs::read(directory.path().join("preferences.json")).unwrap();
-    store
-        .update_profile_options_with_model(
-            &inactive.id,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            Some(QwenMTModel::Lite),
-        )
-        .unwrap();
-    assert_eq!(store.active_profile().unwrap().id, active.id);
-    assert_eq!(store.preferences(), before);
-    assert_eq!(
-        std::fs::read(directory.path().join("preferences.json")).unwrap(),
-        persisted
     );
 }

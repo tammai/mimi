@@ -37,7 +37,7 @@ fn slot(account: &str) -> Slot {
     Slot {
         service: "test.service".into(),
         account: account.into(),
-        legacy_alibaba: false,
+        retired_legacy_import: false,
     }
 }
 fn legacy_value(legacy: &Legacy, account: &str, value: &str) {
@@ -89,10 +89,10 @@ fn new_install_save_load_delete_and_restart_never_use_native_store() {
 fn import_is_explicit_and_completed_slots_never_touch_native_storage_again() {
     let directory = tempfile::tempdir().unwrap();
     let legacy = Legacy::default();
-    for name in ["ali", "baidu", "gemini", "speech", "text"] {
+    for name in ["first", "second", "gemini", "speech", "text"] {
         legacy_value(&legacy, name, &format!("public-{name}-placeholder"));
     }
-    let slots = ["ali", "baidu", "gemini", "speech", "text"]
+    let slots = ["first", "second", "gemini", "speech", "text"]
         .map(slot)
         .to_vec();
     let store = FileCredentialStore::new(
@@ -130,9 +130,9 @@ fn import_is_explicit_and_completed_slots_never_touch_native_storage_again() {
         }
     }
     store
-        .save("test.service", "ali", "public-updated-placeholder")
+        .save("test.service", "first", "public-updated-placeholder")
         .unwrap();
-    store.delete("test.service", "baidu").unwrap();
+    store.delete("test.service", "second").unwrap();
     assert_eq!(reads(&legacy), 5);
     assert_eq!(legacy.0.lock().unwrap().deletes, 5);
 }
@@ -569,122 +569,10 @@ fn failed_durable_write_does_not_mark_import_complete() {
     );
 }
 #[test]
-fn legacy_single_slot_respects_tombstone_and_skips_old_entries_when_profile_exists() {
-    for (profile, tombstone, expected, read_count) in [
-        (Some("profile-public"), None, Some("profile-public"), 1),
-        (None, Some(LEGACY_MIGRATION_TOMBSTONE_VALUE), None, 2),
-        (None, None, Some("legacy-public"), 3),
-    ] {
-        let directory = tempfile::tempdir().unwrap();
-        let legacy = Legacy::default();
-        if let Some(value) = profile {
-            legacy_value(&legacy, "key", value);
-        }
-        if let Some(value) = tombstone {
-            legacy_value(&legacy, LEGACY_MIGRATION_TOMBSTONE_ACCOUNT, value);
-        }
-        legacy.0.lock().unwrap().values.insert(
-            (
-                LEGACY_KEYCHAIN_SERVICE_V3.into(),
-                LEGACY_KEYCHAIN_ACCOUNT.into(),
-            ),
-            "legacy-public".into(),
-        );
-        let store = FileCredentialStore::new(
-            directory.path(),
-            "test.service",
-            vec![Slot {
-                legacy_alibaba: true,
-                ..slot("key")
-            }],
-            Box::new(legacy.clone()),
-        );
-        store.migrate_legacy().unwrap();
-        assert_eq!(
-            store.load("test.service", "key").unwrap().as_deref(),
-            expected
-        );
-        assert_eq!(reads(&legacy), read_count);
-    }
-}
-#[test]
-fn blank_legacy_slot_does_not_hide_a_later_valid_credential() {
-    let directory = tempfile::tempdir().unwrap();
-    let legacy = Legacy::default();
-    for (service, value) in [
-        (LEGACY_KEYCHAIN_SERVICE_V3, "   "),
-        (LEGACY_KEYCHAIN_SERVICE_V2, "synthetic-legacy-key"),
-    ] {
-        legacy.0.lock().unwrap().values.insert(
-            (service.into(), LEGACY_KEYCHAIN_ACCOUNT.into()),
-            value.into(),
-        );
-    }
-    let store = FileCredentialStore::new(
-        directory.path(),
-        "test.service",
-        vec![Slot {
-            legacy_alibaba: true,
-            ..slot("key")
-        }],
-        Box::new(legacy.clone()),
-    );
-
-    store.migrate_legacy().unwrap();
-
-    assert_eq!(
-        store.load("test.service", "key").unwrap().as_deref(),
-        Some("synthetic-legacy-key")
-    );
-    assert_eq!(reads(&legacy), 4);
-    assert_eq!(store.pending_imports().unwrap(), 0);
-}
-#[test]
-fn missing_local_profile_credential_never_reads_native_migration_items() {
-    let directory = tempfile::tempdir().unwrap();
-    let legacy = Legacy::default();
-    let profile = ProfileCatalog::legacy_alibaba().profiles.remove(0);
-    for (service, account) in [
-        (
-            super::super::PROFILE_KEYCHAIN_SERVICE,
-            credential_account(&profile),
-        ),
-        (
-            super::super::PROFILE_KEYCHAIN_SERVICE,
-            LEGACY_MIGRATION_TOMBSTONE_ACCOUNT.into(),
-        ),
-        (LEGACY_KEYCHAIN_SERVICE_V3, LEGACY_KEYCHAIN_ACCOUNT.into()),
-        (LEGACY_KEYCHAIN_SERVICE_V2, LEGACY_KEYCHAIN_ACCOUNT.into()),
-        (LEGACY_KEYCHAIN_SERVICE, LEGACY_KEYCHAIN_ACCOUNT.into()),
-    ] {
-        legacy
-            .0
-            .lock()
-            .unwrap()
-            .values
-            .insert((service.into(), account), "synthetic-native-value".into());
-    }
-    let file = FileCredentialStore::new(
-        directory.path(),
-        super::super::PROFILE_KEYCHAIN_SERVICE,
-        vec![],
-        Box::new(legacy.clone()),
-    );
-    let store = SettingsStore::at_path(directory.path().into(), Box::new(file));
-
-    assert_eq!(store.load_api_key().unwrap(), None);
-    assert_eq!(
-        store.credential_state_for_snapshot(&profile),
-        super::super::CredentialState::Missing
-    );
-    assert_eq!(reads(&legacy), 0);
-    assert_eq!(legacy.0.lock().unwrap().deletes, 0);
-}
-#[test]
 fn real_settings_snapshot_uses_file_metadata_and_import_clears_stale_errors() {
     let directory = tempfile::tempdir().unwrap();
     let legacy = Legacy::default();
-    let profile = ProfileCatalog::legacy_alibaba().profiles.remove(0);
+    let profile = ProfileCatalog::openai_default().profiles.remove(0);
     let account = credential_account(&profile);
     legacy.0.lock().unwrap().values.insert(
         (
@@ -699,7 +587,7 @@ fn real_settings_snapshot_uses_file_metadata_and_import_clears_stale_errors() {
         vec![Slot {
             service: super::super::PROFILE_KEYCHAIN_SERVICE.into(),
             account,
-            legacy_alibaba: false,
+            retired_legacy_import: false,
         }],
         Box::new(legacy.clone()),
     );
@@ -758,25 +646,19 @@ fn damaged_catalog_does_not_invent_slots_or_finish_import() {
     let directory = tempfile::tempdir().unwrap();
     fs::write(directory.path().join(PROFILE_CATALOG_FILE), "broken").unwrap();
     fs::write(directory.path().join("preferences.json"), "{}").unwrap();
-    let store = FileCredentialStore::for_app(
-        directory.path(),
-        super::super::PROFILE_KEYCHAIN_SERVICE,
-        true,
-    );
+    let store =
+        FileCredentialStore::for_app(directory.path(), super::super::PROFILE_KEYCHAIN_SERVICE);
     assert_eq!(store.pending_imports(), Err(SecretStoreError::Unavailable));
     assert_eq!(store.migrate_legacy(), Err(SecretStoreError::Unavailable));
     assert!(!store.path.exists());
     assert!(!store.complete_path.exists());
     fs::write(
         directory.path().join(PROFILE_CATALOG_FILE),
-        serde_json::to_vec(&ProfileCatalog::legacy_alibaba()).unwrap(),
+        serde_json::to_vec(&ProfileCatalog::openai_default()).unwrap(),
     )
     .unwrap();
-    let store = FileCredentialStore::for_app(
-        directory.path(),
-        super::super::PROFILE_KEYCHAIN_SERVICE,
-        true,
-    );
+    let store =
+        FileCredentialStore::for_app(directory.path(), super::super::PROFILE_KEYCHAIN_SERVICE);
     assert!(store.pending_imports().unwrap() > 0);
     assert!(!store.complete_path.exists());
 }
@@ -933,7 +815,7 @@ fn pending_custom_settings(
 ) -> (
     tempfile::TempDir,
     FileCredentialStore,
-    super::super::ServiceProfile,
+    crate::core::services::provider::ServiceProfile,
     Legacy,
 ) {
     let directory = tempfile::tempdir().unwrap();
@@ -971,12 +853,12 @@ fn pending_custom_settings(
             Slot {
                 service: service.into(),
                 account: speech,
-                legacy_alibaba: false,
+                retired_legacy_import: false,
             },
             Slot {
                 service: service.into(),
                 account: text,
-                legacy_alibaba: false,
+                retired_legacy_import: false,
             },
         ],
         Box::new(legacy.clone()),
@@ -997,10 +879,8 @@ fn complete_speech_request(key: &str) -> crate::core::services::credentials::Pro
 #[test]
 fn complete_custom_speech_replacement_repairs_only_its_malformed_saved_value() {
     use crate::core::services::{credentials::ProviderCredentials, provider::ProviderKind};
-    for provider in [
-        ProviderKind::CustomOpenAIASR,
-        ProviderKind::CustomDashScopeASR,
-    ] {
+    {
+        let provider = ProviderKind::CustomOpenAIASR;
         let directory = tempfile::tempdir().unwrap();
         let legacy = Legacy::default();
         let service = super::super::PROFILE_KEYCHAIN_SERVICE;
@@ -1102,10 +982,8 @@ fn complete_custom_speech_replacement_repairs_only_its_malformed_saved_value() {
 #[test]
 fn complete_custom_speech_replacement_retires_only_its_pending_import() {
     use crate::core::services::{credentials::ProviderCredentials, provider::ProviderKind};
-    for provider in [
-        ProviderKind::CustomOpenAIASR,
-        ProviderKind::CustomDashScopeASR,
-    ] {
+    {
+        let provider = ProviderKind::CustomOpenAIASR;
         let (directory, local, profile, legacy) = pending_custom_settings(provider);
         let path = local.path.clone();
         let original = fs::read(&path).unwrap();
@@ -1330,12 +1208,12 @@ fn complete_text_route_cannot_replace_an_unread_multi_route_import() {
             Slot {
                 service: service.into(),
                 account: speech.clone(),
-                legacy_alibaba: false,
+                retired_legacy_import: false,
             },
             Slot {
                 service: service.into(),
                 account: text.clone(),
-                legacy_alibaba: false,
+                retired_legacy_import: false,
             },
         ],
         Box::new(legacy.clone()),
@@ -1348,8 +1226,7 @@ fn complete_text_route_cannot_replace_an_unread_multi_route_import() {
     let store =
         SettingsStore::load_with_secret(directory.path().into(), false, Box::new(local), service);
     let metadata = store.profile_catalog().unwrap();
-    let request = ProviderCredentials::AlibabaTranslation {
-        api_key: String::new(),
+    let request = ProviderCredentials::TextTranslation {
         text_translation: TextTranslation::OpenAICompatible,
         endpoint: "https://replacement.example/v1".into(),
         token: "synthetic-new-openai".into(),
@@ -1423,7 +1300,7 @@ fn app_import_preserves_independent_text_slots_including_inactive_routes() {
     }
     let apple_speech = credential_account(&profiles[0]);
     legacy_value(&legacy, &apple_speech, "synthetic-unused-apple-speech");
-    let mut store = FileCredentialStore::for_app(directory.path(), "test.service", false);
+    let mut store = FileCredentialStore::for_app(directory.path(), "test.service");
     store.legacy = Box::new(legacy.clone());
     for account in &expected {
         assert_eq!(
@@ -1449,7 +1326,7 @@ fn app_import_preserves_independent_text_slots_including_inactive_routes() {
         .contains_key(&("test.service".into(), apple_speech)));
     assert!(store.complete_path.is_file());
     drop(store);
-    let mut restarted = FileCredentialStore::for_app(directory.path(), "test.service", false);
+    let mut restarted = FileCredentialStore::for_app(directory.path(), "test.service");
     restarted.legacy = Box::new(legacy.clone());
     restarted.migrate_legacy().unwrap();
     assert_eq!(reads(&legacy), expected.len());
@@ -1485,7 +1362,7 @@ fn expanded_app_slots_do_not_reopen_a_completed_import() {
     )
     .unwrap();
     legacy_value(&legacy, &text, "synthetic-not-automatically-reimported");
-    let mut store = FileCredentialStore::for_app(directory.path(), "test.service", false);
+    let mut store = FileCredentialStore::for_app(directory.path(), "test.service");
     store.legacy = Box::new(legacy.clone());
     assert_eq!(store.pending_imports().unwrap(), 0);
     store.migrate_legacy().unwrap();

@@ -2,12 +2,8 @@
 use crate::clients::{
     translation::deeplx_client::DeepLXClient,
     translation::openai_compatible_client::OpenAICompatibleClient,
-    transport::provider_network::ProviderNetwork,
 };
-use crate::core::{
-    models::SourceLanguage, models::TargetLanguage, services::network_proxy::ProxyConfig,
-    services::network_proxy::ProxyMode,
-};
+use crate::core::{models::SourceLanguage, models::TargetLanguage};
 use serde_json::Value;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -69,15 +65,10 @@ async fn shared_optional_authorization_uses_actual_client_requests() {
                 .await
                 .expect("synthetic HTTP fixture timed out")
         });
-        let network = ProviderNetwork::resolve(&ProxyConfig {
-            mode: ProxyMode::Direct,
-            url: None,
-        })
-        .unwrap();
         let key = case["apiKey"].as_str().unwrap();
         let translated = match provider {
             "openaiCompatible" => {
-                let mut client = OpenAICompatibleClient::new(
+                let client = OpenAICompatibleClient::new(
                     &endpoint,
                     key,
                     "synthetic-model",
@@ -85,18 +76,16 @@ async fn shared_optional_authorization_uses_actual_client_requests() {
                     TargetLanguage::SimplifiedChinese,
                 )
                 .unwrap();
-                client.set_network(network).unwrap();
                 client.translate("Hello.", None).await.map_err(|_| ())
             }
             "deepLX" => {
-                let mut client = DeepLXClient::new(
+                let client = DeepLXClient::new(
                     &endpoint,
                     key,
                     SourceLanguage::English,
                     TargetLanguage::SimplifiedChinese,
                 )
                 .unwrap();
-                client.set_network(network).unwrap();
                 client.translate("Hello.", None).await.map_err(|_| ())
             }
             _ => panic!("unknown optional-authorization provider in {id}"),

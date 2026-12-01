@@ -28,7 +28,7 @@ window.renderTooltipFixture = (language = "fr", compact = true, audioInput = "sy
   }, true);
   flushSync(() => root.render(React.createElement(OverlayWindow, { key: `${language}-${compact}-${audioInput}` })));
 };
-window.renderRecordingCapsuleFixture = (language = "zh", audioRecording = "recording", audioInput = "system", expanded = false) => {
+window.renderRecordingCapsuleFixture = (language = "vi", audioRecording = "recording", audioInput = "system", expanded = false) => {
   setStoredUiLanguage(language);
   flushSync(() => root.render(React.createElement(LanguageStatusCapsule, {
     key: `${language}-${audioRecording}-${audioInput}-${expanded}`,

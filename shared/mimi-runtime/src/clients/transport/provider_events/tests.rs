@@ -1,7 +1,7 @@
 use super::*;
 
-fn finish_contract_event(value: &serde_json::Value) -> LiveTranslateServerEvent {
-    use LiveTranslateServerEvent::*;
+fn finish_contract_event(value: &serde_json::Value) -> RealtimeServerEvent {
+    use RealtimeServerEvent::*;
     let text = || value["text"].as_str().unwrap().to_owned();
     let id = value["utteranceId"].as_u64();
     match value["kind"].as_str().unwrap() {
@@ -80,30 +80,26 @@ async fn recognition_finish_contracts_match_for_async_and_try_receive() {
 async fn recognition_finish_drain_handles_waiting_receive_and_prioritizes_its_saved_finish() {
     let (sender, mut receiver) = provider_event_channel();
     receiver.enable_recognition_finish_drain();
-    let draft = LiveTranslateServerEvent::SourceDraft {
+    let draft = RealtimeServerEvent::SourceDraft {
         text: "Synthetic final tail.".into(),
         language: None,
     };
     let mut waiting = Box::pin(receiver.recv_with_revision());
     assert!(futures_util::poll!(&mut waiting).is_pending());
     sender.send(draft.clone()).unwrap();
-    sender
-        .send(LiveTranslateServerEvent::SessionFinished)
-        .unwrap();
+    sender.send(RealtimeServerEvent::SessionFinished).unwrap();
     assert_eq!(waiting.await.unwrap().event, draft);
 
     // New reliable work cannot overtake the one terminal already removed
     // from the queue while its source tail was delivered.
-    sender
-        .send(LiveTranslateServerEvent::SessionUpdated)
-        .unwrap();
+    sender.send(RealtimeServerEvent::SessionUpdated).unwrap();
     assert_eq!(
         receiver.recv_with_revision().await.unwrap().event,
-        LiveTranslateServerEvent::SessionFinished
+        RealtimeServerEvent::SessionFinished
     );
     assert_eq!(
         receiver.try_recv_with_revision().unwrap().event,
-        LiveTranslateServerEvent::SessionUpdated
+        RealtimeServerEvent::SessionUpdated
     );
     assert!(receiver.try_recv_with_revision().is_err());
 }
@@ -113,18 +109,18 @@ fn recognition_finish_drain_keeps_other_draft_lanes_and_normal_receivers_unchang
     for (drain, draft) in [
         (
             false,
-            LiveTranslateServerEvent::SourceDraft {
+            RealtimeServerEvent::SourceDraft {
                 text: "Synthetic source draft.".into(),
                 language: None,
             },
         ),
         (
             true,
-            LiveTranslateServerEvent::TranslationDraft("Synthetic translation.".into()),
+            RealtimeServerEvent::TranslationDraft("Synthetic translation.".into()),
         ),
         (
             true,
-            LiveTranslateServerEvent::UtteranceText {
+            RealtimeServerEvent::UtteranceText {
                 utterance_id: "synthetic".into(),
                 role: UtteranceRole::Source,
                 text: "Synthetic stamped draft.".into(),
@@ -138,12 +134,10 @@ fn recognition_finish_drain_keeps_other_draft_lanes_and_normal_receivers_unchang
             receiver.enable_recognition_finish_drain();
         }
         sender.send(draft).unwrap();
-        sender
-            .send(LiveTranslateServerEvent::SessionFinished)
-            .unwrap();
+        sender.send(RealtimeServerEvent::SessionFinished).unwrap();
         assert_eq!(
             receiver.try_recv_with_revision().unwrap().event,
-            LiveTranslateServerEvent::SessionFinished
+            RealtimeServerEvent::SessionFinished
         );
         assert!(receiver.try_recv_with_revision().is_err());
     }
@@ -155,23 +149,19 @@ async fn recognition_finish_drain_keeps_overflow_ahead_of_its_saved_finish() {
         let (sender, mut receiver) = provider_event_channel_with_capacity(1);
         receiver.enable_recognition_finish_drain();
         sender
-            .send(LiveTranslateServerEvent::SourceDraft {
+            .send(RealtimeServerEvent::SourceDraft {
                 text: "Synthetic final tail.".into(),
                 language: None,
             })
             .unwrap();
-        sender
-            .send(LiveTranslateServerEvent::SessionFinished)
-            .unwrap();
+        sender.send(RealtimeServerEvent::SessionFinished).unwrap();
         assert!(matches!(
             receiver.try_recv_with_revision().unwrap().event,
-            LiveTranslateServerEvent::SourceDraft { .. }
+            RealtimeServerEvent::SourceDraft { .. }
         ));
-        sender
-            .send(LiveTranslateServerEvent::SessionUpdated)
-            .unwrap();
+        sender.send(RealtimeServerEvent::SessionUpdated).unwrap();
         assert_eq!(
-            sender.send(LiveTranslateServerEvent::SessionUpdated),
+            sender.send(RealtimeServerEvent::SessionUpdated),
             Err(ProviderEventSendError::Backpressure)
         );
         let event = if asynchronous {
@@ -182,19 +172,19 @@ async fn recognition_finish_drain_keeps_overflow_ahead_of_its_saved_finish() {
         assert_eq!(event.event, overflow_event());
         assert_eq!(
             receiver.try_recv_with_revision().unwrap().event,
-            LiveTranslateServerEvent::SessionFinished
+            RealtimeServerEvent::SessionFinished
         );
     }
 }
 
 #[test]
 fn withdrawal_discards_only_its_queued_source_draft_before_delivery() {
-    let draft = |id| LiveTranslateServerEvent::SourceUtteranceDraft {
+    let draft = |id| RealtimeServerEvent::SourceUtteranceDraft {
         utterance_id: id,
         text: "Synthetic source draft.".into(),
         language: None,
     };
-    let withdrawal = LiveTranslateServerEvent::SubtitlePreviewWithdrawn {
+    let withdrawal = RealtimeServerEvent::SubtitlePreviewWithdrawn {
         source_utterance_id: 2,
     };
     let (sender, mut receiver) = provider_event_channel();
@@ -206,7 +196,7 @@ fn withdrawal_discards_only_its_queued_source_draft_before_delivery() {
     let (sender, mut receiver) = provider_event_channel();
     sender.send(draft(3)).unwrap();
     let translation =
-        LiveTranslateServerEvent::TranslationDraft("Synthetic older in-flight translation.".into());
+        RealtimeServerEvent::TranslationDraft("Synthetic older in-flight translation.".into());
     sender.send(translation.clone()).unwrap();
     sender.send(withdrawal.clone()).unwrap();
     assert_eq!(receiver.try_recv().unwrap(), withdrawal);
@@ -221,7 +211,7 @@ fn withdrawal_discards_only_its_queued_source_draft_before_delivery() {
 fn sequential_withdrawals_cannot_resurrect_the_first_queued_draft() {
     let (sender, mut receiver) = provider_event_channel();
     sender
-        .send(LiveTranslateServerEvent::SourceUtteranceDraft {
+        .send(RealtimeServerEvent::SourceUtteranceDraft {
             utterance_id: 1,
             text: "Synthetic withdrawn first draft.".into(),
             language: None,
@@ -229,7 +219,7 @@ fn sequential_withdrawals_cannot_resurrect_the_first_queued_draft() {
         .unwrap();
     for id in [1, 2] {
         sender
-            .send(LiveTranslateServerEvent::SubtitlePreviewWithdrawn {
+            .send(RealtimeServerEvent::SubtitlePreviewWithdrawn {
                 source_utterance_id: id,
             })
             .unwrap();
@@ -237,7 +227,7 @@ fn sequential_withdrawals_cannot_resurrect_the_first_queued_draft() {
     for id in [1, 2] {
         assert_eq!(
             receiver.try_recv().unwrap(),
-            LiveTranslateServerEvent::SubtitlePreviewWithdrawn {
+            RealtimeServerEvent::SubtitlePreviewWithdrawn {
                 source_utterance_id: id
             }
         );
@@ -245,8 +235,8 @@ fn sequential_withdrawals_cannot_resurrect_the_first_queued_draft() {
     assert!(receiver.try_recv().is_err());
 }
 
-fn identified_preview(id: &str, text: &str) -> LiveTranslateServerEvent {
-    LiveTranslateServerEvent::SubtitleIdentifiedPreviewPair {
+fn identified_preview(id: &str, text: &str) -> RealtimeServerEvent {
+    RealtimeServerEvent::SubtitleIdentifiedPreviewPair {
         utterance_id: id.into(),
         source: text.into(),
         translation: format!("Synthetic translation {text}"),
@@ -254,8 +244,8 @@ fn identified_preview(id: &str, text: &str) -> LiveTranslateServerEvent {
     }
 }
 
-fn identified_final(id: &str, text: &str) -> LiveTranslateServerEvent {
-    LiveTranslateServerEvent::SubtitleIdentifiedFinalPair {
+fn identified_final(id: &str, text: &str) -> RealtimeServerEvent {
+    RealtimeServerEvent::SubtitleIdentifiedFinalPair {
         utterance_id: id.into(),
         source: text.into(),
         translation: format!("Synthetic translation {text}"),
@@ -268,7 +258,7 @@ fn registration_preserves_a_queued_complete_preview_without_a_draft_barrier() {
     let (sender, mut receiver) = provider_event_channel();
     let preview = identified_preview("A", "Synthetic source");
     sender.send(preview.clone()).unwrap();
-    let registration = LiveTranslateServerEvent::UtteranceRegistered {
+    let registration = RealtimeServerEvent::UtteranceRegistered {
         utterance_id: "A".into(),
     };
     sender.send(registration.clone()).unwrap();
@@ -283,7 +273,7 @@ fn registered_newer_complete_preview_survives_a_queued_late_final() {
     let mut controller = crate::core::lifecycle::session::TranslationSessionController::default();
     for id in ["A", "B"] {
         sender
-            .send(LiveTranslateServerEvent::UtteranceRegistered {
+            .send(RealtimeServerEvent::UtteranceRegistered {
                 utterance_id: id.into(),
             })
             .unwrap();
@@ -334,7 +324,7 @@ fn distinct_registered_sentences_preserve_identical_final_text_without_drafts() 
     let mut controller = crate::core::lifecycle::session::TranslationSessionController::default();
     for id in ["A", "B"] {
         sender
-            .send(LiveTranslateServerEvent::UtteranceRegistered {
+            .send(RealtimeServerEvent::UtteranceRegistered {
                 utterance_id: id.into(),
             })
             .unwrap();
@@ -362,7 +352,7 @@ fn distinct_registered_sentences_preserve_identical_final_text_without_drafts() 
 fn complete_preview_and_registration_follow_content_revision_admission() {
     let (sender, mut receiver) = provider_event_channel();
     sender
-        .send(LiveTranslateServerEvent::UtteranceRegistered {
+        .send(RealtimeServerEvent::UtteranceRegistered {
             utterance_id: "old".into(),
         })
         .unwrap();
@@ -370,7 +360,7 @@ fn complete_preview_and_registration_follow_content_revision_admission() {
         .send(identified_preview("old", "Synthetic old"))
         .unwrap();
     sender.advance_content_revision();
-    let registration = LiveTranslateServerEvent::UtteranceRegistered {
+    let registration = RealtimeServerEvent::UtteranceRegistered {
         utterance_id: "new".into(),
     };
     let preview = identified_preview("new", "Synthetic new");
@@ -385,24 +375,22 @@ fn complete_preview_and_registration_follow_content_revision_admission() {
 fn finish_drain_uses_the_same_revision_admission_and_keeps_reliable_tail_events() {
     let (sender, mut receiver) = provider_event_channel();
     sender
-        .send(LiveTranslateServerEvent::TranslationFinal("stale".into()))
+        .send(RealtimeServerEvent::TranslationFinal("stale".into()))
         .unwrap();
     let revision = sender.advance_content_revision();
     sender
-        .send(LiveTranslateServerEvent::TranslationFinal("current".into()))
+        .send(RealtimeServerEvent::TranslationFinal("current".into()))
         .unwrap();
-    sender
-        .send(LiveTranslateServerEvent::SessionFinished)
-        .unwrap();
+    sender.send(RealtimeServerEvent::SessionFinished).unwrap();
     let event = receiver.try_recv_with_revision().unwrap();
     assert_eq!(event.content_revision, revision);
     assert_eq!(
         event.event,
-        LiveTranslateServerEvent::TranslationFinal("current".into())
+        RealtimeServerEvent::TranslationFinal("current".into())
     );
     assert_eq!(
         receiver.try_recv_with_revision().unwrap().event,
-        LiveTranslateServerEvent::SessionFinished
+        RealtimeServerEvent::SessionFinished
     );
     assert!(receiver.try_recv_with_revision().is_err());
 }
@@ -411,10 +399,10 @@ fn finish_drain_uses_the_same_revision_admission_and_keeps_reliable_tail_events(
 async fn admission_preserves_queue_identity_across_reliable_draft_and_content_boundaries() {
     let (sender, mut receiver) = provider_event_channel();
     sender
-        .send(LiveTranslateServerEvent::TranslationStarted)
+        .send(RealtimeServerEvent::TranslationStarted)
         .unwrap();
     sender
-        .send(LiveTranslateServerEvent::TranslationDraft(
+        .send(RealtimeServerEvent::TranslationDraft(
             "Synthetic draft".into(),
         ))
         .unwrap();
@@ -425,7 +413,7 @@ async fn admission_preserves_queue_identity_across_reliable_draft_and_content_bo
     assert_eq!(draft.content_revision, 0);
     sender.advance_content_revision();
     sender
-        .send(LiveTranslateServerEvent::TranslationFinal(
+        .send(RealtimeServerEvent::TranslationFinal(
             "Synthetic final".into(),
         ))
         .unwrap();
@@ -438,18 +426,15 @@ async fn admission_preserves_queue_identity_across_reliable_draft_and_content_bo
 async fn generated_overflow_has_no_fabricated_queue_identity() {
     let (sender, mut receiver) = provider_event_channel_with_capacity(1);
     sender
-        .send(LiveTranslateServerEvent::TranslationStarted)
+        .send(RealtimeServerEvent::TranslationStarted)
         .unwrap();
     assert_eq!(
-        sender.send(LiveTranslateServerEvent::SessionFinished),
+        sender.send(RealtimeServerEvent::SessionFinished),
         Err(ProviderEventSendError::Backpressure)
     );
     let overflow = receiver.recv_with_revision().await.unwrap();
     assert_eq!(overflow.transport_sequence, None);
-    assert!(matches!(
-        overflow.event,
-        LiveTranslateServerEvent::Error { .. }
-    ));
+    assert!(matches!(overflow.event, RealtimeServerEvent::Error { .. }));
     assert_eq!(
         receiver
             .recv_with_revision()
@@ -464,13 +449,13 @@ async fn generated_overflow_has_no_fabricated_queue_identity() {
 async fn a_previous_identified_final_keeps_the_newer_sentence_draft_but_not_its_own() {
     for draft_id in [7, 8] {
         let (sender, mut receiver) = provider_event_channel();
-        let draft = LiveTranslateServerEvent::SourceUtteranceDraft {
+        let draft = RealtimeServerEvent::SourceUtteranceDraft {
             utterance_id: draft_id,
             text: "Synthetic repeated lyric".into(),
             language: None,
         };
         sender.send(draft.clone()).unwrap();
-        let final_event = LiveTranslateServerEvent::SourceUtteranceFinal {
+        let final_event = RealtimeServerEvent::SourceUtteranceFinal {
             utterance_id: 7,
             text: "Synthetic repeated lyric".into(),
             language: None,
@@ -482,19 +467,17 @@ async fn a_previous_identified_final_keeps_the_newer_sentence_draft_but_not_its_
         }
         assert!(receiver.try_recv().is_err());
         sender
-            .send(LiveTranslateServerEvent::SourceUtteranceDraft {
+            .send(RealtimeServerEvent::SourceUtteranceDraft {
                 utterance_id: 9,
                 text: "Synthetic cleared draft".into(),
                 language: None,
             })
             .unwrap();
         sender.advance_content_revision();
-        sender
-            .send(LiveTranslateServerEvent::SessionFinished)
-            .unwrap();
+        sender.send(RealtimeServerEvent::SessionFinished).unwrap();
         assert_eq!(
             receiver.try_recv().unwrap(),
-            LiveTranslateServerEvent::SessionFinished
+            RealtimeServerEvent::SessionFinished
         );
         assert!(receiver.try_recv().is_err());
     }
@@ -503,13 +486,13 @@ async fn a_previous_identified_final_keeps_the_newer_sentence_draft_but_not_its_
 #[tokio::test]
 async fn an_older_hq_confirmation_and_activity_keep_a_queued_newer_source() {
     let (sender, mut receiver) = provider_event_channel();
-    let draft = LiveTranslateServerEvent::SourceUtteranceDraft {
+    let draft = RealtimeServerEvent::SourceUtteranceDraft {
         utterance_id: 8,
         text: "Synthetic newer source".into(),
         language: None,
     };
     sender.send(draft.clone()).unwrap();
-    let confirmed = LiveTranslateServerEvent::SubtitleConfirmedPair {
+    let confirmed = RealtimeServerEvent::SubtitleConfirmedPair {
         utterance_id: 1,
         source_utterance_id: Some(7),
         source: "Synthetic previous source".into(),
@@ -518,8 +501,8 @@ async fn an_older_hq_confirmation_and_activity_keep_a_queued_newer_source() {
     };
     for event in [
         confirmed.clone(),
-        LiveTranslateServerEvent::TranslationStarted,
-        LiveTranslateServerEvent::SubtitlePreviewCleared,
+        RealtimeServerEvent::TranslationStarted,
+        RealtimeServerEvent::SubtitlePreviewCleared,
     ] {
         sender.send(event.clone()).unwrap();
         assert_eq!(receiver.try_recv().unwrap(), event);
@@ -532,25 +515,23 @@ async fn an_older_hq_confirmation_and_activity_keep_a_queued_newer_source() {
 async fn clear_revision_drops_queued_content_but_keeps_lifecycle_and_popped_stamp() {
     let (sender, mut receiver) = provider_event_channel();
     sender
-        .send(LiveTranslateServerEvent::SubtitleFinalPair {
+        .send(RealtimeServerEvent::SubtitleFinalPair {
             source: "old".into(),
             language: None,
             translation: "old translation".into(),
         })
         .unwrap();
     let already_popped = receiver.recv_with_revision().await.unwrap();
+    sender.send(RealtimeServerEvent::SessionUpdated).unwrap();
     sender
-        .send(LiveTranslateServerEvent::SessionUpdated)
-        .unwrap();
-    sender
-        .send(LiveTranslateServerEvent::SubtitleFinalPair {
+        .send(RealtimeServerEvent::SubtitleFinalPair {
             source: "queued old".into(),
             language: None,
             translation: "old".into(),
         })
         .unwrap();
     sender
-        .send(LiveTranslateServerEvent::SourceDraft {
+        .send(RealtimeServerEvent::SourceDraft {
             text: "old draft".into(),
             language: None,
         })
@@ -561,13 +542,13 @@ async fn clear_revision_drops_queued_content_but_keeps_lifecycle_and_popped_stam
     sender
         .send_content(
             already_popped.content_revision,
-            LiveTranslateServerEvent::TranslationFinal("late old callback".into()),
+            RealtimeServerEvent::TranslationFinal("late old callback".into()),
         )
         .unwrap();
     sender
         .send_content(
             revision,
-            LiveTranslateServerEvent::SourceDraft {
+            RealtimeServerEvent::SourceDraft {
                 text: "new".into(),
                 language: None,
             },
@@ -575,16 +556,14 @@ async fn clear_revision_drops_queued_content_but_keeps_lifecycle_and_popped_stam
         .unwrap();
     assert_eq!(
         receiver.recv().await,
-        Some(LiveTranslateServerEvent::SessionUpdated)
+        Some(RealtimeServerEvent::SessionUpdated)
     );
     let new = receiver.recv_with_revision().await.unwrap();
     assert_eq!(new.content_revision, revision);
-    assert!(
-        matches!(new.event, LiveTranslateServerEvent::SourceDraft { text, .. } if text == "new")
-    );
+    assert!(matches!(new.event, RealtimeServerEvent::SourceDraft { text, .. } if text == "new"));
     assert!(receiver.try_recv().is_err());
     sender
-        .send(LiveTranslateServerEvent::Error {
+        .send(RealtimeServerEvent::Error {
             code: "authentication_error".into(),
             message: "fixed".into(),
         })
@@ -592,7 +571,7 @@ async fn clear_revision_drops_queued_content_but_keeps_lifecycle_and_popped_stam
     sender.advance_content_revision();
     assert!(matches!(
         receiver.recv().await,
-        Some(LiveTranslateServerEvent::Error { .. })
+        Some(RealtimeServerEvent::Error { .. })
     ));
 }
 
@@ -601,12 +580,12 @@ fn oversized_caption_is_not_retained_and_only_a_fixed_error_reaches_the_receiver
     let (sender, mut receiver) = provider_event_channel();
     let oversized = "x".repeat(crate::core::models::MAX_SUBTITLE_TEXT_BYTES + 1);
     for event in [
-        LiveTranslateServerEvent::SourceDraft {
+        RealtimeServerEvent::SourceDraft {
             text: oversized.clone(),
             language: None,
         },
-        LiveTranslateServerEvent::TranslationDraft(oversized.clone()),
-        LiveTranslateServerEvent::SubtitleConfirmedPair {
+        RealtimeServerEvent::TranslationDraft(oversized.clone()),
+        RealtimeServerEvent::SubtitleConfirmedPair {
             source_utterance_id: None,
             utterance_id: 1,
             source: oversized,
@@ -620,7 +599,7 @@ fn oversized_caption_is_not_retained_and_only_a_fixed_error_reaches_the_receiver
         );
         assert_eq!(
             receiver.try_recv(),
-            Ok(LiveTranslateServerEvent::text_limit_error())
+            Ok(RealtimeServerEvent::text_limit_error())
         );
     }
     assert!(sender.inner.source_draft.borrow().is_none());
@@ -632,7 +611,7 @@ fn oversized_caption_is_not_retained_and_only_a_fixed_error_reaches_the_receiver
 fn invalidated_draft_cannot_overtake_a_final_during_publication() {
     let (sender, mut receiver) = provider_event_channel();
     let epoch = AtomicU64::new(1);
-    let final_pair = LiveTranslateServerEvent::SubtitleFinalPair {
+    let final_pair = RealtimeServerEvent::SubtitleFinalPair {
         source: "confirmed".into(),
         language: Some("en".into()),
         translation: "已确认".into(),
@@ -662,7 +641,7 @@ fn invalidated_draft_cannot_overtake_a_final_during_publication() {
 
         sender
             .send_if(
-                LiveTranslateServerEvent::TranslationDraft("obsolete preview".into()),
+                RealtimeServerEvent::TranslationDraft("obsolete preview".into()),
                 || {
                     let was_current = epoch.load(Ordering::SeqCst) == 1;
                     checked_tx.send(()).unwrap();
@@ -680,11 +659,11 @@ fn invalidated_draft_cannot_overtake_a_final_during_publication() {
 #[test]
 fn stale_drafts_are_discarded_without_suppressing_current_drafts() {
     for draft in [
-        LiveTranslateServerEvent::SourceDraft {
+        RealtimeServerEvent::SourceDraft {
             text: "current source".into(),
             language: Some("en".into()),
         },
-        LiveTranslateServerEvent::TranslationDraft("当前译文".into()),
+        RealtimeServerEvent::TranslationDraft("当前译文".into()),
     ] {
         let (sender, mut receiver) = provider_event_channel();
         let epoch = AtomicU64::new(1);
@@ -695,14 +674,14 @@ fn stale_drafts_are_discarded_without_suppressing_current_drafts() {
 
         epoch.store(2, Ordering::SeqCst);
         sender
-            .send(LiveTranslateServerEvent::TranslationStarted)
+            .send(RealtimeServerEvent::TranslationStarted)
             .unwrap();
         sender
             .send_if(draft.clone(), || epoch.load(Ordering::SeqCst) == 1)
             .unwrap();
         assert_eq!(
             receiver.try_recv(),
-            Ok(LiveTranslateServerEvent::TranslationStarted)
+            Ok(RealtimeServerEvent::TranslationStarted)
         );
         assert_eq!(receiver.try_recv(), Err(mpsc::error::TryRecvError::Empty));
 
@@ -717,13 +696,13 @@ fn stale_drafts_are_discarded_without_suppressing_current_drafts() {
 async fn drafts_are_latest_only() {
     let (sender, mut receiver) = provider_event_channel();
     sender
-        .send(LiveTranslateServerEvent::SourceDraft {
+        .send(RealtimeServerEvent::SourceDraft {
             text: "first".into(),
             language: Some("en".into()),
         })
         .unwrap();
     sender
-        .send(LiveTranslateServerEvent::SourceDraft {
+        .send(RealtimeServerEvent::SourceDraft {
             text: "latest".into(),
             language: Some("en".into()),
         })
@@ -731,7 +710,7 @@ async fn drafts_are_latest_only() {
 
     assert_eq!(
         receiver.recv().await,
-        Some(LiveTranslateServerEvent::SourceDraft {
+        Some(RealtimeServerEvent::SourceDraft {
             text: "latest".into(),
             language: Some("en".into()),
         })
@@ -741,8 +720,8 @@ async fn drafts_are_latest_only() {
 #[tokio::test]
 async fn interleaved_draft_lanes_are_delivered_in_publish_order() {
     let (sender, mut receiver) = provider_event_channel();
-    let translation = LiveTranslateServerEvent::TranslationDraft("older preview".into());
-    let source = LiveTranslateServerEvent::SourceDraft {
+    let translation = RealtimeServerEvent::TranslationDraft("older preview".into());
+    let source = RealtimeServerEvent::SourceDraft {
         text: "new source".into(),
         language: Some("en".into()),
     };
@@ -757,12 +736,12 @@ async fn interleaved_draft_lanes_are_delivered_in_publish_order() {
 async fn reliable_events_take_priority_and_suppress_older_drafts() {
     let (sender, mut receiver) = provider_event_channel();
     sender
-        .send(LiveTranslateServerEvent::SourceDraft {
+        .send(RealtimeServerEvent::SourceDraft {
             text: "stale".into(),
             language: Some("en".into()),
         })
         .unwrap();
-    let final_pair = LiveTranslateServerEvent::SubtitleFinalPair {
+    let final_pair = RealtimeServerEvent::SubtitleFinalPair {
         source: "confirmed".into(),
         language: Some("en".into()),
         translation: "已确认".into(),
@@ -779,17 +758,16 @@ async fn reliable_events_take_priority_and_suppress_older_drafts() {
 async fn preview_lifecycle_and_pair_preserve_independent_latest_drafts() {
     for use_async_receive in [false, true] {
         let (sender, mut receiver) = provider_event_channel();
-        let started = LiveTranslateServerEvent::PreviewTranslationStarted { request_id: 1 };
-        let translation =
-            LiveTranslateServerEvent::TranslationDraft("synthetic translation".into());
-        let pair = LiveTranslateServerEvent::SubtitlePreviewPair {
+        let started = RealtimeServerEvent::PreviewTranslationStarted { request_id: 1 };
+        let translation = RealtimeServerEvent::TranslationDraft("synthetic translation".into());
+        let pair = RealtimeServerEvent::SubtitlePreviewPair {
             source_utterance_id: None,
             source: "synthetic source".into(),
             language: Some("en".into()),
             translation: "synthetic translation".into(),
         };
-        let finished = LiveTranslateServerEvent::PreviewTranslationFinished { request_id: 1 };
-        let latest_source = LiveTranslateServerEvent::SourceDraft {
+        let finished = RealtimeServerEvent::PreviewTranslationFinished { request_id: 1 };
+        let latest_source = RealtimeServerEvent::SourceDraft {
             text: "newer synthetic source".into(),
             language: Some("en".into()),
         };
@@ -816,21 +794,21 @@ async fn preview_lifecycle_and_pair_preserve_independent_latest_drafts() {
 #[test]
 fn final_barrier_remains_ordered_after_preview_signals_and_discards_older_drafts() {
     let (sender, mut receiver) = provider_event_channel();
-    let pair = LiveTranslateServerEvent::SubtitlePreviewPair {
+    let pair = RealtimeServerEvent::SubtitlePreviewPair {
         source_utterance_id: None,
         source: "synthetic source".into(),
         language: Some("en".into()),
         translation: "synthetic preview".into(),
     };
-    let finished = LiveTranslateServerEvent::PreviewTranslationFinished { request_id: 1 };
-    let final_pair = LiveTranslateServerEvent::SubtitleFinalPair {
+    let finished = RealtimeServerEvent::PreviewTranslationFinished { request_id: 1 };
+    let final_pair = RealtimeServerEvent::SubtitleFinalPair {
         source: "corrected synthetic final".into(),
         language: Some("en".into()),
         translation: "synthetic final".into(),
     };
     sender.send(pair.clone()).unwrap();
     sender
-        .send(LiveTranslateServerEvent::TranslationDraft(
+        .send(RealtimeServerEvent::TranslationDraft(
             "obsolete draft".into(),
         ))
         .unwrap();
@@ -847,27 +825,27 @@ fn final_barrier_remains_ordered_after_preview_signals_and_discards_older_drafts
 async fn reliable_overflow_emits_one_recoverable_control_event() {
     let (sender, mut receiver) = provider_event_channel_with_capacity(1);
     sender
-        .send(LiveTranslateServerEvent::TranslationStarted)
+        .send(RealtimeServerEvent::TranslationStarted)
         .unwrap();
     assert_eq!(
-        sender.send(LiveTranslateServerEvent::SessionFinished),
+        sender.send(RealtimeServerEvent::SessionFinished),
         Err(ProviderEventSendError::Backpressure)
     );
 
     assert_eq!(receiver.recv().await, Some(overflow_event()));
     assert_eq!(
-        sender.send(LiveTranslateServerEvent::SessionFinished),
+        sender.send(RealtimeServerEvent::SessionFinished),
         Err(ProviderEventSendError::Backpressure)
     );
     assert_eq!(
         receiver.recv().await,
-        Some(LiveTranslateServerEvent::TranslationStarted)
+        Some(RealtimeServerEvent::TranslationStarted)
     );
 }
 
 #[test]
 fn overflow_diagnostic_is_content_free() {
-    let LiveTranslateServerEvent::Error { code, message } = overflow_event() else {
+    let RealtimeServerEvent::Error { code, message } = overflow_event() else {
         unreachable!();
     };
     assert_eq!(code, OVERFLOW_CODE);
@@ -875,554 +853,13 @@ fn overflow_diagnostic_is_content_free() {
     assert!(!message.contains("translation text"));
 }
 
-fn stamped_draft(utterance_id: &str, role: UtteranceRole, text: &str) -> LiveTranslateServerEvent {
-    LiveTranslateServerEvent::UtteranceText {
+fn stamped_draft(utterance_id: &str, role: UtteranceRole, text: &str) -> RealtimeServerEvent {
+    RealtimeServerEvent::UtteranceText {
         utterance_id: utterance_id.into(),
         role,
         text: text.into(),
         is_final: false,
         language: None,
-    }
-}
-
-#[test]
-fn ordered_application_preserves_current_deadlines_and_duplicate_final_ownership() {
-    use crate::core::audio::audio_input::{AudioInput, AudioSource};
-    use crate::core::lifecycle::session::TranslationSessionController;
-    let mut controller = TranslationSessionController::default();
-    controller.set_audio_input(AudioInput::Both);
-    controller.did_connect();
-    let now = std::time::Instant::now();
-    let mut deadlines = Vec::new();
-    for source in [AudioSource::System, AudioSource::Microphone] {
-        let (sender, mut receiver) = provider_event_channel();
-        sender
-            .send_with_source_order(
-                stamped_draft("current", UtteranceRole::Source, "Synthetic current"),
-                Some(1),
-            )
-            .unwrap();
-        receiver
-            .try_recv_with_revision()
-            .unwrap()
-            .apply_to(&mut controller, source);
-        let started = ProviderEvent::unsequenced(LiveTranslateServerEvent::TranslationStarted, 0)
-            .apply_to_at(&mut controller, source, now);
-        deadlines.push((source, started.translation_pending_deadline.unwrap()));
-        sender
-            .send_with_source_order(
-                identified_final("old", "Synthetic previous complete"),
-                Some(0),
-            )
-            .unwrap();
-        let old = receiver
-            .try_recv_with_revision()
-            .unwrap()
-            .apply_to(&mut controller, source);
-        assert!(!old.resolves_translation_timeout);
-        assert_eq!(
-            controller.translation_pending_deadline_from(source),
-            started.translation_pending_deadline
-        );
-        assert_eq!(
-            controller
-                .state
-                .subtitles
-                .tracks
-                .iter()
-                .find(|track| track.audio_source == source)
-                .unwrap()
-                .source
-                .utterance_id
-                .as_deref(),
-            Some("current")
-        );
-    }
-    for (source, deadline) in deadlines {
-        assert_eq!(
-            controller.translation_pending_deadline_from(source),
-            Some(deadline)
-        );
-        let (sender, mut receiver) = provider_event_channel();
-        sender
-            .send_with_source_order(
-                identified_final("current", "Synthetic current complete"),
-                Some(1),
-            )
-            .unwrap();
-        let current = receiver
-            .try_recv_with_revision()
-            .unwrap()
-            .apply_to(&mut controller, source);
-        assert!(current.resolves_translation_timeout);
-        assert!(controller
-            .translation_pending_deadline_from(source)
-            .is_none());
-        let next = ProviderEvent::unsequenced(LiveTranslateServerEvent::TranslationStarted, 0)
-            .apply_to_at(
-                &mut controller,
-                source,
-                now + std::time::Duration::from_secs(1),
-            );
-        sender
-            .send_with_source_order(identified_final("current", "Synthetic duplicate"), Some(1))
-            .unwrap();
-        let duplicate = receiver
-            .try_recv_with_revision()
-            .unwrap()
-            .apply_to(&mut controller, source);
-        assert!(!duplicate.resolves_translation_timeout);
-        assert_eq!(
-            controller.translation_pending_deadline_from(source),
-            next.translation_pending_deadline
-        );
-    }
-    assert_eq!(controller.state.subtitles.history.len(), 4);
-}
-
-fn translating_final(id: &str, text: &str) -> LiveTranslateServerEvent {
-    LiveTranslateServerEvent::UtteranceText {
-        utterance_id: id.into(),
-        role: UtteranceRole::Source,
-        text: text.into(),
-        is_final: true,
-        language: None,
-    }
-}
-
-#[test]
-fn translating_source_final_commits_one_envelope_and_one_timer_per_source() {
-    use crate::core::audio::audio_input::{AudioInput, AudioSource};
-    use crate::core::lifecycle::session::{
-        TranslationSessionController, TRANSLATION_PENDING_TIMEOUT,
-    };
-    let mut controller = TranslationSessionController::default();
-    controller.set_audio_input(AudioInput::Both);
-    controller.did_connect();
-    let now = std::time::Instant::now();
-    for source in [AudioSource::System, AudioSource::Microphone] {
-        // One remaining reliable slot is enough for both text and activity.
-        let (sender, mut receiver) = provider_event_channel_with_capacity(1);
-        let final_ = translating_final("current", "Synthetic current source.");
-        sender
-            .send_translating_source_final(final_.clone(), Some(0))
-            .unwrap();
-        let envelope = receiver.try_recv_with_revision().unwrap();
-        assert_eq!(envelope.event, final_);
-        assert!(envelope.starts_translation);
-        let application = envelope.clone().apply_to_at(&mut controller, source, now);
-        assert_eq!(
-            application.translation_pending_deadline,
-            Some(now + TRANSLATION_PENDING_TIMEOUT)
-        );
-        assert!(!application.resolves_translation_timeout);
-        assert_eq!(
-            controller.translation_pending_deadline_from(source),
-            application.translation_pending_deadline
-        );
-        assert!(receiver.try_recv_with_revision().is_err());
-    }
-    assert!(controller
-        .expire_translation_pending_from(AudioSource::System, now + TRANSLATION_PENDING_TIMEOUT));
-    assert!(controller
-        .translation_pending_deadline_from(AudioSource::Microphone)
-        .is_some());
-}
-
-#[test]
-fn translating_activity_is_cleared_or_rejected_with_its_source_final() {
-    use crate::core::audio::audio_input::AudioSource;
-    let (sender, mut receiver) = provider_event_channel_with_capacity(1);
-    sender
-        .send_translating_source_final(
-            translating_final("cleared", "Synthetic cleared source"),
-            Some(0),
-        )
-        .unwrap();
-    sender.advance_content_revision();
-    assert!(receiver.try_recv_with_revision().is_err());
-
-    sender
-        .send(LiveTranslateServerEvent::SessionCreated)
-        .unwrap();
-    assert_eq!(
-        sender.send_translating_source_final(
-            translating_final("rejected", "Synthetic rejected source"),
-            Some(1)
-        ),
-        Err(ProviderEventSendError::Backpressure)
-    );
-    let mut controller = crate::core::lifecycle::session::TranslationSessionController::default();
-    let mut controls = 0;
-    while let Ok(envelope) = receiver.try_recv_with_revision() {
-        controls += usize::from(matches!(
-            envelope.event,
-            LiveTranslateServerEvent::Error { .. }
-        ));
-        assert!(!envelope.starts_translation);
-        assert!(envelope
-            .apply_to(&mut controller, AudioSource::System)
-            .translation_pending_deadline
-            .is_none());
-    }
-    assert_eq!(controls, 1);
-    assert!(!controller.state.is_translation_pending);
-    assert!(controller.state.subtitles.source.text.is_empty());
-}
-
-#[test]
-fn only_valid_identified_source_finals_can_carry_translation_activity() {
-    use crate::core::audio::audio_input::AudioSource;
-    let oversized = "x".repeat(crate::core::models::MAX_SUBTITLE_TEXT_BYTES + 1);
-    for event in [
-        stamped_draft("draft", UtteranceRole::Source, "Synthetic draft"),
-        LiveTranslateServerEvent::TranslationStarted,
-        LiveTranslateServerEvent::Error {
-            code: "synthetic_error".into(),
-            message: "Synthetic failure".into(),
-        },
-        translating_final("oversized-text", &oversized),
-    ] {
-        let (sender, mut receiver) = provider_event_channel();
-        let result = sender.send_translating_source_final(event, Some(0));
-        assert!(result.is_ok() || result == Err(ProviderEventSendError::TextTooLarge));
-        assert!(
-            !receiver
-                .try_recv_with_revision()
-                .unwrap()
-                .starts_translation
-        );
-    }
-    for (id, text) in [
-        (" ", "Synthetic source"),
-        ("empty", " \u{3000}"),
-        (oversized.as_str(), "Synthetic source"),
-    ] {
-        let (sender, mut receiver) = provider_event_channel();
-        sender
-            .send_translating_source_final(translating_final(id, text), None)
-            .unwrap();
-        let mut controller =
-            crate::core::lifecycle::session::TranslationSessionController::default();
-        controller.did_connect();
-        let application = receiver
-            .try_recv_with_revision()
-            .unwrap()
-            .apply_to(&mut controller, AudioSource::System);
-        assert!(application.translation_pending_deadline.is_none());
-        assert!(!controller.state.is_translation_pending);
-    }
-}
-
-#[test]
-fn rejected_stopping_content_cannot_register_rank_ahead_of_an_accepted_final_tail() {
-    use crate::core::audio::audio_input::AudioSource;
-    let mut controller = crate::core::lifecycle::session::TranslationSessionController::default();
-    controller.begin_stopping();
-    let (sender, mut receiver) = provider_event_channel();
-    sender
-        .send_with_source_order(
-            stamped_draft("ignored", UtteranceRole::Source, "Synthetic ignored"),
-            Some(0),
-        )
-        .unwrap();
-    receiver
-        .try_recv_with_revision()
-        .unwrap()
-        .apply_to(&mut controller, AudioSource::System);
-    sender
-        .send_with_source_order(identified_final("tail", "Synthetic accepted tail"), Some(0))
-        .unwrap();
-    receiver
-        .try_recv_with_revision()
-        .unwrap()
-        .apply_to(&mut controller, AudioSource::System);
-    assert_eq!(controller.state.subtitles.history.len(), 1);
-    assert_eq!(
-        controller.state.subtitles.history[0].source,
-        "Synthetic accepted tail"
-    );
-}
-
-#[test]
-fn ordered_application_accepts_zero_again_after_reconnect_and_content_clear() {
-    use crate::core::audio::audio_input::AudioSource;
-    let mut controller = crate::core::lifecycle::session::TranslationSessionController::default();
-    let (sender, mut receiver) = provider_event_channel();
-    sender
-        .send_with_source_order(
-            identified_final("previous", "Synthetic previous complete"),
-            Some(99),
-        )
-        .unwrap();
-    receiver
-        .try_recv_with_revision()
-        .unwrap()
-        .apply_to(&mut controller, AudioSource::System);
-    controller.begin_connecting();
-    sender
-        .send_with_source_order(
-            stamped_draft("next", UtteranceRole::Source, "Synthetic reconnected"),
-            Some(0),
-        )
-        .unwrap();
-    receiver
-        .try_recv_with_revision()
-        .unwrap()
-        .apply_to(&mut controller, AudioSource::System);
-    assert_eq!(
-        controller.state.subtitles.source.text,
-        "Synthetic reconnected"
-    );
-    assert_eq!(controller.state.subtitles.history.len(), 1);
-    sender
-        .send_with_source_order(
-            identified_final("stale", "Synthetic pre-clear final"),
-            Some(100),
-        )
-        .unwrap();
-    sender.advance_content_revision();
-    controller.clear_subtitles();
-    sender
-        .send_with_source_order(
-            stamped_draft("fresh", UtteranceRole::Source, "Synthetic after clear"),
-            Some(0),
-        )
-        .unwrap();
-    receiver
-        .try_recv_with_revision()
-        .unwrap()
-        .apply_to(&mut controller, AudioSource::System);
-    assert_eq!(
-        controller.state.subtitles.source.text,
-        "Synthetic after clear"
-    );
-    assert!(controller.state.subtitles.history.is_empty());
-    assert!(receiver.try_recv_with_revision().is_err());
-}
-
-#[test]
-fn ordered_stamped_lanes_survive_a_late_previous_final() {
-    let (sender, mut receiver) = provider_event_channel();
-    // Registration order is authoritative even when opaque IDs sort the
-    // other way and source drafts have coalesced before reduction.
-    for id in ["source_z", "source_a"] {
-        sender
-            .send(LiveTranslateServerEvent::UtteranceRegistered {
-                utterance_id: id.into(),
-            })
-            .unwrap();
-    }
-    for (role, text) in [
-        (UtteranceRole::Source, "Synthetic following source"),
-        (
-            UtteranceRole::Translation,
-            "Synthetic following translation",
-        ),
-    ] {
-        sender
-            .send_with_source_order(stamped_draft("source_a", role, text), Some(1))
-            .unwrap();
-    }
-    sender
-        .send_with_source_order(identified_final("source_z", "Synthetic previous"), Some(0))
-        .unwrap();
-    let mut controller = crate::core::lifecycle::session::TranslationSessionController::default();
-    while let Ok(event) = receiver.try_recv() {
-        controller.handle(event);
-    }
-    assert_eq!(
-        controller.state.subtitles.source.text,
-        "Synthetic following source"
-    );
-    assert_eq!(
-        controller.state.subtitles.translation.text,
-        "Synthetic following translation"
-    );
-    assert!(!controller.state.subtitles.source.is_final);
-    assert_eq!(controller.state.subtitles.history.len(), 1);
-    assert_eq!(
-        controller.state.subtitles.history[0].source,
-        "Synthetic previous"
-    );
-}
-
-#[test]
-fn ordered_older_stamped_drafts_cannot_replay_after_a_newer_final() {
-    for role in [UtteranceRole::Source, UtteranceRole::Translation] {
-        let (sender, mut receiver) = provider_event_channel();
-        for id in ["source_z", "source_a"] {
-            sender
-                .send(LiveTranslateServerEvent::UtteranceRegistered {
-                    utterance_id: id.into(),
-                })
-                .unwrap();
-        }
-        sender
-            .send_with_source_order(
-                stamped_draft("source_z", role, "Synthetic stale draft"),
-                Some(0),
-            )
-            .unwrap();
-        let final_event = identified_final("source_a", "Synthetic newer final");
-        sender
-            .send_with_source_order(final_event.clone(), Some(1))
-            .unwrap();
-        let mut controller =
-            crate::core::lifecycle::session::TranslationSessionController::default();
-        let mut delivered_stale = false;
-        while let Ok(event) = receiver.try_recv() {
-            delivered_stale |= matches!(event, LiveTranslateServerEvent::UtteranceText { .. });
-            controller.handle(event);
-        }
-        assert!(!delivered_stale);
-        assert_eq!(
-            controller.state.subtitles.source.utterance_id.as_deref(),
-            Some("source_a")
-        );
-        assert!(controller.state.subtitles.source.is_final);
-        assert_eq!(controller.state.subtitles.history.len(), 1);
-    }
-}
-
-#[test]
-fn stamped_final_freezes_its_own_queued_and_late_drafts() {
-    for role in [UtteranceRole::Source, UtteranceRole::Translation] {
-        let (sender, mut receiver) = provider_event_channel();
-        let draft = stamped_draft("source", role, "Synthetic draft");
-        sender
-            .send_with_source_order(draft.clone(), Some(0))
-            .unwrap();
-        let final_event = identified_final("source", "Synthetic final");
-        sender
-            .send_with_source_order(final_event.clone(), Some(0))
-            .unwrap();
-        assert_eq!(receiver.try_recv(), Ok(final_event));
-        assert!(receiver.try_recv().is_err());
-        sender.send_with_source_order(draft, Some(0)).unwrap();
-        assert!(receiver.try_recv().is_err());
-    }
-}
-
-#[test]
-fn unknown_stamped_order_and_unstamped_drafts_keep_final_barriers() {
-    for role in [UtteranceRole::Source, UtteranceRole::Translation] {
-        for (draft_order, final_order) in [(None, Some(0)), (Some(1), None), (None, None)] {
-            let (sender, mut receiver) = provider_event_channel();
-            sender
-                .send_with_source_order(
-                    stamped_draft("following", role, "Synthetic unknown draft"),
-                    draft_order,
-                )
-                .unwrap();
-            let final_event = identified_final("previous", "Synthetic final");
-            sender
-                .send_with_source_order(final_event.clone(), final_order)
-                .unwrap();
-            assert_eq!(receiver.try_recv(), Ok(final_event));
-            assert!(receiver.try_recv().is_err());
-        }
-    }
-    let (sender, mut receiver) = provider_event_channel();
-    sender
-        .send(LiveTranslateServerEvent::SourceDraft {
-            text: "Synthetic source".into(),
-            language: None,
-        })
-        .unwrap();
-    sender
-        .send(LiveTranslateServerEvent::TranslationDraft(
-            "Synthetic translation".into(),
-        ))
-        .unwrap();
-    let final_event = identified_final("previous", "Synthetic final");
-    sender
-        .send_with_source_order(final_event.clone(), Some(0))
-        .unwrap();
-    assert_eq!(receiver.try_recv(), Ok(final_event));
-    assert!(receiver.try_recv().is_err());
-}
-
-#[test]
-fn later_barriers_still_discard_ordered_stamped_drafts() {
-    for barrier in [
-        LiveTranslateServerEvent::SessionUpdated,
-        LiveTranslateServerEvent::SessionFinished,
-        LiveTranslateServerEvent::Error {
-            code: "synthetic".into(),
-            message: "Synthetic failure".into(),
-        },
-        LiveTranslateServerEvent::SubtitleFinalPair {
-            source: "Synthetic source".into(),
-            translation: "Synthetic translation".into(),
-            language: None,
-        },
-    ] {
-        for role in [UtteranceRole::Source, UtteranceRole::Translation] {
-            let (sender, mut receiver) = provider_event_channel();
-            sender
-                .send_with_source_order(
-                    stamped_draft("following", role, "Synthetic draft"),
-                    Some(1),
-                )
-                .unwrap();
-            let final_event = identified_final("previous", "Synthetic final");
-            sender
-                .send_with_source_order(final_event.clone(), Some(0))
-                .unwrap();
-            sender.send(barrier.clone()).unwrap();
-            assert_eq!(receiver.try_recv(), Ok(final_event));
-            assert_eq!(receiver.try_recv(), Ok(barrier.clone()));
-            assert!(receiver.try_recv().is_err());
-        }
-    }
-}
-
-#[test]
-fn content_clear_releases_stamped_final_freeze_and_order() {
-    for role in [UtteranceRole::Source, UtteranceRole::Translation] {
-        let (sender, mut receiver) = provider_event_channel();
-        let final_event = identified_final("source", "Synthetic previous final");
-        sender
-            .send_with_source_order(final_event.clone(), Some(99))
-            .unwrap();
-        assert_eq!(receiver.try_recv(), Ok(final_event));
-        sender.advance_content_revision();
-        let draft = stamped_draft("source", role, "Synthetic new content");
-        sender
-            .send_with_source_order(draft.clone(), Some(0))
-            .unwrap();
-        assert_eq!(receiver.try_recv(), Ok(draft));
-        assert!(receiver.try_recv().is_err());
-        let next_draft = stamped_draft("following", role, "Synthetic following content");
-        sender
-            .send_with_source_order(next_draft.clone(), Some(1))
-            .unwrap();
-        let final_event = identified_final("source", "Synthetic new final");
-        sender
-            .send_with_source_order(final_event.clone(), Some(0))
-            .unwrap();
-        assert_eq!(receiver.try_recv(), Ok(final_event));
-        assert_eq!(receiver.try_recv(), Ok(next_draft));
-    }
-}
-
-#[test]
-fn source_order_does_not_change_admission_after_the_barrier() {
-    for role in [UtteranceRole::Source, UtteranceRole::Translation] {
-        for order in [None, Some(0)] {
-            let (sender, mut receiver) = provider_event_channel();
-            let final_event = identified_final("newer", "Synthetic final");
-            sender
-                .send_with_source_order(final_event.clone(), Some(1))
-                .unwrap();
-            assert_eq!(receiver.try_recv(), Ok(final_event));
-            // The reducer still owns admission of later publications. The
-            // transport exception only repairs already-queued previews.
-            let draft = stamped_draft("older-or-unknown", role, "Synthetic later publication");
-            sender.send_with_source_order(draft.clone(), order).unwrap();
-            assert_eq!(receiver.try_recv(), Ok(draft));
-        }
     }
 }
 
@@ -1480,14 +917,14 @@ fn stamped_finals_stay_on_the_reliable_lane() {
             .unwrap();
     }
 
-    let source_final = LiveTranslateServerEvent::UtteranceText {
+    let source_final = RealtimeServerEvent::UtteranceText {
         utterance_id: "source_199".into(),
         role: UtteranceRole::Source,
         text: "final".into(),
         is_final: true,
         language: Some("en".into()),
     };
-    let pair = LiveTranslateServerEvent::SubtitleFinalPair {
+    let pair = RealtimeServerEvent::SubtitleFinalPair {
         source: "final".into(),
         language: Some("en".into()),
         translation: "定稿".into(),

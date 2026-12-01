@@ -1,6 +1,5 @@
 //! Explicit, bounded service checks. No capture, user text or response logging.
 
-use crate::clients::recognition::audio3_client::{Audio3ASRClient, Audio3ASRClientError};
 use crate::clients::recognition::custom_speech_client::CustomSpeechClientError;
 use crate::clients::recognition::gemini_transcribe_client::GeminiTranscribeClientError;
 use crate::clients::recognition::recognition_client::{RecognitionClient, RecognitionClientError};
@@ -8,22 +7,17 @@ use crate::clients::recognition::xai_stt_client::XaiSttClientError;
 use crate::clients::translation::deepl_client::DeepLClient;
 use crate::clients::translation::deeplx_client::DeepLXClient;
 use crate::clients::translation::openai_compatible_client::OpenAICompatibleClient;
-use crate::clients::translation::qwen_mt_client::QwenMTClient;
 use crate::clients::translation::translation_client::{ConnectError, TranslationClient};
 use crate::clients::transport::provider_events::provider_event_channel;
-use crate::clients::transport::provider_network::ProviderNetwork;
 use crate::core::models::{SourceLanguage, TargetLanguage};
 use crate::core::protocols::translation::deepl::DeepLError;
 use crate::core::protocols::translation::deeplx::DeepLXError;
 use crate::core::protocols::translation::openai_compatible::OpenAICompatibleError;
-#[cfg(test)]
-use crate::core::protocols::translation::qwen_mt::REALTIME_MT_MODEL;
-use crate::core::protocols::translation::qwen_mt::{QwenMTClientError, QwenMTModel};
+use crate::core::protocols::translation::text_translation_error::TextTranslationError;
 use crate::core::services::configuration::{
     LiveTranslationConfiguration, TextTranslationProbeConfiguration,
-    TextTranslationProbeCredentials,
 };
-use crate::core::services::credentials::{ProviderCredentials, TextTranslationCredentials};
+use crate::core::services::credentials::TextTranslationCredentials;
 use crate::core::services::provider::ProviderKind;
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
@@ -54,10 +48,7 @@ pub enum ConnectionCheckReason {
     CredentialsAccessDenied,
     InvalidConfiguration,
     UnsupportedLanguage,
-    LocalRecognitionOverloaded,
-    LocalRecognitionTimeout,
     AuthenticationRejected,
-    ServiceNotActivated,
     QuotaExhausted,
     ConcurrencyLimited,
     ServiceRejected,
@@ -160,7 +151,7 @@ pub fn preparation_failure(error: &str) -> ConnectionDiagnostic {
 }
 
 /// A successful check means the actual configured service accepted its setup.
-/// Alibaba's independent MT endpoint additionally must return a nonempty
+/// An independent text destination additionally must return a nonempty
 /// translation of a fixed public test phrase. No app/session state is changed.
 pub async fn check_service(configuration: &LiveTranslationConfiguration) -> ConnectionDiagnostic {
     check_speech_service(configuration, true).await
@@ -174,25 +165,9 @@ pub async fn check_speech_service(
     initialize_probe_tls();
     let result = match configuration.provider {
         _ if configuration.uses_independent_asr() => {
-            match (
-                ProviderNetwork::resolve(&configuration.network_proxy),
-                ProviderNetwork::resolve(&configuration.text_network_proxy),
-            ) {
-                (Ok(speech), Ok(text)) => {
-                    probe_independent_speech(configuration, include_translation, speech, text).await
-                }
-                _ => Err(ConnectionCheckReason::InvalidConfiguration),
-            }
+            probe_independent_speech(configuration, include_translation).await
         }
-        ProviderKind::AlibabaCloud | ProviderKind::DeepLX
-            if configuration.alibaba_realtime_mode
-                == crate::core::services::provider::AlibabaRealtimeMode::Disabled =>
-        {
-            probe_alibaba(configuration, include_translation).await
-        }
-        ProviderKind::CustomDashScopeASR
-        | ProviderKind::CustomOpenAIASR
-        | ProviderKind::AppleSpeech => {
+        ProviderKind::CustomOpenAIASR | ProviderKind::AppleSpeech => {
             probe_custom_speech(configuration, include_translation).await
         }
         _ => {
@@ -206,38 +181,15 @@ pub async fn check_speech_service(
     timed_diagnostic(result, started)
 }
 
-/// Native Android adapters supply their platform trust and proxy snapshots;
-/// the STT handshake and text request remain in this shared implementation.
-pub async fn check_independent_speech_with_network(
-    configuration: &LiveTranslationConfiguration,
-    include_translation: bool,
-    speech_network: ProviderNetwork,
-    text_network: ProviderNetwork,
-) -> ConnectionDiagnostic {
-    let started = Instant::now();
-    let result = probe_independent_speech(
-        configuration,
-        include_translation,
-        speech_network,
-        text_network,
-    )
-    .await;
-    timed_diagnostic(result, started)
-}
-
 async fn probe_independent_speech(
     configuration: &LiveTranslationConfiguration,
     include_translation: bool,
-    speech_network: ProviderNetwork,
-    text_network: ProviderNetwork,
 ) -> Result<(), ConnectionCheckReason> {
     if !configuration.uses_independent_asr() {
         return Err(ConnectionCheckReason::InvalidConfiguration);
     }
-    let mut asr =
+    let asr =
         RecognitionClient::standalone(configuration).map_err(|error| recognition_reason(&error))?;
-    asr.set_network(speech_network)
-        .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
     let (events, _receiver) = provider_event_channel();
     asr.set_event_sender(events).await;
     let task_id = uuid::Uuid::new_v4().simple().to_string();
@@ -246,7 +198,7 @@ async fn probe_independent_speech(
             .await
             .map_err(|error| recognition_reason(&error))?;
         if include_translation {
-            probe_text_translation(configuration, &text_network).await?;
+            probe_text_translation(configuration).await?;
         }
         Ok(())
     })
@@ -255,25 +207,6 @@ async fn probe_independent_speech(
     .and_then(|result| result);
     asr.disconnect().await;
     result
-}
-
-#[cfg(test)]
-#[tokio::test]
-async fn selected_alibaba_realtime_probe_validates_its_workspace_before_network() {
-    use crate::core::services::provider::AlibabaRealtimeMode;
-    let configuration = LiveTranslationConfiguration::with_credentials(
-        ProviderKind::AlibabaCloud,
-        ProviderCredentials::api_key("synthetic-key"),
-        SourceLanguage::Automatic,
-        TargetLanguage::SimplifiedChinese,
-        crate::core::models::TranslationMode::Turbo,
-    )
-    .with_alibaba_realtime(AlibabaRealtimeMode::LiveTranslate, "");
-    let result = check_speech_service(&configuration, false).await;
-    assert_eq!(
-        result.reason,
-        Some(ConnectionCheckReason::InvalidConfiguration)
-    );
 }
 
 fn timed_diagnostic(
@@ -296,43 +229,7 @@ fn timed_diagnostic(
 pub async fn check_text_service(
     configuration: &TextTranslationProbeConfiguration,
 ) -> ConnectionDiagnostic {
-    let local = crate::core::services::network_proxy::ProxyConfig {
-        mode: crate::core::services::network_proxy::ProxyMode::Direct,
-        url: None,
-    };
-    let apple = matches!(
-        configuration.credentials,
-        TextTranslationProbeCredentials::Independent(TextTranslationCredentials::Apple)
-    );
-    if !apple {
-        initialize_probe_tls();
-    }
-    let network = match ProviderNetwork::resolve(if apple {
-        &local
-    } else {
-        &configuration.network_proxy
-    }) {
-        Ok(network) => network,
-        Err(_) => {
-            return ConnectionDiagnostic::unavailable(
-                "present",
-                ConnectionCheckReason::InvalidConfiguration,
-            )
-        }
-    };
-    check_text_service_with_network(configuration, network).await
-}
-
-/// The actual desktop readiness probe with a platform route/trust snapshot.
-/// Native adapters do not implement a second HTTP request or status classifier.
-pub async fn check_text_service_with_network(
-    configuration: &TextTranslationProbeConfiguration,
-    network: ProviderNetwork,
-) -> ConnectionDiagnostic {
-    if matches!(
-        configuration.credentials,
-        TextTranslationProbeCredentials::Independent(TextTranslationCredentials::Apple)
-    ) {
+    if matches!(configuration.credentials, TextTranslationCredentials::Apple) {
         let started = Instant::now();
         let result = tokio::time::timeout(
             PROBE_TIMEOUT,
@@ -348,23 +245,9 @@ pub async fn check_text_service_with_network(
     let target = configuration.target_language;
     let (source, phrase) = fixed_test_phrase(target);
     let result = tokio::time::timeout(PROBE_TIMEOUT, async {
-        let translation = match &configuration.credentials {
-            TextTranslationProbeCredentials::Qwen { api_key } => {
-                probe_qwen(
-                    api_key,
-                    &network,
-                    source,
-                    target,
-                    phrase,
-                    configuration.qwen_mt_model,
-                )
-                .await?
-            }
-            TextTranslationProbeCredentials::Independent(credentials) => {
-                probe_independent_text_translation(credentials, &network, source, target, phrase)
-                    .await?
-            }
-        };
+        let translation =
+            probe_independent_text_translation(&configuration.credentials, source, target, phrase)
+                .await?;
         if translation.trim().is_empty() {
             Err(ConnectionCheckReason::ServiceRejected)
         } else {
@@ -375,65 +258,6 @@ pub async fn check_text_service_with_network(
     .map_err(|_| ConnectionCheckReason::Timeout)
     .and_then(|result| result);
     timed_diagnostic(result, started)
-}
-
-/// Resolve only the actual text-probe client's endpoint, without a speech key,
-/// session or request. Android uses it for its endpoint-specific proxy snapshot.
-pub fn text_probe_network_endpoint(
-    configuration: &TextTranslationProbeConfiguration,
-) -> Result<Option<String>, ConnectionCheckReason> {
-    let target = configuration.target_language;
-    let (source, _) = fixed_test_phrase(target);
-    let mut endpoint = match &configuration.credentials {
-        TextTranslationProbeCredentials::Qwen { api_key } => QwenMTClient::new(
-            api_key,
-            source,
-            target,
-            configuration.qwen_mt_model,
-            None,
-            vec![],
-            Duration::from_secs(8),
-        )
-        .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?
-        .network_endpoint(),
-        TextTranslationProbeCredentials::Independent(credentials) => match credentials {
-            TextTranslationCredentials::Apple => return Ok(None),
-            TextTranslationCredentials::XAI { api_key, model } => OpenAICompatibleClient::new(
-                crate::core::services::provider::XAI_TEXT_ENDPOINT,
-                api_key,
-                model,
-                source,
-                target,
-            )
-            .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?
-            .network_endpoint(),
-            TextTranslationCredentials::DeepL { api_key } => {
-                DeepLClient::new(api_key, source, target)
-                    .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?
-                    .network_endpoint()
-            }
-            TextTranslationCredentials::DeepLX { endpoint, token } => {
-                DeepLXClient::new(endpoint, token, source, target)
-                    .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?
-                    .network_endpoint()
-            }
-            TextTranslationCredentials::OpenAICompatible {
-                endpoint,
-                model,
-                api_key,
-            }
-            | TextTranslationCredentials::ChatMock {
-                endpoint,
-                model,
-                api_key,
-            } => OpenAICompatibleClient::new(endpoint, api_key, model, source, target)
-                .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?
-                .network_endpoint(),
-        },
-    };
-    endpoint.set_query(None);
-    endpoint.set_fragment(None);
-    Ok(Some(endpoint.into()))
 }
 
 fn initialize_probe_tls() {
@@ -453,167 +277,36 @@ async fn probe_realtime(
     result
 }
 
-async fn probe_alibaba(
-    configuration: &LiveTranslationConfiguration,
-    include_translation: bool,
-) -> Result<(), ConnectionCheckReason> {
-    let network = ProviderNetwork::resolve(&configuration.network_proxy)
-        .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
-    let key = match &configuration.credentials {
-        ProviderCredentials::ApiKey { api_key } => api_key,
-        ProviderCredentials::DeepLX { asr_api_key, .. }
-        | ProviderCredentials::DeepL { asr_api_key, .. }
-        | ProviderCredentials::OpenAICompatible { asr_api_key, .. }
-        | ProviderCredentials::ChatMock { asr_api_key, .. } => asr_api_key,
-        _ => return Err(ConnectionCheckReason::InvalidConfiguration),
-    };
-    let mut asr = Audio3ASRClient::new(key, configuration.source_language)
-        .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
-    asr.set_network(network.clone())
-        .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
-    let (events, _receiver) = provider_event_channel();
-    asr.set_event_sender(events).await;
-    let task_id = uuid::Uuid::new_v4().simple().to_string();
-    let result = tokio::time::timeout(PROBE_TIMEOUT, async {
-        asr.connect_for_probe(&task_id)
-            .await
-            .map_err(|error| audio3_reason(&error))?;
-        if include_translation {
-            let text_network = ProviderNetwork::resolve(&configuration.text_network_proxy)
-                .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
-            probe_text_translation(configuration, &text_network).await
-        } else {
-            Ok(())
-        }
-    })
-    .await
-    .map_err(|_| ConnectionCheckReason::Timeout)
-    .and_then(|result| result);
-    asr.disconnect().await;
-    result
-}
-
 async fn probe_text_translation(
     configuration: &LiveTranslationConfiguration,
-    network: &ProviderNetwork,
 ) -> Result<(), ConnectionCheckReason> {
     if let Some(credentials) = &configuration.text_credentials {
         let target = if configuration.target_language.translates_audio() {
             configuration.target_language
         } else {
-            TargetLanguage::SimplifiedChinese
+            TargetLanguage::Vietnamese
         };
         let (source, phrase) = fixed_test_phrase(target);
-        return probe_independent_text_translation(credentials, network, source, target, phrase)
+        return probe_independent_text_translation(credentials, source, target, phrase)
             .await
             .map(|_| ());
     }
-    if configuration.is_standalone_asr() && configuration.text_credentials.is_none() {
-        return if configuration.target_language == TargetLanguage::Original {
-            Ok(())
-        } else {
-            Err(ConnectionCheckReason::InvalidConfiguration)
-        };
+    // Original captions need no text destination; a translated standalone
+    // recognizer without one is an incomplete configuration.
+    if configuration.is_standalone_asr()
+        && configuration.target_language == TargetLanguage::Original
+    {
+        return Ok(());
     }
-    // Check both saved credentials even when the current display uses source
-    // text only. The fixed test does not change the listening configuration.
-    let target = match configuration.target_language {
-        TargetLanguage::Original => TargetLanguage::SimplifiedChinese,
-        target => target,
-    };
-    let (source, phrase) = fixed_test_phrase(target);
-    let translation = match &configuration.credentials {
-        ProviderCredentials::ApiKey { api_key } => {
-            probe_qwen(
-                api_key,
-                network,
-                source,
-                target,
-                phrase,
-                configuration.qwen_mt_model,
-            )
-            .await?
-        }
-        ProviderCredentials::DeepLX {
-            endpoint, token, ..
-        } => {
-            let mut client = DeepLXClient::new(endpoint, token, source, target)
-                .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
-            client
-                .set_network(network.clone())
-                .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
-            client
-                .translate(phrase, Some(source))
-                .await
-                .map_err(|error| deeplx_reason(&error))?
-        }
-        ProviderCredentials::DeepL { api_key, .. } => {
-            let mut client = DeepLClient::new(api_key, source, target)
-                .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
-            client
-                .set_network(network.clone())
-                .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
-            client
-                .translate(phrase, Some(source))
-                .await
-                .map_err(|error| deepl_reason(&error))?
-        }
-        ProviderCredentials::OpenAICompatible {
-            endpoint,
-            api_key,
-            model,
-            ..
-        }
-        | ProviderCredentials::ChatMock {
-            endpoint,
-            api_key,
-            model,
-            ..
-        } => {
-            let mut client = OpenAICompatibleClient::new(endpoint, api_key, model, source, target)
-                .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
-            client
-                .set_network(network.clone())
-                .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
-            client
-                .translate(phrase, Some(source))
-                .await
-                .map_err(|error| openai_compatible_reason(&error))?
-        }
-        ProviderCredentials::CustomSpeech { .. } | ProviderCredentials::AppleSpeech => {
-            probe_independent_text_translation(
-                configuration
-                    .text_credentials
-                    .as_ref()
-                    .ok_or(ConnectionCheckReason::InvalidConfiguration)?,
-                network,
-                source,
-                target,
-                phrase,
-            )
-            .await?
-        }
-        _ => return Err(ConnectionCheckReason::InvalidConfiguration),
-    };
-    if translation.trim().is_empty() {
-        Err(ConnectionCheckReason::ServiceRejected)
-    } else {
-        Ok(())
-    }
+    Err(ConnectionCheckReason::InvalidConfiguration)
 }
 
 async fn probe_custom_speech(
     configuration: &LiveTranslationConfiguration,
     include_translation: bool,
 ) -> Result<(), ConnectionCheckReason> {
-    let mut asr =
+    let asr =
         RecognitionClient::standalone(configuration).map_err(|error| recognition_reason(&error))?;
-    if configuration.provider != ProviderKind::AppleSpeech {
-        let network = ProviderNetwork::resolve(&configuration.network_proxy)
-            .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
-        asr.set_network(network)
-            .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
-    }
     let (events, _receiver) = provider_event_channel();
     asr.set_event_sender(events).await;
     let task_id = uuid::Uuid::new_v4().simple().to_string();
@@ -622,9 +315,7 @@ async fn probe_custom_speech(
             .await
             .map_err(|error| recognition_reason(&error))?;
         if include_translation {
-            let text_network = ProviderNetwork::resolve(&configuration.text_network_proxy)
-                .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
-            probe_text_translation(configuration, &text_network).await
+            probe_text_translation(configuration).await
         } else {
             Ok(())
         }
@@ -644,46 +335,8 @@ fn fixed_test_phrase(target: TargetLanguage) -> (SourceLanguage, &'static str) {
     }
 }
 
-async fn probe_qwen(
-    api_key: &str,
-    network: &ProviderNetwork,
-    source: SourceLanguage,
-    target: TargetLanguage,
-    phrase: &str,
-    model: QwenMTModel,
-) -> Result<String, ConnectionCheckReason> {
-    let mut client = QwenMTClient::new(
-        api_key,
-        source,
-        target,
-        model,
-        Some(
-            crate::core::protocols::translation::qwen_mt::QwenMTDomainHint::spoken_dialogue(
-                source, target,
-            ),
-        ),
-        crate::core::protocols::translation::qwen_mt::QwenMTDomainHint::filler_terms(
-            source, target,
-        ),
-        Duration::from_secs(8),
-    )
-    .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
-    client
-        .set_network(network.clone())
-        .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
-    let result = if model == QwenMTModel::Plus {
-        client.translate(phrase, Some(source), &[]).await
-    } else {
-        client
-            .translate_streaming(phrase, Some(source), &[], |_| {})
-            .await
-    };
-    result.map_err(|error| qwen_reason(&error))
-}
-
 async fn probe_independent_text_translation(
     credentials: &TextTranslationCredentials,
-    network: &ProviderNetwork,
     source: SourceLanguage,
     target: TargetLanguage,
     phrase: &str,
@@ -691,7 +344,7 @@ async fn probe_independent_text_translation(
     match credentials {
         TextTranslationCredentials::Apple => probe_apple_translation(source, target).await,
         TextTranslationCredentials::XAI { api_key, model } => {
-            let mut client = OpenAICompatibleClient::new(
+            let client = OpenAICompatibleClient::new(
                 crate::core::services::provider::XAI_TEXT_ENDPOINT,
                 api_key,
                 model,
@@ -700,18 +353,12 @@ async fn probe_independent_text_translation(
             )
             .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
             client
-                .set_network(network.clone())
-                .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
-            client
                 .translate(phrase, Some(source))
                 .await
                 .map_err(|error| openai_compatible_reason(&error))
         }
         TextTranslationCredentials::DeepL { api_key } => {
-            let mut client = DeepLClient::new(api_key, source, target)
-                .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
-            client
-                .set_network(network.clone())
+            let client = DeepLClient::new(api_key, source, target)
                 .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
             client
                 .translate(phrase, Some(source))
@@ -719,10 +366,7 @@ async fn probe_independent_text_translation(
                 .map_err(|error| deepl_reason(&error))
         }
         TextTranslationCredentials::DeepLX { endpoint, token } => {
-            let mut client = DeepLXClient::new(endpoint, token, source, target)
-                .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
-            client
-                .set_network(network.clone())
+            let client = DeepLXClient::new(endpoint, token, source, target)
                 .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
             client
                 .translate(phrase, Some(source))
@@ -739,10 +383,7 @@ async fn probe_independent_text_translation(
             model,
             api_key,
         } => {
-            let mut client = OpenAICompatibleClient::new(endpoint, api_key, model, source, target)
-                .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
-            client
-                .set_network(network.clone())
+            let client = OpenAICompatibleClient::new(endpoint, api_key, model, source, target)
                 .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
             client
                 .translate(phrase, Some(source))
@@ -760,11 +401,11 @@ async fn probe_apple_translation(
         crate::clients::translation::apple_translation_client::AppleTranslationClient::new(
             source, target,
         )
-        .map_err(|error| qwen_reason(&error))?;
+        .map_err(|error| translation_reason(&error))?;
     client
         .check_ready()
         .await
-        .map_err(|error| qwen_reason(&error))?;
+        .map_err(|error| translation_reason(&error))?;
     let phrase = apple_test_phrase(source)
         .ok_or(ConnectionCheckReason::AppleTranslationLanguageUnsupported)?;
     if target.matches_reported_asr(Some(source.raw_value())) {
@@ -773,7 +414,7 @@ async fn probe_apple_translation(
     client
         .translate(phrase, Some(source))
         .await
-        .map_err(|error| qwen_reason(&error))
+        .map_err(|error| translation_reason(&error))
 }
 
 // Public synthetic setup phrases in the selected source. No recognized text or
@@ -855,36 +496,6 @@ fn recognition_reason(error: &RecognitionClientError) -> ConnectionCheckReason {
     }
 }
 
-fn audio3_reason(error: &Audio3ASRClientError) -> ConnectionCheckReason {
-    match error {
-        Audio3ASRClientError::MissingAPIKey => ConnectionCheckReason::CredentialsMissing,
-        Audio3ASRClientError::InvalidCustomEndpoint | Audio3ASRClientError::InvalidCustomModel => {
-            ConnectionCheckReason::InvalidConfiguration
-        }
-        Audio3ASRClientError::Task(token) if token.starts_with("audio3_error.") => {
-            match token.split('.').nth(2) {
-                Some("authentication") => ConnectionCheckReason::AuthenticationRejected,
-                Some("timeout") => ConnectionCheckReason::Timeout,
-                Some("local_overload") => ConnectionCheckReason::LocalRecognitionOverloaded,
-                Some("local_timeout") => ConnectionCheckReason::LocalRecognitionTimeout,
-                Some("unsupported_language")
-                    if token.ends_with(".unsupported_language.UNSUPPORTED_LANGUAGE") =>
-                {
-                    ConnectionCheckReason::UnsupportedLanguage
-                }
-                _ => ConnectionCheckReason::ServiceRejected,
-            }
-        }
-        Audio3ASRClientError::ConnectionTimedOut
-        | Audio3ASRClientError::TaskSetupTimedOut
-        | Audio3ASRClientError::HealthCheckTimedOut => ConnectionCheckReason::Timeout,
-        Audio3ASRClientError::TransportFailure | Audio3ASRClientError::NotConnected => {
-            ConnectionCheckReason::Unreachable
-        }
-        Audio3ASRClientError::Task(_) => ConnectionCheckReason::ServiceRejected,
-    }
-}
-
 fn deeplx_reason(error: &DeepLXError) -> ConnectionCheckReason {
     match error {
         DeepLXError::Rejected(401 | 403) => ConnectionCheckReason::AuthenticationRejected,
@@ -909,9 +520,9 @@ fn deepl_reason(error: &DeepLError) -> ConnectionCheckReason {
     }
 }
 
-fn qwen_reason(error: &QwenMTClientError) -> ConnectionCheckReason {
+fn translation_reason(error: &TextTranslationError) -> ConnectionCheckReason {
     match error {
-        QwenMTClientError::Apple(label) => match *label {
+        TextTranslationError::Apple(label) => match *label {
             "apple_translation_assets_missing" => {
                 ConnectionCheckReason::AppleTranslationAssetsMissing
             }
@@ -922,14 +533,13 @@ fn qwen_reason(error: &QwenMTClientError) -> ConnectionCheckReason {
             "apple_translation_timeout" => ConnectionCheckReason::Timeout,
             _ => ConnectionCheckReason::AppleTranslationFailed,
         },
-        QwenMTClientError::OpenAICompatible(error) => openai_compatible_reason(error),
-        QwenMTClientError::DeepLX(error) => deeplx_reason(error),
-        QwenMTClientError::MissingAPIKey => ConnectionCheckReason::CredentialsMissing,
-        QwenMTClientError::RequestFailed {
+        TextTranslationError::OpenAICompatible(error) => openai_compatible_reason(error),
+        TextTranslationError::DeepLX(error) => deeplx_reason(error),
+        TextTranslationError::RequestFailed {
             status_code: 401 | 403,
             ..
         } => ConnectionCheckReason::AuthenticationRejected,
-        QwenMTClientError::RequestTimedOut => ConnectionCheckReason::Timeout,
+        TextTranslationError::RequestTimedOut => ConnectionCheckReason::Timeout,
         _ => ConnectionCheckReason::ServiceRejected,
     }
 }
@@ -949,24 +559,12 @@ fn openai_compatible_reason(error: &OpenAICompatibleError) -> ConnectionCheckRea
 
 pub(crate) fn connection_reason(error: &ConnectError) -> ConnectionCheckReason {
     use crate::clients::realtime::azure_openai_realtime_client::AzureOpenAIRealtimeClientError as Azure;
-    use crate::clients::realtime::baidu_translate_client::BaiduTranslateClientError as Baidu;
     use crate::clients::realtime::gemini_live_client::GeminiLiveClientError as Gemini;
-    use crate::clients::realtime::live_translate_client::LiveTranslateClientError as Live;
     use crate::clients::realtime::openai_realtime_client::OpenAIRealtimeClientError as OpenAI;
-    use crate::clients::realtime::tencent_cloud_client::TencentCloudClientError as Tencent;
-    use crate::clients::realtime::volcano_engine_client::VolcanoEngineClientError as Volcano;
     use crate::clients::realtime::xai_realtime_client::XAIRealtimeClientError as Xai;
     use crate::core::protocols::realtime::openai_realtime::OpenAIRealtimeFailure as OpenAIFailure;
     match error {
-        ConnectError::MT(error) => qwen_reason(error),
-        ConnectError::TencentCloud(Tencent::ProviderRejected { code }) => match code {
-            6001 => ConnectionCheckReason::InvalidConfiguration,
-            6002 => ConnectionCheckReason::AuthenticationRejected,
-            6003 => ConnectionCheckReason::ServiceNotActivated,
-            6004 | 6005 => ConnectionCheckReason::QuotaExhausted,
-            6006 => ConnectionCheckReason::ConcurrencyLimited,
-            _ => ConnectionCheckReason::ServiceRejected,
-        },
+        ConnectError::MT(error) => translation_reason(error),
         ConnectError::OpenAI(OpenAI::ProviderRejected(OpenAIFailure::Quota)) => {
             ConnectionCheckReason::QuotaExhausted
         }
@@ -979,40 +577,20 @@ pub(crate) fn connection_reason(error: &ConnectError) -> ConnectionCheckReason {
         ConnectError::OpenAI(
             OpenAI::AuthenticationFailed | OpenAI::ProviderRejected(OpenAIFailure::Permission),
         )
-        | ConnectError::Live(Live::AuthenticationFailed)
         | ConnectError::Gemini(Gemini::AuthenticationFailed)
         | ConnectError::AzureOpenAI(Azure::AuthenticationFailed)
-        | ConnectError::TencentCloud(Tencent::AuthenticationFailed)
-        | ConnectError::BaiduTranslate(Baidu::AuthenticationFailed)
-        | ConnectError::VolcanoEngine(Volcano::AuthenticationFailed)
         | ConnectError::Xai(Xai::AuthenticationFailed) => {
             ConnectionCheckReason::AuthenticationRejected
         }
-        ConnectError::Live(
-            Live::ConnectionTimedOut | Live::SessionSetupTimedOut | Live::HealthCheckTimedOut,
-        )
-        | ConnectError::OpenAI(OpenAI::SessionSetupTimedOut | OpenAI::HealthCheckTimedOut)
+        ConnectError::OpenAI(OpenAI::SessionSetupTimedOut | OpenAI::HealthCheckTimedOut)
         | ConnectError::Gemini(Gemini::SessionSetupTimedOut | Gemini::HealthCheckTimedOut)
         | ConnectError::AzureOpenAI(Azure::SessionSetupTimedOut | Azure::HealthCheckTimedOut)
-        | ConnectError::TencentCloud(
-            Tencent::SessionSetupTimedOut | Tencent::HealthCheckTimedOut,
-        )
-        | ConnectError::BaiduTranslate(Baidu::SessionSetupTimedOut | Baidu::HealthCheckTimedOut)
-        | ConnectError::VolcanoEngine(
-            Volcano::ConnectionTimedOut
-            | Volcano::SessionSetupTimedOut
-            | Volcano::HealthCheckTimedOut,
-        )
         | ConnectError::Xai(Xai::SessionSetupTimedOut | Xai::HealthCheckTimedOut) => {
             ConnectionCheckReason::Timeout
         }
-        ConnectError::Live(Live::TransportFailure | Live::NotConnected)
-        | ConnectError::OpenAI(OpenAI::TransportFailure | OpenAI::NotConnected)
+        ConnectError::OpenAI(OpenAI::TransportFailure | OpenAI::NotConnected)
         | ConnectError::Gemini(Gemini::TransportFailure | Gemini::NotConnected)
         | ConnectError::AzureOpenAI(Azure::TransportFailure | Azure::NotConnected)
-        | ConnectError::TencentCloud(Tencent::TransportFailure | Tencent::NotConnected)
-        | ConnectError::BaiduTranslate(Baidu::TransportFailure | Baidu::NotConnected)
-        | ConnectError::VolcanoEngine(Volcano::TransportFailure | Volcano::NotConnected)
         | ConnectError::Xai(Xai::TransportFailure | Xai::NotConnected) => {
             ConnectionCheckReason::Unreachable
         }

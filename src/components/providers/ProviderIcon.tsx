@@ -1,13 +1,9 @@
 import { AudioLines, Languages } from "lucide-react";
 import type { ServiceProvider, TextTranslation } from "../../lib/types";
-import alibabaCloud from "../../assets/providers/alibaba-cloud.svg";
 import openAI from "../../assets/providers/openai-black.svg";
 import openAIDark from "../../assets/providers/openai-white.svg";
 import gemini from "../../assets/providers/gemini.svg";
 import azure from "../../assets/providers/azure.svg";
-import volcanoEngine from "../../assets/providers/volcano-engine.png";
-import tencentCloud from "../../assets/providers/tencent-cloud.svg";
-import baiduTranslate from "../../assets/providers/baidu-translate.jpg";
 import xAI from "../../assets/providers/xai.png";
 import deepL from "../../assets/providers/deepl-blue.svg";
 import deepLDark from "../../assets/providers/deepl-white.svg";
@@ -17,14 +13,10 @@ import appleDark from "../../assets/providers/apple-white.svg";
 import "./provider-icon.css";
 
 type IconProvider = ServiceProvider | Exclude<TextTranslation, "followService">;
-const PROVIDER_ASSETS: Record<Exclude<IconProvider, "openAICompatible" | "chatMock" | "customDashScopeASR" | "customOpenAIASR">, string> = {
-  alibabaCloud,
+const PROVIDER_ASSETS: Record<Exclude<IconProvider, "openAICompatible" | "chatMock" | "customOpenAIASR">, string> = {
   openAIRealtime: openAI,
   googleGeminiLive: gemini,
   azureOpenAIRealtime: azure,
-  volcanoEngine,
-  tencentCloud,
-  baiduTranslate,
   xAIRealtime: xAI,
   xAI,
   deepL,
@@ -49,7 +41,7 @@ export function ProviderIcon({ provider, size = 36, className }: ProviderIconPro
       aria-hidden="true"
       style={{ width: size, height: size }}
     >
-      {provider === "customDashScopeASR" || provider === "customOpenAIASR" ? <AudioLines className="provider-icon__generic" size={28} strokeWidth={1.5} /> : (provider === "openAICompatible" || provider === "chatMock") ? (
+      {provider === "customOpenAIASR" ? <AudioLines className="provider-icon__generic" size={28} strokeWidth={1.5} /> : (provider === "openAICompatible" || provider === "chatMock") ? (
         <Languages className="provider-icon__generic" size={28} strokeWidth={1.5} />
       ) : <>
         <img

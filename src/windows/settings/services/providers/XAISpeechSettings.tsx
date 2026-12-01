@@ -5,8 +5,7 @@ import { SettingsSelect } from "../../controls/SettingsPrimitives";
 import { useSettingsToast } from "../../feedback/useSettingsToast";
 
 const copy = {
-  zh: { mode: "语音模式", asr: "流式语音识别（ASR）", help: "xAI 识别语音后，可单独选择文字翻译服务。Grok Voice 在检测到说话停顿后分段翻译。停止字幕后可切换。", failed: "语音模式保存失败，请重试。" },
-  "zh-TW": { mode: "語音模式", asr: "串流語音辨識（ASR）", help: "xAI 辨識語音後，可單獨選擇文字翻譯服務。Grok Voice 偵測到說話停頓後分段翻譯。停止字幕後可切換。", failed: "語音模式儲存失敗，請重試。" },
+  vi: { mode: "Chế độ giọng nói", asr: "Nhận dạng giọng nói dạng luồng (ASR)", help: "Nhận dạng giọng nói bằng xAI, rồi chọn dịch văn bản riêng. Grok Voice dịch theo từng đoạn sau các khoảng ngừng. Dừng phụ đề để chuyển.", failed: "Không thể lưu chế độ giọng nói. Hãy thử lại." },
   en: { mode: "Speech mode", asr: "Streaming speech recognition (ASR)", help: "Recognize speech with xAI, then choose text translation separately. Grok Voice translates in segments after pauses. Stop subtitles to switch.", failed: "Could not save the speech mode. Try again." },
   ja: { mode: "音声モード", asr: "ストリーミング音声認識（ASR）", help: "xAI で音声を認識し、テキスト翻訳サービスを別に選べます。Grok Voice は発話の切れ目ごとに翻訳します。字幕を停止して切り替えてください。", failed: "音声モードを保存できませんでした。再試行してください。" },
   de: { mode: "Sprachmodus", asr: "Streaming-Spracherkennung (ASR)", help: "Sprache mit xAI erkennen und den Textübersetzungsdienst separat wählen. Grok Voice übersetzt nach Sprechpausen abschnittsweise. Zum Wechseln Untertitel stoppen.", failed: "Sprachmodus konnte nicht gespeichert werden. Bitte erneut versuchen." },

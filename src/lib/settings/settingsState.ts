@@ -4,7 +4,6 @@ import type {
   SubtitleBackgroundColor,
   SubtitleColor,
 } from "../types";
-import { DEFAULT_NETWORK_PROXY, validateNetworkProxy } from "../providers/networkProxy";
 import { clampVisibleSubtitleCount } from "../subtitles/subtitleDisplay";
 
 type Unlisten = () => void;
@@ -188,8 +187,6 @@ export function mergeSettingsSnapshot(
   current: SettingsSnapshot,
   draft: SettingsDraft,
 ): SettingsSnapshot {
-  const networkProxy = draft.networkProxy === undefined ? null
-    : validateNetworkProxy(draft.networkProxy.mode, draft.networkProxy.url);
   const recordingInputChanged =
     (draft.systemAudioTarget !== undefined && JSON.stringify(draft.systemAudioTarget) !== JSON.stringify(current.systemAudioTarget ?? { kind: "system" }))
     || (draft.audioInput !== undefined && draft.audioInput !== (current.audioInput ?? "system"))
@@ -222,9 +219,6 @@ export function mergeSettingsSnapshot(
     systemAudioTarget: draft.systemAudioTarget ?? current.systemAudioTarget ?? { kind: "system" },
     windowsAudioSource: draft.windowsAudioSource ?? current.windowsAudioSource,
     showInDock: draft.showInDock ?? current.showInDock,
-    // Do not put an invalid or credential-bearing URL into the global UI
-    // snapshot while native validation is still pending.
-    networkProxy: networkProxy && "config" in networkProxy ? networkProxy.config : current.networkProxy ?? DEFAULT_NETWORK_PROXY,
     subtitleBlendsWithBackground:
       draft.subtitleBlendsWithBackground ??
       current.subtitleBlendsWithBackground,

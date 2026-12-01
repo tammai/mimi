@@ -14,7 +14,7 @@ fn translation_timeout_captures_the_first_and_replacement_deadline_per_source() 
         let first = apply_provider_event(
             &mut controller,
             source,
-            &LiveTranslateServerEvent::TranslationStarted,
+            &RealtimeServerEvent::TranslationStarted,
         )
         .expect("the first timer must observe the newly applied pending request");
         assert_eq!(
@@ -25,7 +25,7 @@ fn translation_timeout_captures_the_first_and_replacement_deadline_per_source() 
         // Give the previous request a distinct deadline without sleeping.
         controller.handle_from_at(
             source,
-            LiveTranslateServerEvent::TranslationStarted,
+            RealtimeServerEvent::TranslationStarted,
             Instant::now() - Duration::from_secs(1),
         );
         let previous = controller
@@ -34,7 +34,7 @@ fn translation_timeout_captures_the_first_and_replacement_deadline_per_source() 
         let replacement = apply_provider_event(
             &mut controller,
             source,
-            &LiveTranslateServerEvent::TranslationStarted,
+            &RealtimeServerEvent::TranslationStarted,
         )
         .unwrap();
         assert!(replacement > previous);
@@ -54,19 +54,19 @@ fn translation_timeout_deadline_is_not_rearmed_by_final_or_cancelled_content() {
     let system = apply_provider_event(
         &mut controller,
         AudioSource::System,
-        &LiveTranslateServerEvent::TranslationStarted,
+        &RealtimeServerEvent::TranslationStarted,
     )
     .unwrap();
     let microphone = apply_provider_event(
         &mut controller,
         AudioSource::Microphone,
-        &LiveTranslateServerEvent::TranslationStarted,
+        &RealtimeServerEvent::TranslationStarted,
     )
     .unwrap();
     assert!(apply_provider_event(
         &mut controller,
         AudioSource::System,
-        &LiveTranslateServerEvent::TranslationFinal("synthetic translation".into()),
+        &RealtimeServerEvent::TranslationFinal("synthetic translation".into()),
     )
     .is_none());
     assert!(!controller.expire_translation_pending_from(AudioSource::System, system));
@@ -88,7 +88,7 @@ fn provider_application_keeps_the_current_timer_when_an_old_pair_enters_history(
             apply_provider_event(
                 &mut controller,
                 source,
-                &LiveTranslateServerEvent::SubtitleSourceBoundary {
+                &RealtimeServerEvent::SubtitleSourceBoundary {
                     utterance_id: id.into(),
                     source_order,
                 },
@@ -97,7 +97,7 @@ fn provider_application_keeps_the_current_timer_when_an_old_pair_enters_history(
         apply_provider_event(
             &mut controller,
             source,
-            &LiveTranslateServerEvent::UtteranceText {
+            &RealtimeServerEvent::UtteranceText {
                 utterance_id: "current".into(),
                 role: UtteranceRole::Source,
                 text: "Synthetic current source.".into(),
@@ -108,10 +108,10 @@ fn provider_application_keeps_the_current_timer_when_an_old_pair_enters_history(
         let deadline = apply_provider_event(
             &mut controller,
             source,
-            &LiveTranslateServerEvent::TranslationStarted,
+            &RealtimeServerEvent::TranslationStarted,
         )
         .unwrap();
-        let pair = |id: &str| LiveTranslateServerEvent::SubtitleIdentifiedFinalPair {
+        let pair = |id: &str| RealtimeServerEvent::SubtitleIdentifiedFinalPair {
             utterance_id: id.into(),
             source: format!("Synthetic {id} source."),
             translation: format!("Synthetic {id} translation."),
@@ -148,7 +148,7 @@ fn provider_application_keeps_the_current_timer_when_an_old_pair_enters_history(
         let restarted = apply_provider_event(
             &mut controller,
             source,
-            &LiveTranslateServerEvent::TranslationStarted,
+            &RealtimeServerEvent::TranslationStarted,
         )
         .unwrap();
         assert!(
@@ -172,11 +172,11 @@ fn source_text_without_runtime_activity_metadata_cannot_replace_the_native_timer
         let deadline = apply_provider_event(
             &mut controller,
             source,
-            &LiveTranslateServerEvent::TranslationStarted,
+            &RealtimeServerEvent::TranslationStarted,
         )
         .unwrap();
         let final_ = ProviderEvent::unsequenced(
-            LiveTranslateServerEvent::UtteranceText {
+            RealtimeServerEvent::UtteranceText {
                 utterance_id: "synthetic-original-only".into(),
                 role: UtteranceRole::Source,
                 text: "Synthetic source without translation activity.".into(),
@@ -204,7 +204,7 @@ async fn popped_pre_clear_event_cannot_restore_overlay_or_private_history() {
     let mut controller = TranslationSessionController::default();
     controller.did_connect();
     let (sender, mut receiver) = provider_event_channel();
-    let final_event = |source: &str| LiveTranslateServerEvent::SubtitleFinalPair {
+    let final_event = |source: &str| RealtimeServerEvent::SubtitleFinalPair {
         source: source.into(),
         translation: "synthetic translation".into(),
         language: None,
@@ -253,8 +253,8 @@ async fn popped_pre_clear_event_cannot_restore_overlay_or_private_history() {
         (generation, 0)
     ));
     for event in [
-        LiveTranslateServerEvent::SessionFinished,
-        LiveTranslateServerEvent::Error {
+        RealtimeServerEvent::SessionFinished,
+        RealtimeServerEvent::Error {
             code: "authentication_error".into(),
             message: "fixed label".into(),
         },
@@ -271,12 +271,12 @@ async fn popped_pre_clear_event_cannot_restore_overlay_or_private_history() {
 fn preview_pending_is_serialized_separately_from_final_pending() {
     let mut controller = TranslationSessionController::default();
     controller.did_connect();
-    controller.handle(LiveTranslateServerEvent::PreviewTranslationStarted { request_id: 42 });
+    controller.handle(RealtimeServerEvent::PreviewTranslationStarted { request_id: 42 });
     let payload = serde_json::to_value(SessionStateEvent::from(&controller.state)).unwrap();
     assert_eq!(payload["isTranslationPreviewPending"], true);
     assert_eq!(payload["isTranslationPending"], false);
     assert!(payload.get("requestId").is_none());
-    controller.handle(LiveTranslateServerEvent::PreviewTranslationFinished { request_id: 42 });
+    controller.handle(RealtimeServerEvent::PreviewTranslationFinished { request_id: 42 });
     let payload = serde_json::to_value(SessionStateEvent::from(&controller.state)).unwrap();
     assert_eq!(payload["isTranslationPreviewPending"], false);
 }
@@ -284,7 +284,7 @@ fn preview_pending_is_serialized_separately_from_final_pending() {
 #[test]
 fn stop_rejects_old_events_but_keeps_atomic_confirmed_tail() {
     let generation = 9;
-    let final_pair = LiveTranslateServerEvent::SubtitleFinalPair {
+    let final_pair = RealtimeServerEvent::SubtitleFinalPair {
         source: "tail".into(),
         language: Some("en".into()),
         translation: "尾句".into(),
@@ -299,9 +299,9 @@ fn stop_rejects_old_events_but_keeps_atomic_confirmed_tail() {
         NO_GENERATION,
         generation,
         generation,
-        &LiveTranslateServerEvent::TranslationDraft("stale".into()),
+        &RealtimeServerEvent::TranslationDraft("stale".into()),
     ));
-    let identified_pair = LiveTranslateServerEvent::SubtitleConfirmedPair {
+    let identified_pair = RealtimeServerEvent::SubtitleConfirmedPair {
         utterance_id: 1,
         source_utterance_id: None,
         source: "Synthetic tail".into(),
@@ -320,7 +320,7 @@ fn stop_rejects_old_events_but_keeps_atomic_confirmed_tail() {
         generation,
         &identified_pair
     ));
-    let dashscope_pair = LiveTranslateServerEvent::SubtitleIdentifiedFinalPair {
+    let ordered_pair = RealtimeServerEvent::SubtitleIdentifiedFinalPair {
         utterance_id: "provider-source".into(),
         source: "Synthetic identified tail".into(),
         language: Some("en".into()),
@@ -330,16 +330,16 @@ fn stop_rejects_old_events_but_keeps_atomic_confirmed_tail() {
         NO_GENERATION,
         generation,
         generation,
-        &dashscope_pair
+        &ordered_pair
     ));
     assert!(!generation_accepts_event(
         generation + 1,
         NO_GENERATION,
         generation,
-        &dashscope_pair
+        &ordered_pair
     ));
-    let registration = LiveTranslateServerEvent::UtteranceRegistered {
-        utterance_id: "tencent-sentence".into(),
+    let registration = RealtimeServerEvent::UtteranceRegistered {
+        utterance_id: "ordered-sentence".into(),
     };
     assert!(generation_accepts_event(
         NO_GENERATION,

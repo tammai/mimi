@@ -86,94 +86,15 @@ fn local_text_checks_use_a_synthetic_phrase_in_the_selected_source() {
 }
 
 #[test]
-fn tencent_json_rejections_use_shared_actionable_categories() {
-    let contract: serde_json::Value = serde_json::from_str(include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../translation-contracts.json"
-    )))
-    .unwrap();
-    for case in contract["tencentSpeechTranslation"]["errors"]
-        .as_array()
-        .unwrap()
-    {
-        let expected = match case["expected"].as_str().unwrap() {
-            "configuration" => ConnectionCheckReason::InvalidConfiguration,
-            "authentication" => ConnectionCheckReason::AuthenticationRejected,
-            "activation" => ConnectionCheckReason::ServiceNotActivated,
-            "quota" => ConnectionCheckReason::QuotaExhausted,
-            "capacity" => ConnectionCheckReason::ConcurrencyLimited,
-            "rejected" => ConnectionCheckReason::ServiceRejected,
-            unknown => panic!("unsupported Tencent fixture category: {unknown}"),
-        };
-        let error = ConnectError::TencentCloud(
-            crate::clients::realtime::tencent_cloud_client::TencentCloudClientError::ProviderRejected {
-                code: case["code"].as_i64().unwrap(),
-            },
-        );
-        assert_eq!(connection_reason(&error), expected);
-    }
-}
-
-#[test]
 fn provider_handshake_authentication_is_an_actionable_diagnostic() {
     for error in [
         ConnectError::Gemini(crate::clients::realtime::gemini_live_client::GeminiLiveClientError::AuthenticationFailed),
         ConnectError::AzureOpenAI(crate::clients::realtime::azure_openai_realtime_client::AzureOpenAIRealtimeClientError::AuthenticationFailed),
         ConnectError::Xai(crate::clients::realtime::xai_realtime_client::XAIRealtimeClientError::AuthenticationFailed),
-        ConnectError::TencentCloud(crate::clients::realtime::tencent_cloud_client::TencentCloudClientError::AuthenticationFailed),
-        ConnectError::BaiduTranslate(crate::clients::realtime::baidu_translate_client::BaiduTranslateClientError::AuthenticationFailed),
-        ConnectError::VolcanoEngine(crate::clients::realtime::volcano_engine_client::VolcanoEngineClientError::AuthenticationFailed),
     ] {
         assert_eq!(connection_reason(&error), ConnectionCheckReason::AuthenticationRejected);
         assert_eq!(error.to_string(), "credential_authentication_failed");
     }
-}
-
-#[tokio::test]
-async fn typed_grok_text_probe_uses_its_fixed_endpoint_and_selected_text_proxy() {
-    use crate::core::services::network_proxy::{ProxyConfig, ProxyMode};
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let configuration = TextTranslationProbeConfiguration {
-        credentials: TextTranslationProbeCredentials::Independent(
-            TextTranslationCredentials::XAI {
-                api_key: "synthetic-independent-text-key".into(),
-                model: "chosen-grok-model".into(),
-            },
-        ),
-        qwen_mt_model: Default::default(),
-        source_language: SourceLanguage::English,
-        target_language: TargetLanguage::Japanese,
-        network_proxy: ProxyConfig {
-            mode: ProxyMode::Custom,
-            url: Some(format!("http://{}", listener.local_addr().unwrap())),
-        },
-    };
-    assert_eq!(
-        text_probe_network_endpoint(&configuration)
-            .unwrap()
-            .as_deref(),
-        Some(crate::core::services::provider::XAI_TEXT_ENDPOINT)
-    );
-    let server = tokio::spawn(async move {
-        let (mut socket, _) = listener.accept().await.unwrap();
-        let mut header = Vec::new();
-        while !header.ends_with(b"\r\n\r\n") {
-            header.push(socket.read_u8().await.unwrap());
-            assert!(header.len() < 8192);
-        }
-        assert!(String::from_utf8(header)
-            .unwrap()
-            .starts_with("CONNECT api.x.ai:443 HTTP/1.1"));
-        socket
-            .write_all(b"HTTP/1.1 502 Fixture\r\nContent-Length: 0\r\n\r\n")
-            .await
-            .unwrap();
-    });
-    let diagnostic = check_text_service(&configuration).await;
-    assert_eq!(diagnostic.service, ServiceAvailability::Unavailable);
-    assert_eq!(diagnostic.reason, Some(ConnectionCheckReason::Unreachable));
-    server.await.unwrap();
 }
 
 #[test]
@@ -232,7 +153,7 @@ fn custom_probe_configuration(
 ) -> LiveTranslationConfiguration {
     LiveTranslationConfiguration::with_credentials(
         provider,
-        ProviderCredentials::CustomSpeech {
+        crate::core::services::credentials::ProviderCredentials::CustomSpeech {
             endpoint,
             model: "synthetic-recognition-model".into(),
             api_key: "synthetic-recognition-key".into(),
@@ -241,28 +162,19 @@ fn custom_probe_configuration(
         TargetLanguage::Original,
         TranslationMode::Turbo,
     )
-    .with_network_proxy(crate::core::services::network_proxy::ProxyConfig {
-        mode: crate::core::services::network_proxy::ProxyMode::Direct,
-        url: None,
-    })
 }
 
-async fn serve_custom_probe_setup(listener: tokio::net::TcpListener, provider: ProviderKind) {
+async fn serve_custom_probe_setup(listener: tokio::net::TcpListener) {
     let (stream, _) = listener.accept().await.unwrap();
     let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
     let update = socket.next().await.unwrap().unwrap();
     let update: serde_json::Value = serde_json::from_str(update.to_text().unwrap()).unwrap();
-    let ack = if provider == ProviderKind::CustomDashScopeASR {
-        assert_eq!(update["payload"]["model"], "synthetic-recognition-model");
-        serde_json::json!({"header":{"event":"task-started","task_id":update["header"]["task_id"]}})
-    } else {
-        assert_eq!(update["type"], "session.update");
-        assert_eq!(
-            update["session"]["audio"]["input"]["transcription"]["model"],
-            "synthetic-recognition-model"
-        );
-        serde_json::json!({"type":"session.updated","session":update["session"]})
-    };
+    assert_eq!(update["type"], "session.update");
+    assert_eq!(
+        update["session"]["audio"]["input"]["transcription"]["model"],
+        "synthetic-recognition-model"
+    );
+    let ack = serde_json::json!({"type":"session.updated","session":update["session"]});
     socket
         .send(Message::Text(ack.to_string().into()))
         .await
@@ -285,16 +197,14 @@ async fn serve_custom_probe_setup(listener: tokio::net::TcpListener, provider: P
 
 #[tokio::test]
 async fn custom_recognition_original_probe_accepts_actual_setup_and_closes_without_pcm_or_mt() {
-    for provider in [
-        ProviderKind::CustomDashScopeASR,
-        ProviderKind::CustomOpenAIASR,
-    ] {
+    {
+        let provider = ProviderKind::CustomOpenAIASR;
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let configuration = custom_probe_configuration(
             provider,
             format!("ws://{}/recognition", listener.local_addr().unwrap()),
         );
-        let server = tokio::spawn(serve_custom_probe_setup(listener, provider));
+        let server = tokio::spawn(serve_custom_probe_setup(listener));
         let diagnostic = check_service(&configuration).await;
         assert_eq!(diagnostic.service, ServiceAvailability::Available);
         assert_eq!(diagnostic.reason, None);
@@ -316,7 +226,7 @@ async fn speech_stage_does_not_contact_saved_translation_destination_and_reports
         model: "synthetic-text-model".into(),
         api_key: "synthetic-text-key".into(),
     });
-    let server = tokio::spawn(serve_custom_probe_setup(listener, provider));
+    let server = tokio::spawn(serve_custom_probe_setup(listener));
     let diagnostic = check_speech_service(&configuration, false).await;
     assert_eq!(diagnostic.service, ServiceAvailability::Available);
     assert!(diagnostic.elapsed_ms.is_some());
@@ -330,42 +240,36 @@ async fn speech_stage_does_not_contact_saved_translation_destination_and_reports
 
 #[tokio::test]
 async fn text_stage_checks_a_fixed_phrase_without_speech_and_reports_response_time() {
-    for (status, body, expected, injected) in [
+    for (status, body, expected) in [
         (
             200,
             r#"{"choices":[{"message":{"content":"こんにちは。"}}]}"#,
             ServiceAvailability::Available,
-            false,
         ),
         (
             401,
             "private provider response",
             ServiceAvailability::Unavailable,
-            false,
         ),
         (
             200,
             r#"{"choices":[{"message":{"content":" "}}]}"#,
             ServiceAvailability::Unavailable,
-            false,
         ),
         (
             200,
             r#"{"choices":[{"message":{"content":"こんにちは。"}}]}"#,
             ServiceAvailability::Available,
-            true,
         ),
         (
             401,
             "private provider response",
             ServiceAvailability::Unavailable,
-            true,
         ),
         (
             200,
             r#"{"choices":[{"message":{"content":" "}}]}"#,
             ServiceAvailability::Unavailable,
-            true,
         ),
     ] {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -404,31 +308,15 @@ async fn text_stage_checks_a_fixed_phrase_without_speech_and_reports_response_ti
             socket.write_all(format!("HTTP/1.1 {status} Fixture\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await.unwrap();
         });
         let configuration = TextTranslationProbeConfiguration {
-            qwen_mt_model: Default::default(),
             source_language: SourceLanguage::English,
-            credentials: TextTranslationProbeCredentials::Independent(
-                TextTranslationCredentials::OpenAICompatible {
-                    endpoint: format!("http://{address}/v1"),
-                    model: "synthetic-text-model".into(),
-                    api_key: "synthetic-text-key".into(),
-                },
-            ),
-            target_language: TargetLanguage::Japanese,
-            network_proxy: crate::core::services::network_proxy::ProxyConfig {
-                mode: crate::core::services::network_proxy::ProxyMode::Direct,
-                url: None,
+            credentials: TextTranslationCredentials::OpenAICompatible {
+                endpoint: format!("http://{address}/v1"),
+                model: "synthetic-text-model".into(),
+                api_key: "synthetic-text-key".into(),
             },
+            target_language: TargetLanguage::Japanese,
         };
-        assert_eq!(
-            text_probe_network_endpoint(&configuration).unwrap(),
-            Some(format!("http://{address}/v1/chat/completions"))
-        );
-        let diagnostic = if injected {
-            let network = ProviderNetwork::resolve(&configuration.network_proxy).unwrap();
-            check_text_service_with_network(&configuration, network).await
-        } else {
-            check_text_service(&configuration).await
-        };
+        let diagnostic = check_text_service(&configuration).await;
         assert_eq!(diagnostic.service, expected);
         assert!(diagnostic.elapsed_ms.unwrap() >= 25);
         let public = serde_json::to_string(&diagnostic).unwrap();
@@ -491,7 +379,7 @@ fn unprepared_checks_have_no_fake_latency_or_raw_error_content() {
 #[tokio::test]
 async fn custom_recognition_probe_checks_independent_mt_even_in_original_mode_and_closes_on_rejection(
 ) {
-    let provider = ProviderKind::CustomDashScopeASR;
+    let provider = ProviderKind::CustomOpenAIASR;
     let asr_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let mt_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let configuration = custom_probe_configuration(
@@ -503,7 +391,7 @@ async fn custom_recognition_probe_checks_independent_mt_even_in_original_mode_an
         model: "synthetic-text-model".into(),
         api_key: "synthetic-text-key".into(),
     });
-    let asr_server = tokio::spawn(serve_custom_probe_setup(asr_listener, provider));
+    let asr_server = tokio::spawn(serve_custom_probe_setup(asr_listener));
     let mt_server = tokio::spawn(async move {
         let (mut socket, _) = mt_listener.accept().await.unwrap();
         let mut bytes = Vec::new();
@@ -626,37 +514,25 @@ async fn assert_chat_probe_contract(chatmock: bool) {
             assert_eq!(sent["messages"][1]["content"], "Hello.");
             socket.write_all(format!("HTTP/1.1 {status} Fixture\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await.unwrap();
         });
-        let configuration = LiveTranslationConfiguration::with_credentials(
-            ProviderKind::AlibabaCloud,
-            if chatmock {
-                ProviderCredentials::ChatMock {
-                    asr_api_key: "fixture-asr".into(),
-                    endpoint: format!("http://{address}/proxy/v1"),
-                    api_key: "fixture-chat-key".into(),
-                    model: "fixture-model".into(),
-                }
-            } else {
-                ProviderCredentials::OpenAICompatible {
-                    asr_api_key: "fixture-asr".into(),
-                    endpoint: format!("http://{address}/proxy/v1"),
-                    api_key: "fixture-chat-key".into(),
-                    model: "fixture-model".into(),
-                }
-            },
-            SourceLanguage::Automatic,
-            TargetLanguage::Japanese,
-            TranslationMode::Turbo,
-        );
-        let network =
-            ProviderNetwork::resolve(&crate::core::services::network_proxy::ProxyConfig {
-                mode: crate::core::services::network_proxy::ProxyMode::Direct,
-                url: None,
-            })
-            .unwrap();
-        assert_eq!(
-            probe_text_translation(&configuration, &network).await,
-            expected
-        );
+        let mut configuration = custom_probe_configuration(
+            ProviderKind::CustomOpenAIASR,
+            "wss://example.com/recognition".into(),
+        )
+        .with_text_credentials(if chatmock {
+            TextTranslationCredentials::ChatMock {
+                endpoint: format!("http://{address}/proxy/v1"),
+                api_key: "fixture-chat-key".into(),
+                model: "fixture-model".into(),
+            }
+        } else {
+            TextTranslationCredentials::OpenAICompatible {
+                endpoint: format!("http://{address}/proxy/v1"),
+                api_key: "fixture-chat-key".into(),
+                model: "fixture-model".into(),
+            }
+        });
+        configuration.target_language = TargetLanguage::Japanese;
+        assert_eq!(probe_text_translation(&configuration).await, expected);
         server.await.unwrap();
     }
 }
@@ -684,7 +560,7 @@ fn diagnostics_never_mark_credential_failure_available_or_include_raw_errors() {
     assert_eq!(
         serde_json::to_value(ConnectionDiagnostic::unavailable(
             "present",
-            qwen_reason(&QwenMTClientError::RequestFailed {
+            translation_reason(&TextTranslationError::RequestFailed {
                 status_code: 401,
                 message: "arbitrary private server content".into(),
             }),
@@ -729,20 +605,6 @@ fn deepl_rejection_diagnostics_follow_shared_contracts() {
             case["id"]
         );
     }
-}
-
-#[test]
-fn unsupported_audio3_language_has_an_actionable_probe_reason() {
-    assert_eq!(
-        audio3_reason(&Audio3ASRClientError::Task(
-            "audio3_error.setup.unsupported_language.UNSUPPORTED_LANGUAGE".into()
-        )),
-        ConnectionCheckReason::UnsupportedLanguage
-    );
-    assert_eq!(
-        serde_json::to_value(ConnectionCheckReason::UnsupportedLanguage).unwrap(),
-        "unsupportedLanguage"
-    );
 }
 
 #[tokio::test]
@@ -971,106 +833,19 @@ async fn independent_text_service_requires_valid_nonempty_translation_and_author
             assert_eq!(sent["text"], "Hello.");
             socket.write_all(format!("HTTP/1.1 {status} Fixture\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await.unwrap();
         });
-        let configuration = LiveTranslationConfiguration::with_credentials(
-            ProviderKind::DeepLX,
-            ProviderCredentials::DeepLX {
-                asr_api_key: "fixture-asr".into(),
-                endpoint: format!("http://{address}"),
-                token: "fixture-token".into(),
-            },
-            SourceLanguage::Automatic,
-            TargetLanguage::Japanese,
-            TranslationMode::Turbo,
-        );
-        let network =
-            ProviderNetwork::resolve(&crate::core::services::network_proxy::ProxyConfig {
-                mode: crate::core::services::network_proxy::ProxyMode::Direct,
-                url: None,
-            })
-            .unwrap();
-        assert_eq!(
-            probe_text_translation(&configuration, &network).await,
-            expected
-        );
+        let mut configuration = custom_probe_configuration(
+            ProviderKind::CustomOpenAIASR,
+            "wss://example.com/recognition".into(),
+        )
+        .with_text_credentials(TextTranslationCredentials::DeepLX {
+            endpoint: format!("http://{address}"),
+            token: "fixture-token".into(),
+        });
+        configuration.target_language = TargetLanguage::Japanese;
+        assert_eq!(probe_text_translation(&configuration).await, expected);
         server.await.unwrap();
     }
 }
-#[tokio::test]
-async fn text_probe_uses_the_custom_proxy_instead_of_the_direct_endpoint() {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let unused_destination = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let destination = unused_destination.local_addr().unwrap();
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let proxy = listener.local_addr().unwrap();
-    let server = tokio::spawn(async move {
-        let (mut socket, _) = listener.accept().await.unwrap();
-        let mut request = Vec::new();
-        loop {
-            let mut buffer = [0; 2048];
-            let length = socket.read(&mut buffer).await.unwrap();
-            assert!(length > 0);
-            request.extend_from_slice(&buffer[..length]);
-            if let Some(end) = request.windows(4).position(|part| part == b"\r\n\r\n") {
-                let length: usize = String::from_utf8_lossy(&request[..end])
-                    .lines()
-                    .find_map(|line| {
-                        line.to_ascii_lowercase()
-                            .strip_prefix("content-length:")
-                            .map(|value| value.trim().parse().unwrap())
-                    })
-                    .unwrap();
-                if request.len() >= end + 4 + length {
-                    break;
-                }
-            }
-        }
-        let request = String::from_utf8(request).unwrap();
-        assert!(request.starts_with(&format!("POST http://{destination}/translate HTTP/1.1")));
-        let body = r#"{"code":200,"data":"Synthetic proxy response"}"#;
-        socket
-            .write_all(
-                format!(
-                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                    body.len()
-                )
-                .as_bytes(),
-            )
-            .await
-            .unwrap();
-    });
-    let configuration = LiveTranslationConfiguration::with_credentials(
-        ProviderKind::DeepLX,
-        ProviderCredentials::DeepLX {
-            asr_api_key: "synthetic-asr".into(),
-            endpoint: format!("http://{destination}"),
-            token: String::new(),
-        },
-        SourceLanguage::English,
-        TargetLanguage::Japanese,
-        TranslationMode::Turbo,
-    )
-    .with_network_proxy(crate::core::services::network_proxy::ProxyConfig {
-        mode: crate::core::services::network_proxy::ProxyMode::Custom,
-        url: Some(format!("http://{proxy}")),
-    });
-    let network = ProviderNetwork::resolve(&configuration.network_proxy).unwrap();
-    assert_eq!(
-        tokio::time::timeout(
-            Duration::from_secs(2),
-            probe_text_translation(&configuration, &network)
-        )
-        .await
-        .unwrap(),
-        Ok(())
-    );
-    server.await.unwrap();
-    assert!(
-        tokio::time::timeout(Duration::from_millis(20), unused_destination.accept())
-            .await
-            .is_err()
-    );
-}
-
 #[test]
 fn production_http_client_initializes_tls_in_a_fresh_process() {
     const FLAG: &str = "MIMI_TEST_FRESH_HTTP_CLIENT";
@@ -1079,14 +854,12 @@ fn production_http_client_initializes_tls_in_a_fresh_process() {
         // A fresh process reproduces the first-click path from native QA.
         assert!(rustls::crypto::CryptoProvider::get_default().is_none());
         initialize_probe_tls();
-        assert!(QwenMTClient::new(
+        assert!(OpenAICompatibleClient::new(
+            "https://example.com/v1",
             "fixture-only",
+            "fixture-model",
             SourceLanguage::Automatic,
             TargetLanguage::Japanese,
-            REALTIME_MT_MODEL,
-            None,
-            Vec::new(),
-            Duration::from_secs(8),
         )
         .is_ok());
         assert!(rustls::crypto::CryptoProvider::get_default().is_some());

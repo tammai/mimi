@@ -19,10 +19,9 @@ it("uses the bundled Apple mark in both themes instead of a generic fruit glyph"
   expect(host.querySelector(".provider-icon__generic")).toBeNull();
 });
 
-it("bundles distinct official assets for the eight speech providers", () => {
+it("bundles distinct official assets for the four cloud speech providers", () => {
   const providers: ServiceProvider[] = [
-    "alibabaCloud", "openAIRealtime", "googleGeminiLive", "azureOpenAIRealtime",
-    "volcanoEngine", "tencentCloud", "baiduTranslate", "xAIRealtime",
+    "openAIRealtime", "googleGeminiLive", "azureOpenAIRealtime", "xAIRealtime",
   ];
   const sources = providers.map((provider) => {
     const host = document.createElement("div");

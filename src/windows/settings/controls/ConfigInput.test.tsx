@@ -221,7 +221,7 @@ it("keeps expansion focus inside the field group and passes a single-line pasted
   outside.remove();
 });
 
-it("does not report a proxy-style draft as blurred when a mouse click replaces the native textbox", async () => {
+it("does not report an address draft as blurred when a mouse click replaces the native textbox", async () => {
   const leftGroup = vi.fn();
   let nativeField: ConfigInputElement | null = null;
   const nativeRef = (element: ConfigInputElement | null) => {
@@ -229,7 +229,7 @@ it("does not report a proxy-style draft as blurred when a mouse click replaces t
     if (!element && nativeField) nativeField.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: null }));
     nativeField = element;
   };
-  await act(() => root.render(<ExpandableDraft initial="invalid-proxy-draft" ref={nativeRef} onGroupBlur={event => {
+  await act(() => root.render(<ExpandableDraft initial="invalid-address-draft" ref={nativeRef} onGroupBlur={event => {
     if (!event.currentTarget.contains(event.relatedTarget)) leftGroup();
   }} />));
   await act(() => host.querySelector<HTMLInputElement>("input")!.focus());
@@ -242,7 +242,7 @@ it("does not report a proxy-style draft as blurred when a mouse click replaces t
       expand.click();
     });
     expect(down.defaultPrevented).toBe(true);
-    expect(host.querySelector<ConfigInputElement>(tag)!.value).toBe("invalid-proxy-draft");
+    expect(host.querySelector<ConfigInputElement>(tag)!.value).toBe("invalid-address-draft");
     expect(document.activeElement).toBe(host.querySelector(tag));
     expect(leftGroup).not.toHaveBeenCalled();
     expect(changed).not.toHaveBeenCalled();

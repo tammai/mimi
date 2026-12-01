@@ -17,7 +17,7 @@ vi.mock("../../../lib/ipc", async original => ({
 }));
 // These unrelated pages do not participate in the native navigation contract.
 vi.mock("../services/ServiceProfiles", () => ({ ServiceProfiles: ({ appleResourcesRequest, profileEditorRequest }: { appleResourcesRequest: number; profileEditorRequest: number }) => <div data-apple-resource-request={appleResourcesRequest} data-profile-editor-request={profileEditorRequest} /> }));
-vi.mock("../updates/SoftwareUpdate", () => ({ SoftwareUpdate: () => null }));
+vi.mock("../releases/AppReleases", () => ({ AppReleases: () => null }));
 vi.mock("../audio/WindowsAudioSource", () => ({ WindowsAudioSource: () => null }));
 vi.mock("../support/SupportDiagnostics", () => ({ SupportDiagnostics: () => null }));
 vi.mock("../guide/QuickStartGuide", () => ({ QuickStartGuide: () => null }));
@@ -86,7 +86,7 @@ it("opens subtitles when an existing configured profile arrives after the empty 
   expect(host.querySelector("#settings-category-subtitles")?.getAttribute("aria-current")).toBe("page");
 });
 
-const recognitionOnlyCases = (["customDashScopeASR", "customOpenAIASR"] as const).flatMap(provider =>
+const recognitionOnlyCases = (["customOpenAIASR"] as const).flatMap(provider =>
   (["ready", "loading"] as const).flatMap(initializationStatus =>
     ([{ targetLanguage: "original", category: "subtitles" }, { targetLanguage: "zh", category: "service" }] as const)
       .map(selection => ({ provider, initializationStatus, ...selection }))));
@@ -113,7 +113,7 @@ it.each(recognitionOnlyCases)("opens $category for $provider → $targetLanguage
 it.each(["ready", "loading"] as const)("preserves an explicit settings hash for a recognition-only profile after initial %s", async initializationStatus => {
   window.history.replaceState(null, "", "#application-settings");
   const settings: SettingsSnapshot = { ...initial.settings, activeProfileId: "recognition-only", targetLanguage: "original",
-    profiles: [{ id: "recognition-only", provider: "customDashScopeASR", name: "Configured recognition", credentialState: "missing",
+    profiles: [{ id: "recognition-only", provider: "customOpenAIASR", name: "Configured recognition", credentialState: "missing",
       speechCredentialState: "present", textCredentialState: "missing", textTranslation: "deepL" }] };
   useStore.setState({ initializationStatus, settings: initializationStatus === "ready" ? settings : initial.settings });
   await act(async () => root.render(<SettingsView />));

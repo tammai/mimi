@@ -353,9 +353,6 @@ fn recovery_configuration_and_permission_failures_keep_the_actual_error() {
         "System audio capture permission was denied.",
         "Microphone capture permission was denied.",
         "System audio capture was stopped by the user.",
-        "audio3_error.setup.unsupported_language.UNSUPPORTED_LANGUAGE",
-        "audio3_error.setup.request.CLIENT_ERROR",
-        "audio3_error.setup.authentication.INVALID_API_KEY",
         "credential_authentication_failed",
         "custom_speech_authentication_failed",
         "custom_speech_credentials_missing",
@@ -381,8 +378,6 @@ fn recovery_configuration_and_permission_failures_keep_the_actual_error() {
         "System audio capture could not be started.",
         "transport_error",
         "Audio capture setup timed out.",
-        "audio3_error.setup.timeout.CLIENT_ERROR",
-        "audio3_error.recognition.service.SERVER_ERROR",
         "custom_speech_unreachable",
         "custom_speech_setup_timeout",
         "custom_speech_authentication_failed: private-detail",
@@ -398,35 +393,14 @@ fn recovery_configuration_and_permission_failures_keep_the_actual_error() {
 }
 
 #[test]
-fn tencent_permanent_setup_rejection_does_not_retry_or_erase_the_new_reason() {
-    use crate::clients::realtime::tencent_cloud_client::TencentCloudClientError;
-    for code in [6001, 6003, 6004, 6005] {
-        let error = session_connect_error(ConnectError::TencentCloud(
-            TencentCloudClientError::ProviderRejected { code },
-        ));
-        assert!(session_error_requires_user_action(&error), "{error}");
-        let mut controller = TranslationSessionController::default();
-        controller.begin_connecting();
-        apply_establish_failure_state(&mut controller, error.clone(), true);
-        assert_eq!(controller.state.status, SessionStatus::Error(error));
-    }
-}
-
-#[test]
 fn built_in_setup_rejection_stops_recovery_with_the_current_failure() {
-    use crate::clients::realtime::baidu_translate_client::BaiduTranslateClientError;
     use crate::clients::realtime::gemini_live_client::GeminiLiveClientError;
-    use crate::clients::realtime::live_translate_client::LiveTranslateClientError;
     use crate::clients::realtime::openai_realtime_client::OpenAIRealtimeClientError;
     use crate::clients::realtime::xai_realtime_client::XAIRealtimeClientError;
 
     for (failure, expected) in [
         (
-            ConnectError::Live(LiveTranslateClientError::SessionSetupRejected),
-            "alibaba_realtime_provider_error",
-        ),
-        (
-            ConnectError::Live(LiveTranslateClientError::AuthenticationFailed),
+            ConnectError::OpenAI(OpenAIRealtimeClientError::AuthenticationFailed),
             "credential_authentication_failed",
         ),
         (
@@ -440,18 +414,6 @@ fn built_in_setup_rejection_stops_recovery_with_the_current_failure() {
         (
             ConnectError::Gemini(GeminiLiveClientError::SessionSetupRejected),
             "gemini_live_provider_error",
-        ),
-        (
-            ConnectError::BaiduTranslate(BaiduTranslateClientError::SessionSetupRejectedWithCode(
-                20316,
-            )),
-            "baidu_realtime_provider_error",
-        ),
-        (
-            ConnectError::BaiduTranslate(BaiduTranslateClientError::SessionSetupRejectedWithCode(
-                987654,
-            )),
-            "baidu_realtime_provider_error",
         ),
     ] {
         let error = session_connect_error(failure);
@@ -469,37 +431,8 @@ fn built_in_setup_rejection_stops_recovery_with_the_current_failure() {
 }
 
 #[test]
-fn alibaba_transient_setup_failures_keep_bounded_recovery() {
-    use crate::clients::realtime::live_translate_client::LiveTranslateClientError;
-
-    for (failure, expected) in [
-        (
-            LiveTranslateClientError::ServiceUnavailable,
-            "alibaba_realtime_service_unavailable",
-        ),
-        (
-            LiveTranslateClientError::IdleTimeout,
-            "alibaba_realtime_idle_timeout",
-        ),
-        (
-            LiveTranslateClientError::UnexpectedSessionEnd,
-            "live_translate_unexpected_session_end",
-        ),
-    ] {
-        let error = session_connect_error(ConnectError::Live(failure));
-        assert_eq!(error, expected);
-        assert!(provider_error_is_retryable(&error));
-        assert!(!session_error_requires_user_action(&error));
-        let mut controller = TranslationSessionController::default();
-        controller.begin_connecting();
-        apply_establish_failure_state(&mut controller, error, true);
-        assert_eq!(controller.state.status, SessionStatus::Connecting);
-    }
-}
-
-#[test]
 fn persisted_configuration_repair_restores_idle_without_losing_subtitles() {
-    let error = "audio3_error.setup.unsupported_language.UNSUPPORTED_LANGUAGE";
+    let error = "apple_translation_language_unsupported";
     let mut controller = TranslationSessionController::default();
     seed_ui_test_live_subtitles(&mut controller, AudioInput::System);
     controller.did_fail(error);
@@ -524,12 +457,12 @@ fn persisted_configuration_repair_restores_idle_without_losing_subtitles() {
 
 #[test]
 fn configuration_repair_never_clears_newer_or_unrelated_failures() {
-    let old = "audio3_error.setup.unsupported_language.UNSUPPORTED_LANGUAGE";
+    let old = "apple_translation_language_unsupported";
     let expected = Some((42, old.to_string()));
     for (status, epoch) in [
         (SessionStatus::Error(old.into()), 43),
         (
-            SessionStatus::Error("audio3_error.setup.authentication.INVALID_API_KEY".into()),
+            SessionStatus::Error("apple_translation_unavailable".into()),
             42,
         ),
         (SessionStatus::Error("transport_error".into()), 42),

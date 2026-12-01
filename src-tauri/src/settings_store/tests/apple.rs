@@ -6,10 +6,20 @@ use super::*;
 fn apple_text_route_is_metadata_only_preserves_auto_and_ignores_broken_text_storage() {
     let fake = FakeSecretStore::default();
     let store = settings(&fake);
-    store
-        .save_api_key(DEFAULT_ALIBABA_PROFILE_ID, "synthetic-asr")
+    let profile = store
+        .create_profile(ProviderKind::CustomOpenAIASR, "Custom speech")
         .unwrap();
-    let profile = store.active_profile().unwrap();
+    store
+        .save_credentials(
+            &profile.id,
+            &custom_speech_request(
+                "wss://speech.example/realtime",
+                "speech-model",
+                "synthetic-asr",
+            ),
+        )
+        .unwrap();
+    store.select_profile(&profile.id).unwrap();
     let destination = SettingsStore::destination_account(&profile);
     fake.put(
         PROFILE_KEYCHAIN_SERVICE,
@@ -22,7 +32,7 @@ fn apple_text_route_is_metadata_only_preserves_auto_and_ignores_broken_text_stor
     store
         .save_credentials(
             &profile.id,
-            &translation_request(TextTranslation::Apple, "", "", ""),
+            &translation_request(TextTranslation::Apple, "", ""),
         )
         .unwrap();
     let profile = store.active_profile().unwrap();
@@ -48,14 +58,10 @@ fn apple_text_route_is_metadata_only_preserves_auto_and_ignores_broken_text_stor
         .save_preferences(|prefs| {
             prefs.source_language = SourceLanguage::Japanese;
             prefs.target_language = TargetLanguage::English;
-            prefs.network_proxy = ProxyConfig {
-                mode: crate::core::services::network_proxy::ProxyMode::Direct,
-                url: None,
-            };
         })
         .unwrap();
     let config = store.configuration().unwrap();
-    assert_eq!(config.credentials.alibaba_key(), Some("synthetic-asr"));
+    assert_eq!(config.credentials.direct_api_key(), Some("synthetic-asr"));
     assert_eq!(
         config.text_credentials,
         Some(TextTranslationCredentials::Apple)
@@ -71,7 +77,17 @@ fn apple_idle_profile_selection_preserves_auto_until_an_explicit_source_is_chose
     let fake = FakeSecretStore::default();
     let store = settings(&fake);
     let profile = store
-        .create_profile(ProviderKind::AlibabaCloud, "Apple text")
+        .create_profile(ProviderKind::CustomOpenAIASR, "Apple text")
+        .unwrap();
+    store
+        .save_credentials(
+            &profile.id,
+            &custom_speech_request(
+                "wss://speech.example/realtime",
+                "speech-model",
+                "synthetic-asr",
+            ),
+        )
         .unwrap();
     store
         .save_preferences(|prefs| {
@@ -82,7 +98,7 @@ fn apple_idle_profile_selection_preserves_auto_until_an_explicit_source_is_chose
     store
         .save_credentials(
             &profile.id,
-            &translation_request(TextTranslation::Apple, "synthetic-asr", "", ""),
+            &translation_request(TextTranslation::Apple, "", ""),
         )
         .unwrap();
     let profile = store.profile(&profile.id).unwrap();
@@ -134,7 +150,7 @@ fn apple_text_route_keeps_custom_recognition_credentials_and_original_bypasses_i
         store
             .save_credentials(
                 &profile.id,
-                &translation_request(TextTranslation::Apple, "", "", ""),
+                &translation_request(TextTranslation::Apple, "", ""),
             )
             .unwrap();
         store.select_profile(&profile.id).unwrap();
@@ -158,10 +174,6 @@ fn apple_text_route_keeps_custom_recognition_credentials_and_original_bypasses_i
                 }
             })
             .unwrap();
-        assert_eq!(
-            store.configuration().unwrap().text_network_proxy.mode,
-            crate::core::services::network_proxy::ProxyMode::Direct
-        );
         assert_eq!(store.configuration().unwrap().text_credentials, None);
         assert_eq!(
             fake.load_count(
@@ -183,7 +195,7 @@ fn apple_target_switch_restores_translation_after_original_without_credentials()
     store
         .save_credentials(
             &profile.id,
-            &translation_request(TextTranslation::Apple, "", "", ""),
+            &translation_request(TextTranslation::Apple, "", ""),
         )
         .unwrap();
     store.select_profile(&profile.id).unwrap();
@@ -240,100 +252,23 @@ fn apple_target_switch_restores_translation_after_original_without_credentials()
 }
 
 #[test]
-fn apple_text_route_explicit_speech_update_preserves_historical_translator_and_rolls_back() {
-    for previous in [
-        ProviderCredentials::DeepLX {
-            asr_api_key: "old-asr".into(),
-            endpoint: "https://example.com/translate".into(),
-            token: "old-text".into(),
-        },
-        ProviderCredentials::DeepL {
-            asr_api_key: "old-asr".into(),
-            api_key: "old-text:fx".into(),
-        },
-    ] {
-        let directory = tempfile::tempdir().unwrap();
-        let fake = FakeSecretStore::default();
-        let store = SettingsStore::at_path(directory.path().into(), Box::new(fake.clone()));
-        let profile = store
-            .create_profile(ProviderKind::DeepLX, "Historical")
-            .unwrap();
-        let account = credential_account(&profile);
-        let previous_value = previous
-            .encode_for_keychain(match previous {
-                ProviderCredentials::DeepL { .. } => ProviderKind::AlibabaCloud,
-                _ => ProviderKind::DeepLX,
-            })
-            .unwrap();
-        fake.put(PROFILE_KEYCHAIN_SERVICE, &account, &previous_value);
-        store.secret_cache.lock().unwrap().clear();
-        store
-            .save_credentials(
-                &profile.id,
-                &translation_request(TextTranslation::Apple, "new-asr", "", ""),
-            )
-            .unwrap();
-        let updated_value = fake.value(PROFILE_KEYCHAIN_SERVICE, &account).unwrap();
-        let updated = ProviderCredentials::decode_for_profile(&profile, &updated_value).unwrap();
-        assert_eq!(updated.alibaba_key(), Some("new-asr"));
-        assert!(updated_value.contains("old-text"));
-        let selected = store.profile(&profile.id).unwrap();
-        assert_eq!(selected.effective_provider(), ProviderKind::AlibabaCloud);
-        assert_eq!(selected.text_translation(), TextTranslation::Apple);
-        let old_route = match previous {
-            ProviderCredentials::DeepLX { .. } => TextTranslation::DeepLX,
-            ProviderCredentials::DeepL { .. } => TextTranslation::DeepL,
-            _ => unreachable!(),
-        };
-        store
-            .save_credentials(&profile.id, &translation_request(old_route, "", "", ""))
-            .unwrap();
-        assert!(store
-            .text_credentials_for_profile(&store.profile(&profile.id).unwrap())
-            .unwrap()
-            .is_some());
-        store
-            .save_credentials(
-                &profile.id,
-                &translation_request(TextTranslation::Apple, "", "", ""),
-            )
-            .unwrap();
-        let updated_value = fake.value(PROFILE_KEYCHAIN_SERVICE, &account).unwrap();
-        std::fs::remove_file(&store.catalog_path).unwrap();
-        std::fs::create_dir(&store.catalog_path).unwrap();
-        assert!(store
-            .save_credentials(
-                &profile.id,
-                &translation_request(TextTranslation::Apple, "failed-asr", "", "")
-            )
-            .is_err());
-        assert_eq!(
-            fake.value(PROFILE_KEYCHAIN_SERVICE, &account).as_deref(),
-            Some(updated_value.as_str())
-        );
-    }
-}
-
-#[test]
-fn apple_text_route_updates_alibaba_key_without_accessing_separate_text_destinations() {
+fn apple_text_route_preserves_speech_key_without_accessing_separate_text_destinations() {
     for (route, request) in [
         (
             TextTranslation::DeepLX,
             translation_request(
                 TextTranslation::DeepLX,
-                "",
                 "https://example.com/translate",
                 "synthetic-text",
             ),
         ),
         (
             TextTranslation::DeepL,
-            translation_request(TextTranslation::DeepL, "", "", "synthetic-text:fx"),
+            translation_request(TextTranslation::DeepL, "", "synthetic-text:fx"),
         ),
         (
             TextTranslation::OpenAICompatible,
             openai_compatible_request(
-                "",
                 "https://example.com/v1",
                 "synthetic-text",
                 "synthetic-model",
@@ -350,8 +285,16 @@ fn apple_text_route_updates_alibaba_key_without_accessing_separate_text_destinat
     ] {
         let fake = FakeSecretStore::default();
         let store = settings(&fake);
-        let profile = store.active_profile().unwrap();
-        store.save_api_key(&profile.id, "old-asr").unwrap();
+        let profile = store
+            .create_profile(ProviderKind::CustomOpenAIASR, "Custom speech")
+            .unwrap();
+        store
+            .save_credentials(
+                &profile.id,
+                &custom_speech_request("wss://speech.example/realtime", "speech-model", "old-asr"),
+            )
+            .unwrap();
+        let speech_before = fake.value(PROFILE_KEYCHAIN_SERVICE, &credential_account(&profile));
         store.save_credentials(&profile.id, &request).unwrap();
         let destination = SettingsStore::destination_account(&profile);
         let previous = fake.value(PROFILE_KEYCHAIN_SERVICE, &destination).unwrap();
@@ -359,13 +302,12 @@ fn apple_text_route_updates_alibaba_key_without_accessing_separate_text_destinat
         store
             .save_credentials(
                 &profile.id,
-                &translation_request(TextTranslation::Apple, "new-asr", "", ""),
+                &translation_request(TextTranslation::Apple, "", ""),
             )
             .unwrap();
         assert_eq!(
-            fake.value(PROFILE_KEYCHAIN_SERVICE, &credential_account(&profile))
-                .as_deref(),
-            Some("new-asr")
+            fake.value(PROFILE_KEYCHAIN_SERVICE, &credential_account(&profile)),
+            speech_before
         );
         assert_eq!(
             fake.value(PROFILE_KEYCHAIN_SERVICE, &destination)
@@ -377,7 +319,7 @@ fn apple_text_route_updates_alibaba_key_without_accessing_separate_text_destinat
             reads
         );
         store
-            .save_credentials(&profile.id, &translation_request(route, "", "", ""))
+            .save_credentials(&profile.id, &translation_request(route, "", ""))
             .unwrap();
         assert!(store
             .text_credentials_for_profile(&store.profile(&profile.id).unwrap())
@@ -532,7 +474,7 @@ fn apple_explicit_profile_source_rejects_incompatible_routes_without_normalizing
     store
         .save_credentials(
             &apple.id,
-            &translation_request(TextTranslation::DeepL, "", "", "synthetic-text:fx"),
+            &translation_request(TextTranslation::DeepL, "", "synthetic-text:fx"),
         )
         .unwrap();
     let apple = store.profile(&apple.id).unwrap();
@@ -611,10 +553,7 @@ fn apple_profile_source_selection_rolls_back_if_catalog_persistence_fails() {
     );
     assert_eq!(store.preferences(), before);
     assert_eq!(std::fs::read(&store.prefs_path).unwrap(), persisted);
-    assert_eq!(
-        store.active_profile().unwrap().id,
-        DEFAULT_ALIBABA_PROFILE_ID
-    );
+    assert_eq!(store.active_profile().unwrap().id, DEFAULT_PROFILE_ID);
 }
 
 #[test]
@@ -628,7 +567,7 @@ fn apple_speech_probe_checks_the_visible_language_without_mutation_or_text_crede
     store
         .save_credentials(
             &apple.id,
-            &translation_request(TextTranslation::DeepL, "", "", "synthetic-text:fx"),
+            &translation_request(TextTranslation::DeepL, "", "synthetic-text:fx"),
         )
         .unwrap();
     let apple = store.profile(&apple.id).unwrap();
@@ -692,7 +631,7 @@ fn apple_independent_translation_owns_its_credentials_and_probes_without_speech(
     store
         .save_credentials(
             &profile.id,
-            &openai_compatible_request("", "http://localhost:8080/v1", "", "synthetic-local-model"),
+            &openai_compatible_request("http://localhost:8080/v1", "", "synthetic-local-model"),
         )
         .unwrap();
     let profile = store.profile(&profile.id).unwrap();
@@ -714,17 +653,6 @@ fn apple_independent_translation_owns_its_credentials_and_probes_without_speech(
         fake.load_count(PROFILE_KEYCHAIN_SERVICE, &speech_account),
         0
     );
-    assert!(store
-        .save_credentials(
-            &profile.id,
-            &openai_compatible_request(
-                "synthetic-forbidden-speech",
-                "http://localhost:8080/v1",
-                "",
-                "synthetic-model"
-            )
-        )
-        .is_err());
     store.delete_profile(&profile.id).unwrap();
     assert!(fake
         .value(

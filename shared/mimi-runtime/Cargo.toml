@@ -20,8 +20,7 @@ thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "net", "io-util"] }
 tokio-tungstenite = { version = "0.30", features = ["rustls-tls-native-roots", "url"] }
 futures-util = { version = "0.3", features = ["sink"] }
-reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "stream", "system-proxy", "socks"] }
-hyper-util = { version = "0.1", default-features = false, features = ["client-proxy-system"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "stream"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 base64 = "0.23"
 uuid = { version = "1", features = ["v4"] }

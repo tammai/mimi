@@ -3,20 +3,19 @@
   <h1>Mimi</h1>
   <p>Live translated subtitles for videos, streams and online classes.</p>
   <p>
-    <a href="https://github.com/yuxino/mimi/releases/latest"><img src="https://img.shields.io/github/v/release/yuxino/mimi?style=flat&amp;logo=github&amp;logoColor=white" alt="Latest release"></a>
-    <a href="https://github.com/yuxino/mimi/releases"><img src="https://img.shields.io/github/downloads/yuxino/mimi/total?style=flat&amp;labelColor=a85f82&amp;color=e889b5" alt="Total downloads"></a>
-    <a href="https://github.com/yuxino/mimi/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/yuxino/mimi/ci.yml?style=flat&amp;logo=githubactions&amp;logoColor=white&amp;branch=main&amp;event=push&amp;label=CI" alt="CI status on main"></a>
-    <a href="LICENSE"><img src="https://img.shields.io/github/license/yuxino/mimi?style=flat&amp;logo=opensourceinitiative&amp;logoColor=white" alt="MIT license"></a>
+    <a href="https://github.com/tammai/mimi/releases/latest"><img src="https://img.shields.io/github/v/release/tammai/mimi?style=flat&amp;logo=github&amp;logoColor=white" alt="Latest release"></a>
+    <a href="https://github.com/tammai/mimi/releases"><img src="https://img.shields.io/github/downloads/tammai/mimi/total?style=flat&amp;labelColor=a85f82&amp;color=e889b5" alt="Total downloads"></a>
+    <a href="https://github.com/tammai/mimi/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/tammai/mimi/ci.yml?style=flat&amp;logo=githubactions&amp;logoColor=white&amp;branch=main&amp;event=push&amp;label=CI" alt="CI status on main"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/tammai/mimi?style=flat&amp;logo=opensourceinitiative&amp;logoColor=white" alt="MIT license"></a>
   </p>
   <p>
-    <a href="https://github.com/yuxino/mimi/releases/latest"><img src="https://img.shields.io/badge/macOS-13%2B-555?style=flat&amp;logo=apple&amp;logoColor=white" alt="macOS 13+"></a>
-    <a href="https://github.com/yuxino/mimi/releases/latest"><img src="https://img.shields.io/badge/Windows-x64-0078D4?style=flat&amp;logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTF2MTFIMHptMTMgMGgxMXYxMUgxM3pNMCAxM2gxMXYxMUgwem0xMyAwaDExdjExSDEzeiIvPjwvc3ZnPg%3D%3D&amp;logoColor=white" alt="Windows x64"></a>
-    <a href="https://github.com/yuxino/mimi/releases/latest"><img src="https://img.shields.io/badge/Linux-x86__64-FCC624?style=flat&amp;logo=linux&amp;logoColor=white" alt="Linux"></a>
-    <a href="android/README.md"><img src="https://img.shields.io/badge/Android-app-3DDC84?style=flat&amp;logo=android&amp;logoColor=white" alt="Android"></a>
+    <a href="https://github.com/tammai/mimi/releases/latest"><img src="https://img.shields.io/badge/macOS-13%2B-555?style=flat&amp;logo=apple&amp;logoColor=white" alt="macOS 13+"></a>
+    <a href="https://github.com/tammai/mimi/releases/latest"><img src="https://img.shields.io/badge/Windows-x64-0078D4?style=flat&amp;logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTF2MTFIMHptMTMgMGgxMXYxMUgxM3pNMCAxM2gxMXYxMUgwem0xMyAwaDExdjExSDEzeiIvPjwvc3ZnPg%3D%3D&amp;logoColor=white" alt="Windows x64"></a>
+    <a href="https://github.com/tammai/mimi/releases/latest"><img src="https://img.shields.io/badge/Linux-x86__64-FCC624?style=flat&amp;logo=linux&amp;logoColor=white" alt="Linux"></a>
   </p>
-  <p><a href="https://github.com/yuxino/mimi/releases/latest"><strong>Download Mimi</strong></a> · <a href="https://mimi.yuxino.cn/en/">Website</a> · <a href="docs/usage.md">User guide</a></p>
+  <p><a href="https://github.com/tammai/mimi/releases/latest"><strong>Download Mimi</strong></a> · <a href="https://mimi.yuxino.cn/en/">Website</a> · <a href="docs/usage.md">User guide</a></p>
   <p>
-    <a href="README_EN.md"><strong>English</strong></a> · <a href="docs/readme/zh-CN.md">简体中文</a> · <a href="docs/readme/zh-TW.md">繁體中文</a> · <a href="docs/readme/ja.md">日本語</a> · <a href="docs/readme/th.md">ภาษาไทย</a> · <a href="docs/readme/ko.md">한국어</a> · <a href="docs/readme/fr.md">Français</a> · <a href="docs/readme/de.md">Deutsch</a> · <a href="docs/readme/ru.md">Русский</a>
+    <a href="README.md">Tiếng Việt</a> · <a href="README_EN.md"><strong>English</strong></a> · <a href="docs/readme/ja.md">日本語</a> · <a href="docs/readme/th.md">ภาษาไทย</a> · <a href="docs/readme/ko.md">한국어</a> · <a href="docs/readme/fr.md">Français</a> · <a href="docs/readme/de.md">Deutsch</a> · <a href="docs/readme/ru.md">Русский</a>
   </p>
 </div>
 
@@ -30,8 +29,8 @@
 
 - **Read both languages.** Follow videos, streams and online classes with bilingual subtitles, or show just the translation or original.
 - **Keep the picture in view.** Move the subtitles and adjust text size and color. Immersive Mode hides the controls, and click-through lets you use the app underneath.
-- **Choose what to hear.** On desktop, capture one app on macOS / Windows 11, or an individual playback stream on Linux.
-- **Save for later.** On desktop, turn on subtitle saving or audio recording to export TXT / Markdown subtitles or WAV audio. Both are off by default.
+- **Choose what to hear.** Capture one app on macOS / Windows 11, or an individual playback stream on Linux.
+- **Save for later.** Turn on subtitle saving or audio recording to export TXT / Markdown subtitles or WAV audio. Both are off by default.
 
 ## Get started
 
@@ -39,14 +38,14 @@ Cloud services need your own API key and may charge for usage. Captured audio or
 
 Supported Apple silicon Macs on macOS 26+ can also use [Apple local services](docs/provider-setup.md#apple-speech) without API keys after downloading the required language resources.
 
-1. **Download and install.** Choose the package for your system on the [download page](https://github.com/yuxino/mimi/releases/latest): DMG for macOS 13+ (Apple silicon or Intel), EXE for Windows x64, or AppImage / DEB for Linux x86_64. For Android 10+, follow the [setup guide](android/README.md#start).
+1. **Download and install.** Choose the package for your system on the [download page](https://github.com/tammai/mimi/releases/latest): DMG for macOS 13+ (Apple silicon or Intel), EXE for Windows x64, or AppImage / DEB for Linux x86_64.
 2. **Set up a service.** Open Settings → Models & Services, add OpenAI, Gemini, xAI or another supported service, enter its credentials, and save. The [setup guide](docs/provider-setup.md#choose) explains where to get them and what to enter.
 3. **Choose audio and languages.** Open Audio & Languages and choose the spoken and translation languages. Computer audio is selected by default. Choose Microphone to translate your own speech, or select both sources.
 4. **Start subtitles.** Turn on Live Subtitles on the Subtitles page, grant the requested permissions, and play a video, stream or other content with speech.
 
 ## Need help?
 
-The [user guide](docs/usage.md) covers installation, permissions, display and saving. For missing subtitles, start with [recognition errors](docs/usage.md#errors). You can also [report an issue](https://github.com/yuxino/mimi/issues).
+The [user guide](docs/usage.md) covers installation, permissions, display and saving. For missing subtitles, start with [recognition errors](docs/usage.md#errors). You can also [report an issue](https://github.com/tammai/mimi/issues).
 
 ## Contributing
 
@@ -83,7 +82,7 @@ Thanks to [@ryannyui](https://github.com/ryannyui) for [Linux AppImage graphics 
   <a href="https://github.com/ryannyui"><img src="docs/assets/contributors/ryannyui.svg" width="40" height="40" alt="@ryannyui"></a>
 </p>
 
-[All contributors](https://github.com/yuxino/mimi/graphs/contributors)
+[All contributors](https://github.com/tammai/mimi/graphs/contributors)
 
 ## Community
 

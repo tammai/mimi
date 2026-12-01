@@ -2,11 +2,13 @@
 
 use crate::apple_translation_support::{self, source_code, target_code};
 use crate::core::models::{SourceLanguage, TargetLanguage};
-use crate::core::protocols::translation::qwen_mt::QwenMTClientError;
+use crate::core::protocols::translation::text_translation_error::TextTranslationError;
 
 #[cfg(test)]
 type SyntheticTranslation = std::sync::Arc<
-    dyn Fn(&str, SourceLanguage, TargetLanguage) -> Result<String, QwenMTClientError> + Send + Sync,
+    dyn Fn(&str, SourceLanguage, TargetLanguage) -> Result<String, TextTranslationError>
+        + Send
+        + Sync,
 >;
 
 #[derive(Clone)]
@@ -18,9 +20,12 @@ pub struct AppleTranslationClient {
 }
 
 impl AppleTranslationClient {
-    pub fn new(source: SourceLanguage, target: TargetLanguage) -> Result<Self, QwenMTClientError> {
-        source_code(source).map_err(QwenMTClientError::Apple)?;
-        target_code(target).map_err(QwenMTClientError::Apple)?;
+    pub fn new(
+        source: SourceLanguage,
+        target: TargetLanguage,
+    ) -> Result<Self, TextTranslationError> {
+        source_code(source).map_err(TextTranslationError::Apple)?;
+        target_code(target).map_err(TextTranslationError::Apple)?;
         Ok(Self {
             source,
             target,
@@ -32,7 +37,7 @@ impl AppleTranslationClient {
     #[cfg(test)]
     pub(crate) fn with_synthetic_translation(
         mut self,
-        translate: impl Fn(&str, SourceLanguage, TargetLanguage) -> Result<String, QwenMTClientError>
+        translate: impl Fn(&str, SourceLanguage, TargetLanguage) -> Result<String, TextTranslationError>
             + Send
             + Sync
             + 'static,
@@ -41,11 +46,11 @@ impl AppleTranslationClient {
         self
     }
 
-    pub async fn check_ready(&self) -> Result<(), QwenMTClientError> {
+    pub async fn check_ready(&self) -> Result<(), TextTranslationError> {
         apple_translation_support::require_installed(self.source, self.target)
             .await
             .map_err(|error| {
-                QwenMTClientError::Apple(match error.as_str() {
+                TextTranslationError::Apple(match error.as_str() {
                     "apple_translation_assets_missing" => "apple_translation_assets_missing",
                     "apple_translation_language_unsupported" => {
                         "apple_translation_language_unsupported"
@@ -61,13 +66,13 @@ impl AppleTranslationClient {
         &self,
         text: &str,
         source: Option<SourceLanguage>,
-    ) -> Result<String, QwenMTClientError> {
+    ) -> Result<String, TextTranslationError> {
         if let Some(text) = self.passthrough(text, source)? {
             return Ok(text);
         }
         let selected_source = source.unwrap_or(self.source);
-        let source = source_code(selected_source).map_err(QwenMTClientError::Apple)?;
-        let target = target_code(self.target).map_err(QwenMTClientError::Apple)?;
+        let source = source_code(selected_source).map_err(TextTranslationError::Apple)?;
+        let target = target_code(self.target).map_err(TextTranslationError::Apple)?;
         #[cfg(test)]
         if let Some(translate) = &self.synthetic_translation {
             return translate(text, selected_source, self.target);
@@ -75,7 +80,7 @@ impl AppleTranslationClient {
         crate::apple_translation::translate(source, target, text)
             .await
             .map_err(|error| {
-                QwenMTClientError::Apple(apple_translation_support::error_label(&error))
+                TextTranslationError::Apple(apple_translation_support::error_label(&error))
             })
     }
 
@@ -85,12 +90,14 @@ impl AppleTranslationClient {
         &self,
         text: &str,
         source: Option<SourceLanguage>,
-    ) -> Result<Option<String>, QwenMTClientError> {
+    ) -> Result<Option<String>, TextTranslationError> {
         if text.trim().is_empty() || text.len() > crate::apple_translation::MAX_TEXT_BYTES {
-            return Err(QwenMTClientError::Apple("apple_translation_invalid_input"));
+            return Err(TextTranslationError::Apple(
+                "apple_translation_invalid_input",
+            ));
         }
         let source = source.unwrap_or(self.source);
-        source_code(source).map_err(QwenMTClientError::Apple)?;
+        source_code(source).map_err(TextTranslationError::Apple)?;
         Ok(self
             .target
             .matches_reported_asr(Some(source.raw_value()))
@@ -118,7 +125,7 @@ mod tests {
         );
         assert_eq!(
             client.passthrough("Hello.", Some(SourceLanguage::Automatic)),
-            Err(QwenMTClientError::Apple(
+            Err(TextTranslationError::Apple(
                 "apple_translation_language_unsupported"
             ))
         );
@@ -138,7 +145,9 @@ mod tests {
         ] {
             assert_eq!(
                 client.passthrough(&text, None),
-                Err(QwenMTClientError::Apple("apple_translation_invalid_input"))
+                Err(TextTranslationError::Apple(
+                    "apple_translation_invalid_input"
+                ))
             );
         }
     }

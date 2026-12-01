@@ -10,8 +10,8 @@ const BASE_SETTINGS: SettingsSnapshot = {
   profiles: [
     {
       id: "ali",
-      name: "Alibaba Cloud",
-      provider: "alibabaCloud",
+      name: "Google Gemini",
+      provider: "googleGeminiLive",
       credentialState: "present",
     },
     {
@@ -42,7 +42,6 @@ const BASE_SETTINGS: SettingsSnapshot = {
   windowsAudioSource: "",
   systemAudioTarget: { kind: "system" },
   showInDock: false,
-  networkProxy: { mode: "system", url: null },
 };
 
 describe("overlay control panel model", () => {
@@ -61,9 +60,9 @@ describe("overlay control panel model", () => {
   });
 
   it("derives source and target pickers from the active profile catalog", () => {
-    const alibaba = overlayControlPanelModel(BASE_SETTINGS);
-    expect(alibaba.sourceOptions).toEqual(sourceLanguagesForSettings(BASE_SETTINGS));
-    expect(alibaba.targetOptions).toEqual(targetLanguagesForSettings(BASE_SETTINGS));
+    const gemini = overlayControlPanelModel(BASE_SETTINGS);
+    expect(gemini.sourceOptions).toEqual(sourceLanguagesForSettings(BASE_SETTINGS));
+    expect(gemini.targetOptions).toEqual(targetLanguagesForSettings(BASE_SETTINGS));
 
     const openaiSettings = { ...BASE_SETTINGS, activeProfileId: "openai" };
     const openai = overlayControlPanelModel(openaiSettings);
@@ -73,7 +72,7 @@ describe("overlay control panel model", () => {
 
   it("applies stamped native language capabilities and falls back when expired", () => {
     const native = {
-      profileId: "ali", provider: "alibabaCloud", textTranslation: "followService", targetLanguage: "zh",
+      profileId: "ali", provider: "googleGeminiLive", textTranslation: "followService", targetLanguage: "zh",
       sourceLanguages: ["auto", "fr"], targetLanguages: ["original", "zh", "fr"],
     } as const;
     const stamped = overlayControlPanelModel({ ...BASE_SETTINGS, languageCapabilities: native });

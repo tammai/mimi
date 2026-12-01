@@ -20,10 +20,6 @@ pub struct OpenAICompatibleClient {
 }
 
 impl OpenAICompatibleClient {
-    pub(crate) fn network_endpoint(&self) -> url::Url {
-        self.endpoint.clone()
-    }
-
     pub fn new(
         endpoint: &str,
         api_key: &str,
@@ -40,31 +36,17 @@ impl OpenAICompatibleClient {
         {
             return Err(OpenAICompatibleError::APIKey);
         }
-        let _ = rustls::crypto::ring::default_provider().install_default();
         Ok(Self {
             endpoint: openai_compatible::endpoint(endpoint)?,
             api_key: api_key.into(),
             model: openai_compatible::validate_model(model)?,
             source,
             target,
-            client: reqwest::Client::builder()
-                .redirect(reqwest::redirect::Policy::none())
+            client: crate::clients::transport::provider_network::http_client_builder()
                 .build()
                 .map_err(|_| OpenAICompatibleError::Connection)?,
             timeout: Duration::from_secs(8),
         })
-    }
-
-    /// Freeze the same validated route used by recognition before work starts.
-    pub fn set_network(
-        &mut self,
-        network: crate::clients::transport::provider_network::ProviderNetwork,
-    ) -> Result<(), crate::clients::transport::provider_network::ProviderNetworkError> {
-        self.client = network
-            .http_client_builder(&self.endpoint)?
-            .build()
-            .map_err(|_| crate::core::services::network_proxy::ProxyConfigError::BuilderFailed)?;
-        Ok(())
     }
 
     pub async fn translate(
@@ -123,8 +105,6 @@ impl OpenAICompatibleClient {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::clients::transport::provider_network::ProviderNetwork;
-    use crate::core::services::network_proxy::{ProxyConfig, ProxyMode};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     async fn read_request(socket: &mut tokio::net::TcpStream) -> String {
@@ -151,24 +131,14 @@ mod tests {
     }
 
     fn direct_client(endpoint: &str) -> OpenAICompatibleClient {
-        let mut client = OpenAICompatibleClient::new(
+        OpenAICompatibleClient::new(
             endpoint,
             "synthetic-translation-key",
             "synthetic-model",
             SourceLanguage::Automatic,
             TargetLanguage::Japanese,
         )
-        .unwrap();
-        client
-            .set_network(
-                ProviderNetwork::resolve(&ProxyConfig {
-                    mode: ProxyMode::Direct,
-                    url: None,
-                })
-                .unwrap(),
-            )
-            .unwrap();
-        client
+        .unwrap()
     }
 
     async fn fixture(
@@ -222,46 +192,6 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("English into Japanese"));
-    }
-
-    #[tokio::test]
-    async fn respects_the_configured_proxy_for_custom_destinations() {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let proxy = format!("http://{}", listener.local_addr().unwrap());
-        let server = tokio::spawn(async move {
-            let (mut socket, _) = listener.accept().await.unwrap();
-            let request = read_request(&mut socket).await;
-            let body = r#"{"choices":[{"message":{"content":"Synthetic translation"}}]}"#;
-            socket
-                .write_all(
-                    format!(
-                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                        body.len()
-                    )
-                    .as_bytes(),
-                )
-                .await
-                .unwrap();
-            request
-        });
-        let mut client = direct_client("http://127.0.0.1:9/v1");
-        client
-            .set_network(
-                ProviderNetwork::resolve(&ProxyConfig {
-                    mode: ProxyMode::Custom,
-                    url: Some(proxy),
-                })
-                .unwrap(),
-            )
-            .unwrap();
-        assert_eq!(
-            client.translate("Synthetic source", None).await.unwrap(),
-            "Synthetic translation"
-        );
-        assert!(server
-            .await
-            .unwrap()
-            .starts_with("POST http://127.0.0.1:9/v1/chat/completions HTTP/1.1"));
     }
 
     #[tokio::test]

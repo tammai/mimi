@@ -6,8 +6,8 @@ export default async function verifyConfigInputs(page) {
   let checked = 0;
   for (const width of [520, 952]) {
     await page.cdp("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: false });
-    for (const language of ["zh", "en", "ja"]) for (const theme of ["light", "dark"]) {
-      for (const provider of ["alibabaCloud", "customDashScopeASR", "azureOpenAIRealtime"]) {
+    for (const language of ["vi", "en", "ja"]) for (const theme of ["light", "dark"]) {
+      for (const provider of ["customOpenAIASR", "azureOpenAIRealtime"]) {
         const state = { width, language, theme, provider, platform: "macos", state: "idle", editor: true, reveal: true };
         const issues = await page.evaluate(async next => {
           await window.applyLayoutCase(next);

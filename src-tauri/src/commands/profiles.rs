@@ -6,7 +6,6 @@ use super::settings::{emit_settings_snapshot, SettingsSnapshotPayload};
 use super::AppState;
 use crate::core::models::SourceLanguage;
 use crate::core::services::credentials::{CredentialRevealField, ProviderCredentials};
-use crate::core::services::network_proxy::ProxyConfig;
 use crate::core::services::provider::{
     CustomSpeechLanguagesPatch, ProviderKind, ServiceProfile, TextTranslation, TextTranslationName,
 };
@@ -21,9 +20,6 @@ pub struct ServiceProfilePayload {
     pub id: String,
     pub name: String,
     pub provider: ProviderKind,
-    pub qwen_mt_model: crate::core::protocols::translation::qwen_mt::QwenMTModel,
-    pub alibaba_realtime_mode: crate::core::services::provider::AlibabaRealtimeMode,
-    pub alibaba_workspace_id: String,
     pub xai_speech_mode: crate::core::services::provider::XAISpeechMode,
     pub speech_translation_mode: crate::core::services::provider::SpeechTranslationMode,
     pub xai_text_model: String,
@@ -38,8 +34,6 @@ pub struct ServiceProfilePayload {
     pub text_credential_state: Option<CredentialState>,
     pub text_translation: crate::core::services::provider::TextTranslation,
     pub text_translation_names: std::collections::BTreeMap<TextTranslation, String>,
-    pub speech_network_proxy: Option<ProxyConfig>,
-    pub text_network_proxy: Option<ProxyConfig>,
     pub custom_speech_source_languages: Option<Vec<SourceLanguage>>,
 }
 
@@ -53,15 +47,10 @@ impl ServiceProfilePayload {
         let text_translation = profile.text_translation();
         let credential_storage = store.credential_storage();
         Self {
-            speech_network_proxy: profile.speech_network_proxy,
-            text_network_proxy: profile.text_network_proxy,
             custom_speech_source_languages: profile.custom_speech_source_languages,
             id: profile.id,
             name: profile.name,
             provider: profile.provider,
-            qwen_mt_model: profile.qwen_mt_model,
-            alibaba_realtime_mode: profile.alibaba_realtime_mode,
-            alibaba_workspace_id: profile.alibaba_workspace_id,
             xai_speech_mode: profile.xai_speech_mode,
             speech_translation_mode: profile.speech_translation_mode,
             xai_text_model: profile.xai_text_model,
@@ -81,15 +70,10 @@ impl ServiceProfilePayload {
         let text_translation = profile.text_translation();
         let standalone = profile.is_standalone_asr();
         Self {
-            speech_network_proxy: profile.speech_network_proxy,
-            text_network_proxy: profile.text_network_proxy,
             custom_speech_source_languages: profile.custom_speech_source_languages,
             id: profile.id,
             name: profile.name,
             provider: profile.provider,
-            qwen_mt_model: profile.qwen_mt_model,
-            alibaba_realtime_mode: profile.alibaba_realtime_mode,
-            alibaba_workspace_id: profile.alibaba_workspace_id,
             xai_speech_mode: profile.xai_speech_mode,
             speech_translation_mode: profile.speech_translation_mode,
             xai_text_model: profile.xai_text_model,
@@ -127,7 +111,7 @@ pub async fn profile_create(
         .inspect_err(|_| {
             let _ = emit_settings_snapshot(&app, &state.settings);
         })?;
-    state.settings.create_profile_for_setup(provider, &name)?;
+    state.settings.create_profile(provider, &name)?;
     emit_settings_snapshot(&app, &state.settings)
 }
 
@@ -151,15 +135,10 @@ pub async fn profile_update(
     state: State<'_, AppState>,
     profile_id: String,
     name: Option<String>,
-    speech_network_proxy: Option<ProxyConfig>,
-    text_network_proxy: Option<ProxyConfig>,
     text_translation_name: Option<TextTranslationName>,
     speech_recognition_name: Option<String>,
     custom_speech_languages_patch: Option<CustomSpeechLanguagesPatch>,
     language_preset_patch: Option<crate::core::services::provider::ProfileLanguagePresetPatch>,
-    qwen_mt_model: Option<crate::core::protocols::translation::qwen_mt::QwenMTModel>,
-    alibaba_realtime_mode: Option<crate::core::services::provider::AlibabaRealtimeMode>,
-    alibaba_workspace_id: Option<String>,
     xai_speech_mode: Option<crate::core::services::provider::XAISpeechMode>,
     xai_text_model: Option<String>,
     speech_translation_mode: Option<crate::core::services::provider::SpeechTranslationMode>,
@@ -168,30 +147,17 @@ pub async fn profile_update(
     ensure_profile_mutation_allowed(state.session.has_active_session())?;
     let previous_profile = state.settings.active_profile()?;
     let changes_active_speech_route = previous_profile.id == profile_id
-        && (speech_network_proxy
-            .as_ref()
-            .is_some_and(|proxy| previous_profile.speech_network_proxy.as_ref() != Some(proxy))
-            || alibaba_realtime_mode
-                .is_some_and(|mode| previous_profile.alibaba_realtime_mode != mode)
-            || alibaba_workspace_id.as_ref().is_some_and(|workspace| {
-                previous_profile.alibaba_workspace_id != workspace.trim()
-            })
-            || xai_speech_mode.is_some_and(|mode| previous_profile.xai_speech_mode != mode)
+        && (xai_speech_mode.is_some_and(|mode| previous_profile.xai_speech_mode != mode)
             || speech_translation_mode
                 .is_some_and(|mode| previous_profile.speech_translation_mode != mode));
     let configuration_failure = state.session.configuration_failure_snapshot();
     state.settings.update_profile_options_with_speech_mode(
         &profile_id,
         name.as_deref(),
-        speech_network_proxy,
-        text_network_proxy,
         text_translation_name,
         speech_recognition_name.as_deref(),
         custom_speech_languages_patch,
         language_preset_patch,
-        qwen_mt_model,
-        alibaba_realtime_mode,
-        alibaba_workspace_id.as_deref(),
         xai_speech_mode,
         xai_text_model.as_deref(),
         speech_translation_mode,
@@ -251,7 +217,7 @@ pub async fn profile_save_credentials(
     let is_active_profile = profile.id == profile_id;
     let configuration_failure = state.session.configuration_failure_snapshot();
     if profile.provider == ProviderKind::AppleSpeech && is_active_profile {
-        if let ProviderCredentials::AlibabaTranslation {
+        if let ProviderCredentials::TextTranslation {
             text_translation, ..
         } = &credentials
         {
@@ -268,7 +234,7 @@ pub async fn profile_save_credentials(
     }
     if matches!(
         &credentials,
-        ProviderCredentials::AlibabaTranslation {
+        ProviderCredentials::TextTranslation {
             text_translation: TextTranslation::Apple,
             ..
         }

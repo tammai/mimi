@@ -477,83 +477,6 @@ fn json_audio(text: &str) -> Option<String> {
     Some(encoded.to_owned())
 }
 
-/// Volcano AST v2 transports raw protobuf (no gzip envelope). Only TaskRequest
-/// event 200 / SourceAudio field 14 is PCM; setup and finish are excluded.
-pub fn begin_volcano(frame: &[u8], sample_rate: u32) -> SendTicket {
-    let Some(active) = active() else {
-        return SendTicket(None);
-    };
-    match volcano_audio(frame) {
-        Some(pcm) => make_ticket(active, pcm, sample_rate),
-        None => SendTicket(None),
-    }
-}
-
-fn volcano_audio(frame: &[u8]) -> Option<&[u8]> {
-    let mut remaining = frame;
-    let mut event = None;
-    let mut source_audio = None;
-    while !remaining.is_empty() {
-        let tag = read_varint(&mut remaining)?;
-        match (tag >> 3, tag & 7) {
-            (2, 0) => event = Some(read_varint(&mut remaining)?),
-            (4, 2) => source_audio = Some(read_bytes(&mut remaining)?),
-            (_, 0) => {
-                read_varint(&mut remaining)?;
-            }
-            (_, 2) => {
-                read_bytes(&mut remaining)?;
-            }
-            (_, 1) => remaining = remaining.get(8..)?,
-            (_, 5) => remaining = remaining.get(4..)?,
-            _ => return None,
-        }
-    }
-    if event != Some(200) {
-        return None;
-    }
-    let mut remaining = source_audio?;
-    while !remaining.is_empty() {
-        let tag = read_varint(&mut remaining)?;
-        match (tag >> 3, tag & 7) {
-            (14, 2) => return read_bytes(&mut remaining),
-            (_, 0) => {
-                read_varint(&mut remaining)?;
-            }
-            (_, 2) => {
-                read_bytes(&mut remaining)?;
-            }
-            (_, 1) => remaining = remaining.get(8..)?,
-            (_, 5) => remaining = remaining.get(4..)?,
-            _ => return None,
-        }
-    }
-    None
-}
-
-fn read_varint(input: &mut &[u8]) -> Option<u64> {
-    let mut value = 0;
-    for shift in (0..70).step_by(7) {
-        let (&byte, rest) = input.split_first()?;
-        *input = rest;
-        if shift == 63 && byte > 1 {
-            return None;
-        }
-        value |= u64::from(byte & 127) << shift;
-        if byte & 128 == 0 {
-            return Some(value);
-        }
-    }
-    None
-}
-
-fn read_bytes<'a>(input: &mut &'a [u8]) -> Option<&'a [u8]> {
-    let length = usize::try_from(read_varint(input)?).ok()?;
-    let (value, rest) = input.split_at_checked(length)?;
-    *input = rest;
-    Some(value)
-}
-
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct EgressEvent {
@@ -730,11 +653,9 @@ fn wav_header(sample_rate: u32, pcm_bytes: u32) -> [u8; 44] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::models::{SourceLanguage, TargetLanguage};
     use crate::core::protocols::realtime::{
         gemini_live::GeminiLiveEndpoint, gemini_live::GeminiLiveRequestEncoder,
         openai_realtime::OpenAIRealtimeEndpoint, openai_realtime::OpenAIRealtimeRequestEncoder,
-        volcano_engine::VolcanoEngineEndpoint, volcano_engine::VolcanoEngineRequestEncoder,
     };
 
     #[test]
@@ -756,20 +677,6 @@ mod tests {
                 .decode(json_audio(&wire).unwrap())
                 .unwrap(),
             pcm
-        );
-        let pcm = vec![0x33; VolcanoEngineEndpoint::AUDIO_FRAME_BYTE_COUNT];
-        let wire = VolcanoEngineRequestEncoder::audio("synthetic", &pcm).unwrap();
-        assert_eq!(volcano_audio(&wire), Some(pcm.as_slice()));
-        let setup = VolcanoEngineRequestEncoder::start_session(
-            "synthetic",
-            SourceLanguage::English,
-            TargetLanguage::SimplifiedChinese,
-        )
-        .unwrap();
-        assert!(volcano_audio(&setup).is_none());
-        assert!(
-            volcano_audio(&VolcanoEngineRequestEncoder::finish_session("synthetic").unwrap())
-                .is_none()
         );
         assert!(json_audio(r#"{"type":"session.update","audio":"secret"}"#).is_none());
     }
@@ -844,7 +751,7 @@ mod tests {
     }
 
     #[test]
-    fn actual_json_and_protobuf_frames_produce_byte_identical_separate_waves() {
+    fn actual_json_frames_produce_byte_identical_separate_waves() {
         let root = tempfile::tempdir().unwrap();
         let mut recorder = Recorder::create(root.path()).unwrap();
         let openai_pcm: Vec<u8> = (0..OpenAIRealtimeEndpoint::AUDIO_FRAME_BYTE_COUNT)
@@ -857,8 +764,6 @@ mod tests {
         let gemini_wire = GeminiLiveRequestEncoder::audio(&gemini_pcm)
             .unwrap()
             .to_string();
-        let volcano_pcm = vec![0x52; VolcanoEngineEndpoint::AUDIO_FRAME_BYTE_COUNT];
-        let volcano_wire = VolcanoEngineRequestEncoder::audio("synthetic", &volcano_pcm).unwrap();
         for (source, pcm, sample_rate) in [
             (
                 AudioSource::System,
@@ -872,11 +777,6 @@ mod tests {
                 base64::engine::general_purpose::STANDARD
                     .decode(json_audio(&gemini_wire).unwrap())
                     .unwrap(),
-                16_000,
-            ),
-            (
-                AudioSource::Microphone,
-                volcano_audio(&volcano_wire).unwrap().to_vec(),
                 16_000,
             ),
         ] {
@@ -896,11 +796,7 @@ mod tests {
         }
         for (source, expected, rate) in [
             (AudioSource::System, openai_pcm, 24_000_u32),
-            (
-                AudioSource::Microphone,
-                [gemini_pcm, volcano_pcm].concat(),
-                16_000_u32,
-            ),
+            (AudioSource::Microphone, gemini_pcm, 16_000_u32),
         ] {
             let (tx, rx) = mpsc::channel();
             recorder.tx.send(Command::ReadAudio(source, tx)).unwrap();
@@ -915,12 +811,9 @@ mod tests {
             .lines()
             .map(|line| serde_json::from_str(line).unwrap())
             .collect();
-        assert_eq!(records.len(), 3);
-        assert_eq!(
-            records[2]["wavOffset"],
-            GeminiLiveEndpoint::AUDIO_FRAME_BYTE_COUNT as u64
-        );
-        assert_eq!(records[2]["generation"], 7);
+        assert_eq!(records.len(), 2);
+        assert_eq!(records[1]["wavOffset"], 0);
+        assert_eq!(records[1]["generation"], 7);
         recorder.tx.send(Command::Shutdown).unwrap();
         recorder.thread.take().unwrap().join().unwrap();
     }

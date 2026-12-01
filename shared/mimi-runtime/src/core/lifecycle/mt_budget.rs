@@ -5,17 +5,14 @@
 //! A retirement lease captures its token before asynchronously exporting the
 //! client budget, so a late export cannot replace a newer owner's accounting.
 
-use crate::core::models::TranslationMode;
-use crate::core::protocols::translation::qwen_mt::QwenMTModel;
 use crate::core::services::configuration::LiveTranslationConfiguration;
-use crate::core::services::credentials::{ProviderCredentials, TextTranslationCredentials};
+use crate::core::services::credentials::TextTranslationCredentials;
 use crate::core::services::provider::ProviderKind;
 use crate::core::subtitles::preview_pacing::MTRequestBudget;
 
 #[derive(Clone, PartialEq, Eq)]
 pub enum MTBudgetRoute {
     Apple,
-    Qwen(QwenMTModel),
     DeepL,
     DeepLX,
     OpenAICompatible,
@@ -35,40 +32,18 @@ impl MTBudgetScope {
         profile_id: String,
         configuration: &LiveTranslationConfiguration,
     ) -> Option<Self> {
-        let route = if let Some(credentials) = &configuration.text_credentials {
-            if !configuration.target_language.translates_audio() {
-                return None;
-            }
-            match credentials {
-                TextTranslationCredentials::Apple => MTBudgetRoute::Apple,
-                TextTranslationCredentials::DeepL { .. } => MTBudgetRoute::DeepL,
-                TextTranslationCredentials::DeepLX { .. } => MTBudgetRoute::DeepLX,
-                TextTranslationCredentials::OpenAICompatible { .. } => {
-                    MTBudgetRoute::OpenAICompatible
-                }
-                TextTranslationCredentials::ChatMock { .. } => MTBudgetRoute::ChatMock,
-                TextTranslationCredentials::XAI { .. } => MTBudgetRoute::XAI,
-            }
-        } else if configuration.is_standalone_asr() {
+        if !configuration.target_language.translates_audio() {
             return None;
-        } else {
-            match &configuration.credentials {
-                ProviderCredentials::DeepL { .. } => MTBudgetRoute::DeepL,
-                ProviderCredentials::DeepLX { .. } => MTBudgetRoute::DeepLX,
-                ProviderCredentials::OpenAICompatible { .. } => MTBudgetRoute::OpenAICompatible,
-                ProviderCredentials::ChatMock { .. } => MTBudgetRoute::ChatMock,
-                ProviderCredentials::ApiKey { .. }
-                    if configuration.provider == ProviderKind::AlibabaCloud =>
-                {
-                    let model = match configuration.effective_translation_mode() {
-                        TranslationMode::Turbo => configuration.qwen_mt_model,
-                        TranslationMode::HighQuality => QwenMTModel::Plus,
-                        TranslationMode::LowLatency => return None,
-                    };
-                    MTBudgetRoute::Qwen(model)
-                }
-                _ => return None,
-            }
+        }
+        // Only an independent text destination has a request budget; integrated
+        // speech translation is paced by its own realtime connection.
+        let route = match configuration.text_credentials.as_ref()? {
+            TextTranslationCredentials::Apple => MTBudgetRoute::Apple,
+            TextTranslationCredentials::DeepL { .. } => MTBudgetRoute::DeepL,
+            TextTranslationCredentials::DeepLX { .. } => MTBudgetRoute::DeepLX,
+            TextTranslationCredentials::OpenAICompatible { .. } => MTBudgetRoute::OpenAICompatible,
+            TextTranslationCredentials::ChatMock { .. } => MTBudgetRoute::ChatMock,
+            TextTranslationCredentials::XAI { .. } => MTBudgetRoute::XAI,
         };
         Some(Self {
             profile_id,
@@ -138,9 +113,9 @@ impl MTBudgetContinuity {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::models::{SourceLanguage, TargetLanguage};
-    use crate::core::protocols::translation::qwen_mt::REALTIME_MT_MODEL;
-    use crate::core::services::provider::XAISpeechMode;
+    use crate::core::models::{SourceLanguage, TargetLanguage, TranslationMode};
+    use crate::core::services::credentials::ProviderCredentials;
+    use crate::core::services::provider::{ProviderKind, XAISpeechMode};
     use std::time::{Duration, Instant};
 
     #[test]
@@ -192,10 +167,8 @@ mod tests {
     #[test]
     fn custom_speech_budget_tracks_only_the_independent_translation_route() {
         use crate::core::models::TargetLanguage;
-        for provider in [
-            ProviderKind::CustomDashScopeASR,
-            ProviderKind::CustomOpenAIASR,
-        ] {
+        {
+            let provider = ProviderKind::CustomOpenAIASR;
             let configuration = LiveTranslationConfiguration::with_credentials(
                 provider,
                 ProviderCredentials::CustomSpeech {
@@ -263,15 +236,13 @@ mod tests {
         use crate::core::subtitles::preview_pacing::PreviewRequestPacer;
         let scope = |chatmock: bool| {
             let credentials = if chatmock {
-                ProviderCredentials::ChatMock {
-                    asr_api_key: "synthetic-asr".into(),
+                TextTranslationCredentials::ChatMock {
                     endpoint: "https://example.com/v1".into(),
                     api_key: "synthetic-text-key".into(),
                     model: "synthetic-model".into(),
                 }
             } else {
-                ProviderCredentials::OpenAICompatible {
-                    asr_api_key: "synthetic-asr".into(),
+                TextTranslationCredentials::OpenAICompatible {
                     endpoint: "https://example.com/v1".into(),
                     api_key: "synthetic-text-key".into(),
                     model: "synthetic-model".into(),
@@ -280,12 +251,17 @@ mod tests {
             MTBudgetScope::for_configuration(
                 "same-profile".into(),
                 &LiveTranslationConfiguration::with_credentials(
-                    ProviderKind::AlibabaCloud,
-                    credentials,
+                    ProviderKind::CustomOpenAIASR,
+                    ProviderCredentials::CustomSpeech {
+                        endpoint: "wss://example.com/recognition".into(),
+                        model: "synthetic-recognition-model".into(),
+                        api_key: "synthetic-recognition-key".into(),
+                    },
                     SourceLanguage::Automatic,
                     TargetLanguage::Japanese,
                     TranslationMode::Turbo,
-                ),
+                )
+                .with_text_credentials(credentials),
             )
             .unwrap()
         };
@@ -338,7 +314,7 @@ mod tests {
         pacer.suppress_after_rate_limit(now);
         pacer.set_shared_cooldown(Some(now + Duration::from_secs(8)));
         let mut continuity = MTBudgetContinuity::default();
-        let scope = synthetic_mt_scope("fixture-profile", MTBudgetRoute::Qwen(REALTIME_MT_MODEL));
+        let scope = synthetic_mt_scope("fixture-profile", MTBudgetRoute::DeepLX);
         assert!(continuity.prepare(7, Some(scope.clone())).is_none());
         let (token, owned_scope) = continuity.take_lease(7).unwrap();
         continuity.remember(token, owned_scope, pacer.export_budget());
@@ -360,13 +336,13 @@ mod tests {
     }
 
     #[test]
-    fn mt_budget_continuation_never_crosses_profiles_routes_models_or_new_client_tokens() {
+    fn mt_budget_continuation_never_crosses_profiles_routes_or_new_client_tokens() {
         use crate::core::subtitles::preview_pacing::PreviewRequestPacer;
-        let scope = synthetic_mt_scope("fixture-profile", MTBudgetRoute::Qwen(REALTIME_MT_MODEL));
+        let scope = synthetic_mt_scope("fixture-profile", MTBudgetRoute::DeepLX);
         for different in [
-            synthetic_mt_scope("other-profile", MTBudgetRoute::Qwen(REALTIME_MT_MODEL)),
+            synthetic_mt_scope("other-profile", MTBudgetRoute::DeepLX),
             synthetic_mt_scope("fixture-profile", MTBudgetRoute::DeepL),
-            synthetic_mt_scope("fixture-profile", MTBudgetRoute::Qwen(QwenMTModel::Plus)),
+            synthetic_mt_scope("fixture-profile", MTBudgetRoute::OpenAICompatible),
         ] {
             let mut continuity = MTBudgetContinuity::default();
             continuity.prepare(7, Some(scope.clone()));
@@ -392,7 +368,7 @@ mod tests {
     fn synthetic_mt_scope(profile_id: &str, route: MTBudgetRoute) -> MTBudgetScope {
         MTBudgetScope {
             profile_id: profile_id.into(),
-            provider: ProviderKind::AlibabaCloud,
+            provider: ProviderKind::CustomOpenAIASR,
             route,
         }
     }

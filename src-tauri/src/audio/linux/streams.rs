@@ -130,8 +130,7 @@ impl Registry {
 fn placeholders(language: &str) -> (&'static str, &'static str) {
     let language = effective_native_ui_language(Some(language), system_language_code().as_deref());
     match language {
-        NativeUiLanguage::Chinese => ("未知应用", "未命名音频流"),
-        NativeUiLanguage::TraditionalChinese => ("未知應用程式", "未命名音訊串流"),
+        NativeUiLanguage::Vietnamese => ("Ứng dụng không xác định", "Luồng âm thanh chưa đặt tên"),
         NativeUiLanguage::Japanese => ("不明なアプリ", "名前のない音声ストリーム"),
         NativeUiLanguage::Korean => ("알 수 없는 앱", "이름 없는 오디오 스트림"),
         NativeUiLanguage::German => ("Unbekannte Anwendung", "Unbenannter Audiostream"),
@@ -587,11 +586,11 @@ mod tests {
             ..Default::default()
         };
         registry.reconcile(0, (0..600).map(|i| (i, metadata(i))).collect());
-        let snapshot = registry.snapshot("zh");
+        let snapshot = registry.snapshot("vi");
         assert_eq!(snapshot.applications.len(), LIMIT);
         assert!(snapshot.applications[0]
             .name
-            .starts_with("未知应用 · 未命名音频流 · #"));
+            .starts_with("Ứng dụng không xác định · Luồng âm thanh chưa đặt tên · #"));
         assert_eq!(clean_name(Some(" \nApp\0 ")), Some("App".into()));
         assert_eq!(clean_name(Some("\n")), None);
         assert_eq!(clean_name(Some(&"a".repeat(500))).unwrap().len(), 100);

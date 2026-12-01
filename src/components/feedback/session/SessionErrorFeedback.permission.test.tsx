@@ -37,7 +37,7 @@ it.each(UI_LANGUAGES)("offers privacy settings and manual retry for the exact de
 });
 
 it("keeps a safe manual settings path if the OS opener fails", async () => {
-  setStoredUiLanguage("zh");
+  setStoredUiLanguage("vi");
   vi.mocked(invoke).mockRejectedValue(new Error("private-native-opener-detail"));
   await act(async () => root.render(<SessionErrorFeedback permissionRequired message={systemAudioPermissionCopy().denied} onConfigure={configure} onRetry={retry} />));
   await act(async () => host.querySelector<HTMLButtonElement>("button")!.click());

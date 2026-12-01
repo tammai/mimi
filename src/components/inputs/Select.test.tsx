@@ -88,7 +88,7 @@ it.each([
 });
 
 const translatorOptions = [
-  { value: "default", label: "Alibaba", icon: <svg width="32" height="32"><circle cx="16" cy="16" r="8" /></svg> },
+  { value: "default", label: "OpenAI", icon: <svg width="32" height="32"><circle cx="16" cy="16" r="8" /></svg> },
   { value: "deepL", label: "DeepL", icon: <img src="synthetic-deepl.svg" alt="" /> },
   { value: "deepLX", label: "DeepLX" },
 ];
@@ -156,11 +156,11 @@ it("ignores repeated pointer movement within one row while preserving pointer an
 
 it("keeps decorative option icons beside unchanged labels and preserves keyboard typeahead", async () => {
   await act(() => root.render(<Select label="文字翻译" value="default" options={translatorOptions} onChange={onChange} />));
-  expect(trigger().textContent).toBe("Alibaba");
+  expect(trigger().textContent).toBe("OpenAI");
   expect(trigger().getAttribute("aria-label")).toBe("文字翻译");
   expect(trigger().querySelector('.mimi-select__icon[aria-hidden="true"] svg')).not.toBeNull();
   await act(() => trigger().dispatchEvent(new KeyboardEvent("keydown", { key: "D", bubbles: true })));
-  expect(visibleLabels()).toEqual(["Alibaba", "DeepL", "DeepLX"]);
+  expect(visibleLabels()).toEqual(["OpenAI", "DeepL", "DeepLX"]);
   expect(document.querySelector('[data-active="true"]')?.textContent).toBe("DeepL");
   expect(document.querySelectorAll('.mimi-select__menu .mimi-select__icon[aria-hidden="true"]')).toHaveLength(2);
   await act(() => trigger().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));

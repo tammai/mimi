@@ -1025,7 +1025,7 @@ impl<A: ArchiveSink> SubtitleReducer<A> {
     fn source_layout_identity(&self, source_id: u64) -> String {
         // This is a local presentation owner, not a new provider identity.
         // The epoch isolates reducer creation, Clear and connection resets.
-        format!("audio3:{}:{source_id}", self.layout_epoch)
+        format!("asr:{}:{source_id}", self.layout_epoch)
     }
 
     fn identify_source(&mut self, id: &str) -> (u64, bool) {

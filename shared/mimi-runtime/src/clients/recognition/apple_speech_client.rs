@@ -6,7 +6,7 @@ use super::recognition_client::RecognitionClientError;
 use crate::apple_speech::{self, AppleSpeechError, AppleSpeechEvent, AppleSpeechSession};
 use crate::clients::transport::provider_events::ProviderEventSender;
 use crate::core::models::SourceLanguage;
-use crate::core::protocols::realtime::live_translate::LiveTranslateServerEvent;
+use crate::core::protocols::realtime::server_event::RealtimeServerEvent;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -176,7 +176,7 @@ impl AppleSpeechClient {
             state.runtime_failure = None;
             if let Some(sender) = &state.sender {
                 sender
-                    .send_if(LiveTranslateServerEvent::SessionCreated, || {
+                    .send_if(RealtimeServerEvent::SessionCreated, || {
                         self.inner.generation.load(Ordering::SeqCst) == generation
                     })
                     .map_err(|_| local_error("apple_speech_result_backlog"))?;
@@ -198,13 +198,13 @@ impl AppleSpeechClient {
                         Ok(Some(utterance_id)) => {
                             let language = Some(inner.source.raw_value().to_owned());
                             if result.is_final {
-                                LiveTranslateServerEvent::SourceUtteranceFinal {
+                                RealtimeServerEvent::SourceUtteranceFinal {
                                     utterance_id,
                                     text: result.text,
                                     language,
                                 }
                             } else {
-                                LiveTranslateServerEvent::SourceUtteranceDraft {
+                                RealtimeServerEvent::SourceUtteranceDraft {
                                     utterance_id,
                                     text: result.text,
                                     language,
@@ -215,7 +215,7 @@ impl AppleSpeechClient {
                         Err(label) => runtime_error_event(&inner, &mut state, label),
                     },
                     Ok(None) if inner.finishing.load(Ordering::SeqCst) => {
-                        LiveTranslateServerEvent::SessionFinished
+                        RealtimeServerEvent::SessionFinished
                     }
                     Ok(None) => {
                         runtime_error_event(&inner, &mut state, "apple_speech_stream_closed")
@@ -226,8 +226,7 @@ impl AppleSpeechClient {
                 };
                 let terminal = matches!(
                     event,
-                    LiveTranslateServerEvent::SessionFinished
-                        | LiveTranslateServerEvent::Error { .. }
+                    RealtimeServerEvent::SessionFinished | RealtimeServerEvent::Error { .. }
                 );
                 if terminal {
                     inner.connected.store(false, Ordering::SeqCst);
@@ -431,11 +430,11 @@ fn runtime_error_event(
     inner: &Inner,
     state: &mut EventState,
     label: &'static str,
-) -> LiveTranslateServerEvent {
+) -> RealtimeServerEvent {
     // The PCM sender and result reader can observe the same native failure.
     // Preserve the first classification until this connection is replaced.
     let label = *state.runtime_failure.get_or_insert(label);
-    LiveTranslateServerEvent::Error {
+    RealtimeServerEvent::Error {
         code: if inner.finishing.load(Ordering::SeqCst) {
             // Explicit stop owns finalization; it must not reopen recognition.
             "apple_speech_recognition_failed"
@@ -459,8 +458,8 @@ fn start_error(error: AppleSpeechError) -> RecognitionClientError {
     })
 }
 
-fn error_event(label: &str) -> LiveTranslateServerEvent {
-    LiveTranslateServerEvent::Error {
+fn error_event(label: &str) -> RealtimeServerEvent {
+    RealtimeServerEvent::Error {
         code: label.to_owned(),
         message: label.to_owned(),
     }
@@ -565,7 +564,7 @@ mod tests {
         );
         assert!(matches!(
             event,
-            LiveTranslateServerEvent::Error { code, .. }
+            RealtimeServerEvent::Error { code, .. }
                 if code == "apple_speech_invalid_result"
         ));
         assert!(matches!(
@@ -588,7 +587,7 @@ mod tests {
         );
         assert!(matches!(
             event,
-            LiveTranslateServerEvent::Error { code, .. }
+            RealtimeServerEvent::Error { code, .. }
                 if code == "apple_speech_invalid_result"
         ));
     }
@@ -619,7 +618,7 @@ mod tests {
             &mut client.inner.events.lock().unwrap(),
             "apple_speech_runtime_timeout",
         );
-        let LiveTranslateServerEvent::Error { code, message } = event else {
+        let RealtimeServerEvent::Error { code, message } = event else {
             panic!("expected the finalization failure");
         };
         assert!(!provider_error_is_retryable(&code));

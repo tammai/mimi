@@ -7,19 +7,12 @@ async fn handshake_authentication_rejections_preserve_transport_failures() {
             crate::clients::transport::connection_diagnostics::rejected_websocket_endpoint(status)
                 .await;
         let (events, _receiver) = provider_event_channel();
-        let mut client = AzureOpenAIRealtimeClient::with_endpoint(
+        let client = AzureOpenAIRealtimeClient::with_endpoint(
             "test-key-not-real",
             "test-transcription",
             TargetLanguage::Japanese,
             events,
             endpoint,
-        )
-        .unwrap();
-        client.network = crate::clients::transport::provider_network::ProviderNetwork::resolve(
-            &crate::core::services::network_proxy::ProxyConfig {
-                mode: crate::core::services::network_proxy::ProxyMode::Direct,
-                url: None,
-            },
         )
         .unwrap();
         let error = client.connect().await.unwrap_err();
@@ -69,15 +62,13 @@ async fn clear_discards_local_tail_and_queued_content_without_touching_audio_or_
         .await
         .append_delta(AzureTranslationStream::DedicatedSession, "old translation");
     sender
-        .send(LiveTranslateServerEvent::SubtitleFinalPair {
+        .send(RealtimeServerEvent::SubtitleFinalPair {
             source: "old queued source".into(),
             language: None,
             translation: "old queued translation".into(),
         })
         .unwrap();
-    sender
-        .send(LiveTranslateServerEvent::SessionUpdated)
-        .unwrap();
+    sender.send(RealtimeServerEvent::SessionUpdated).unwrap();
     assert_eq!(client.clear_content().await, 1);
     assert_eq!(client.content_revision(), 1);
     assert_eq!(client.inner.generation.load(Ordering::SeqCst), 7);
@@ -100,14 +91,14 @@ async fn clear_discards_local_tail_and_queued_content_without_touching_audio_or_
         .is_none());
     assert_eq!(
         receiver.recv().await,
-        Some(LiveTranslateServerEvent::SessionUpdated)
+        Some(RealtimeServerEvent::SessionUpdated)
     );
     assert!(receiver.try_recv().is_err());
     let mut committer = client.inner.committer.lock().await;
     committer.append_source_delta("new source", None);
     committer.append_translation_delta("new translation", None);
     assert!(committer.finish().iter().any(|event| matches!(event,
-        LiveTranslateServerEvent::SubtitleFinalPair {source,translation,..}
+        RealtimeServerEvent::SubtitleFinalPair {source,translation,..}
             if source == "new source" && translation == "new translation")));
 }
 
@@ -307,7 +298,7 @@ async fn binary_json_preserves_unicode_and_rejects_invalid_utf8_transcripts() {
         .unwrap()
         .unwrap();
     assert!(
-        matches!(source, LiveTranslateServerEvent::SourceDraft { text, .. }
+        matches!(source, RealtimeServerEvent::SourceDraft { text, .. }
         if text == case["expectedSource"].as_str().unwrap())
     );
 
@@ -318,7 +309,7 @@ async fn binary_json_preserves_unicode_and_rejects_invalid_utf8_transcripts() {
         .unwrap();
     assert_eq!(
         error,
-        LiveTranslateServerEvent::Error {
+        RealtimeServerEvent::Error {
             code: "azure_openai_protocol_error".into(),
             message: GENERIC_PROTOCOL_ERROR.into(),
         }
@@ -396,12 +387,12 @@ async fn mock_websocket_runs_translation_and_graceful_close() {
     }
     assert!(received.iter().any(|event| matches!(
         event,
-        LiveTranslateServerEvent::SubtitleFinalPair { source, translation, .. }
+        RealtimeServerEvent::SubtitleFinalPair { source, translation, .. }
             if source == "Hello." && translation == "こんにちは。"
     )));
     assert!(received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::SessionFinished)));
+        .any(|event| matches!(event, RealtimeServerEvent::SessionFinished)));
 }
 
 #[test]

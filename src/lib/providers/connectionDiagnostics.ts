@@ -1,59 +1,12 @@
 import { SUPPLEMENTAL_EN } from "../locales/supplemental-schema";
 import { supplemental } from "../locales/supplemental";
 import { openAIRealtimeErrorMessage } from "../locales/openaiRealtimeErrors";
-import { audio3ErrorMessage, audio3ErrorRequiresConfiguration } from "./audio3Errors";
 import { effectiveUiLanguage, I18N } from "../i18n";
 import type { ConnectionDiagnostic, SettingsNavigationTarget } from "../ipc";
 
 export type DiagnosticPlatform = "macos" | "windows" | "linux";
 const copy = {
   en: SUPPLEMENTAL_EN.connectionDiagnostics_copy,
-  zh: {
-    storage: "无法读取服务凭据。请检查本地文件访问权限或重新保存。",
-    linuxStorage: "无法访问桌面密码存储。请确认当前桌面会话已安装并启用 Secret Service 服务（例如 GNOME Keyring）。解锁密码存储或允许系统授权提示后，重新检查。",
-    serviceUnavailable: "Linux Secret Service 服务不可用。请在当前桌面会话安装或启用兼容服务，例如 GNOME Keyring。若桌面配置要求，请注销并重新登录后再检查。",
-    accessDenied: "系统凭据存储已锁定或访问被拒绝。解锁密码存储或允许系统授权提示后，重新检查。",
-    missing: "尚未配置凭据。请先保存服务配置。",
-    invalid: "无法读取已保存的凭据，请重新保存。",
-    auth: "服务拒绝了认证。请检查密钥和账号权限，再更新凭据。",
-    quota: "服务限额已触发，请稍后重试或检查额度。",
-    translationLimited: "服务仍在限流，请稍后重试。",
-    translationTemporary: "翻译暂时不可用，请重新连接。",
-    translationBacklog: "翻译未能跟上，请重新连接。",
-    translationSourceUnsupported: "当前翻译模型不支持检测到的语言。",
-    subtitleTooLarge: "服务返回的字幕过长，请重新连接。",
-    timeout: "连接超时。检查网络或代理后重试。",
-    unreachable: "安全连接失败。请检查网络、代理和系统时间。",
-    speechUnreachable: "无法连接语音识别服务。请检查服务地址、网络和代理；使用本地服务时，请确认服务已启动。",
-    speechTimeout: "语音识别连接超时。请确认服务已就绪，并检查服务地址、网络和代理后重试。",
-    test: "检查连接", testing: "正在检查…",
-    available: "连接可用", unavailable: "不可用", notTested: "尚未检查",
-    checkSkipped: "界面预览模式不检查连接，请在正常模式下检查。",
-    elapsed: "检查耗时",
-    elapsedHelp: "识别检查测量会话建立耗时；翻译检查测量固定短句请求耗时，不代表实时字幕延迟。",
-    checkFailed: "检查失败，请重试。",
-    macosRecovery: "解锁钥匙串或允许访问后重试。",
-    windowsRecovery: "检查凭据管理器的访问权限后重试。",
-    linuxRecovery: "解锁密码存储或允许访问后重试。",
-    reasons: {
-      credentialsMissing: "请先保存凭据。",
-      textTranslationNotConfigured: "请先选择并保存文字翻译服务。",
-      credentialsUnavailable: "请检查本地文件访问权限或重新保存凭据。",
-      credentialsServiceUnavailable: "启用 Secret Service（如 GNOME Keyring）后重试。",
-      credentialsAccessDenied: "解锁凭据存储或允许访问。",
-      invalidConfiguration: "请检查服务配置。",
-      unsupportedLanguage: "当前语音服务不支持所选源语言。请更换源语言或语音服务。",
-      authenticationRejected: "请检查凭据和账号权限。",
-      serviceRejected: "服务拒绝了请求。",
-      serviceNotActivated: "请在腾讯云 ASR 控制台开通实时语音翻译服务。",
-      quotaExhausted: "服务额度或余额不足，请检查当前服务的计费和用量。",
-      concurrencyLimited: "服务已限流，请稍后重试或减少并发请求。",
-      localRecognitionOverloaded: "本地识别积压。请停止其他本地模型或选择更小的模型后重试。",
-      localRecognitionTimeout: "本地识别超时。请等待服务就绪后重试。",
-      timeout: "连接超时。",
-      unreachable: "无法连接服务。",
-    },
-  },
   ja: {
     storage: "サービスの認証情報を読めません。ローカルファイルへのアクセスを確認するか、再保存してください。",
     linuxStorage: "デスクトップのパスワードストアにアクセスできません。現在のデスクトップセッションで GNOME Keyring などの Secret Service がインストールされ、有効になっていることを確認してください。ストアのロックを解除するかシステムのアクセス許可を承認して、再確認してください。",
@@ -91,11 +44,8 @@ const copy = {
       unsupportedLanguage: "選択した入力言語に対応していません。入力言語または音声認識サービスを変更してください。",
       authenticationRejected: "認証情報とアカウントの権限を確認してください。",
       serviceRejected: "サービスがリクエストを拒否しました。",
-      serviceNotActivated: "Tencent Cloud ASR コンソールでリアルタイム音声翻訳を有効にしてください。",
       quotaExhausted: "サービスの利用枠または残高が不足しています。利用中のサービスの料金と使用量を確認してください。",
       concurrencyLimited: "サービスのリクエスト制限に達しました。しばらくして再試行するか、同時リクエスト数を減らしてください。",
-      localRecognitionOverloaded: "ローカル認識の処理が追いつきません。他のモデルを停止するか、小さいモデルで再試行してください。",
-      localRecognitionTimeout: "ローカル認識がタイムアウトしました。サービスの準備ができてから再試行してください。",
       timeout: "接続がタイムアウトしました。",
       unreachable: "サービスに接続できません。",
     },
@@ -143,13 +93,6 @@ export function connectionDiagnosticMessage(result: ConnectionDiagnostic, platfo
   return result.service === "unavailable" ? labels.unavailable : labels.checkFailed;
 }
 const deepLXErrors = {
-  zh: {
-    timeout: "DeepLX 响应超时。请检查文字翻译地址、网络和服务器，再重新启动字幕。",
-    connection: "无法连接 DeepLX。请检查文字翻译地址、网络和服务器，再重新启动字幕。",
-    response: "DeepLX 返回无效或空翻译。请确认文字翻译地址支持 DeepLX /translate JSON 接口。",
-    size: "DeepLX 返回数据过大。请检查服务器的 /translate 响应。",
-    rejected: "DeepLX 拒绝请求。请向服务器管理员确认文字翻译地址和可选 Bearer token。",
-  },
   en: SUPPLEMENTAL_EN.connectionDiagnostics_deepLXErrors,
   ja: {
     timeout: "DeepLX がタイムアウトしました。文字翻訳 URL、ネットワーク、サーバーを確認し、字幕を再開してください。",
@@ -161,13 +104,6 @@ const deepLXErrors = {
   ...supplemental.connectionDiagnostics_deepLXErrors,
 };
 const openAICompatibleErrors = {
-  zh: {
-    timeout: "第三方翻译服务响应超时。请检查服务和网络，再重新启动字幕。",
-    connection: "无法连接第三方翻译服务。请检查服务地址和网络，再重新启动字幕。",
-    response: "第三方翻译服务返回无效或空文本。请确认支持非流式 Chat Completions，并返回 choices[0].message.content。",
-    size: "第三方翻译服务返回数据过大。请检查服务器的响应。",
-    rejected: "第三方翻译服务拒绝请求。请检查 API Key、模型名称和服务地址。",
-  },
   en: SUPPLEMENTAL_EN.connectionDiagnostics_openAICompatibleErrors,
   ja: {
     timeout: "外部翻訳サービスがタイムアウトしました。サービスとネットワークを確認し、字幕を再開してください。",
@@ -182,9 +118,6 @@ const openAICompatibleErrors = {
 // provider response bodies and native transport details outside this allowlist.
 const builtinServiceErrors = {
   unreachable: new Set([
-    "The live translation transport failed.",
-    "The live translation session is not connected.",
-    "The live translation connection closed.",
     "The OpenAI Realtime Translation connection failed.",
     "The OpenAI Realtime Translation session is not connected.",
     "The Gemini Live Translation connection failed.",
@@ -193,18 +126,8 @@ const builtinServiceErrors = {
     "The Azure OpenAI Realtime Translation session is not connected.",
     "The xAI Grok Voice connection failed.",
     "The xAI Grok Voice session is not connected.",
-    "The Tencent Cloud realtime translation connection failed.",
-    "The Tencent Cloud realtime translation session is not connected.",
-    "The Baidu realtime translation connection failed.",
-    "The Baidu realtime translation session is not connected.",
-    "The Volcano Engine connection failed.",
-    "The Volcano Engine transport failed.",
-    "The Volcano Engine translation session is not connected.",
   ]),
   timeout: new Set([
-    "The live translation connection could not be established in time.",
-    "The live translation connection stopped responding.",
-    "The live translation session setup timed out.",
     "The OpenAI Realtime Translation connection stopped responding.",
     "OpenAI Realtime Translation did not confirm the session configuration in time.",
     "The Gemini Live Translation connection stopped responding.",
@@ -214,16 +137,8 @@ const builtinServiceErrors = {
     "The xAI Grok Voice connection stopped responding.",
     "xAI Grok Voice did not confirm the session configuration in time.",
     "xAI Grok Voice did not finish the final turn in time.",
-    "The Tencent Cloud realtime translation connection stopped responding.",
-    "Tencent Cloud realtime translation did not confirm the session in time.",
-    "The Baidu realtime translation connection stopped responding.",
-    "Baidu realtime translation did not confirm the session in time.",
-    "The Volcano Engine connection stopped responding.",
-    "The Volcano Engine connection could not be established in time.",
-    "Volcano Engine did not confirm the session configuration in time.",
   ]),
   rejected: new Set([
-    "The live translation session setup was rejected.",
     "OpenAI Realtime Translation rejected the session configuration.",
     "OpenAI Realtime Translation rejected the session.",
     "Gemini Live Translation rejected the session configuration.",
@@ -232,22 +147,12 @@ const builtinServiceErrors = {
     "Azure OpenAI Realtime Translation rejected the session.",
     "xAI Grok Voice rejected the session configuration.",
     "xAI Grok Voice rejected the session.",
-    "Tencent Cloud realtime translation rejected the session configuration.",
-    "Tencent Cloud realtime translation rejected the session.",
-    "Baidu realtime translation rejected the session configuration.",
-    "Baidu realtime translation rejected the session.",
-    "Volcano Engine rejected the session configuration.",
-    "Volcano Engine rejected the translation session.",
   ]),
   missing: new Set([
-    "Add an Alibaba Cloud Model Studio API key in Settings.",
     "Add an OpenAI API key in Settings.",
     "Add a Google Gemini API key in Settings.",
     "Add an Azure OpenAI API key in Settings.",
     "Add an xAI API key in Settings.",
-    "Add a Tencent Cloud AppID, SecretID, and SecretKey in Settings.",
-    "Add a Baidu Cloud AppID and AppKey in Settings.",
-    "Add a Volcano Engine API key in Settings.",
   ]),
   invalidConfiguration: new Set([
     "Enter a valid Azure OpenAI resource endpoint in Settings.",
@@ -260,66 +165,27 @@ const builtinServiceErrors = {
     "Gemini Live Translation requires a translated output language.",
     "Azure OpenAI Realtime Translation requires a translated output language.",
     "xAI Grok Voice requires a translated output language.",
-    "Tencent Cloud realtime translation requires a translated output language.",
-    "Baidu realtime translation requires an explicit supported source language.",
-    "Baidu realtime translation requires a translated output language.",
-    "Volcano Engine requires an explicit Chinese, English, or Japanese source language.",
-    "Volcano Engine requires a Chinese, English, or Japanese translation language.",
-    "Volcano Engine requires an explicit supported source language.",
-    "Volcano Engine does not support this translation direction.",
   ]),
   interrupted: new Set([
-    "The live translation service returned invalid data.",
-    "live_translate_unexpected_session_end",
-    "The live translation session ended unexpectedly.",
-    "alibaba_realtime_service_unavailable",
-    "The Alibaba realtime service is temporarily unavailable.",
-    "alibaba_realtime_idle_timeout",
     "gemini_live_service_unavailable",
-    "The Alibaba realtime session timed out while idle.",
-    "alibaba_realtime_response_failed",
-    "The Alibaba realtime response failed.",
     "OpenAI Realtime Translation returned an invalid response.",
     "Gemini Live Translation returned an invalid response.",
     "Azure OpenAI Realtime Translation returned an invalid response.",
     "xAI Grok Voice returned an invalid response.",
     "xAI Grok Voice did not complete the current turn.",
-    "Tencent Cloud realtime translation returned an invalid response.",
-    "Tencent Cloud realtime translation ended the session unexpectedly.",
-    "Baidu realtime translation returned an invalid response.",
-    "Baidu realtime translation ended the session unexpectedly.",
-    "Volcano Engine returned an invalid response.",
-    "Volcano Engine ended the translation session unexpectedly.",
   ]),
 };
 
-const tencentErrorReasons = {
-  tencent_configuration_rejected: "invalidConfiguration",
-  tencent_service_activation_required: "serviceNotActivated",
-  tencent_quota_exhausted: "quotaExhausted",
-  tencent_capacity_exceeded: "concurrencyLimited",
-  tencent_provider_rejected: "serviceRejected",
-} as const;
-
 function builtinServiceErrorMessage(error: string): string | null {
   const labels = diagnosticCopy();
-  if (["alibaba_realtime_provider_error", "openai_realtime_provider_error", "xai_realtime_provider_error", "gemini_live_provider_error", "baidu_realtime_provider_error", "audio3_provider_error", "The Alibaba realtime service rejected the request."].includes(error)) return labels.reasons.serviceRejected;
-  if (Object.hasOwn(tencentErrorReasons, error)) return labels.reasons[tencentErrorReasons[error as keyof typeof tencentErrorReasons]];
+  if (["openai_realtime_provider_error", "xai_realtime_provider_error", "gemini_live_provider_error"].includes(error)) return labels.reasons.serviceRejected;
   if (builtinServiceErrors.unreachable.has(error)) return labels.unreachable;
   if (builtinServiceErrors.timeout.has(error)) return labels.timeout;
   if (builtinServiceErrors.missing.has(error)) return labels.missing;
   if (builtinServiceErrors.invalidConfiguration.has(error)) return labels.reasons.invalidConfiguration;
   if (builtinServiceErrors.unsupportedLanguage.has(error)) return I18N.settings.languageSwitchUnsupported;
   if (builtinServiceErrors.interrupted.has(error)) return labels.translationTemporary;
-  const rejected = `${labels.reasons.serviceRejected} ${labels.reasons.invalidConfiguration}`;
-  if (builtinServiceErrors.rejected.has(error)) return rejected;
-  // Baidu's setup error contains only an i64 code. Accept the complete canonical
-  // Rust representation, never a provider body, URL, or trailing newline.
-  const baiduCode = /^Baidu realtime translation rejected the session configuration \(code (0|-?[1-9]\d{0,18})\)\.$/.exec(error);
-  if (baiduCode?.[0] === error) {
-    const code = BigInt(baiduCode[1]);
-    if (code >= -9223372036854775808n && code <= 9223372036854775807n) return `${rejected} (${baiduCode[1]})`;
-  }
+  if (builtinServiceErrors.rejected.has(error)) return `${labels.reasons.serviceRejected} ${labels.reasons.invalidConfiguration}`;
   return null;
 }
 
@@ -406,10 +272,6 @@ export function credentialErrorMessage(error: unknown, platform?: DiagnosticPlat
   if (error === "credential_service_unavailable") return diagnosticCopy(platform).serviceUnavailable;
   if (error === "credential_store_access_denied") return diagnosticCopy(platform).accessDenied;
   if (error === "credential_store_unavailable" || error === "The system credential store is unavailable.") return diagnosticCopy(platform).storage;
-  // Audio3 uses these fixed labels for both built-in and custom speech routes.
-  // Match exactly: native transport details or provider bodies are never safe copy.
-  if (["The speech recognition transport failed.", "The speech recognition session is not connected.", "The speech recognition connection closed."].includes(error)) return diagnosticCopy().speechUnreachable;
-  if (["The speech recognition connection could not be established in time.", "The speech recognition connection stopped responding."].includes(error)) return diagnosticCopy().speechTimeout;
   const builtinMessage = openAIRealtimeErrorMessage(error) ?? builtinServiceErrorMessage(error);
   if (builtinMessage) return builtinMessage;
   if (error === "credential_authentication_failed") return diagnosticCopy().auth;
@@ -441,8 +303,7 @@ export function sessionErrorSettingsTarget(error: unknown): SettingsNavigationTa
   if (["apple_speech_language_unsupported", "apple_speech_translation_language_unsupported",
     "apple_translation_source_required", "apple_translation_language_unsupported",
     "source_switch_unsupported", "target_switch_unsupported", "translation_source_unsupported",
-    "gemini_transcribe_language_unsupported",
-    "audio3_error.setup.unsupported_language.UNSUPPORTED_LANGUAGE"].includes(label) ||
+    "gemini_transcribe_language_unsupported"].includes(label) ||
     builtinServiceErrors.unsupportedLanguage.has(label)) return "voice";
   if ([
     "apple_translation_assets_missing",
@@ -462,16 +323,13 @@ export function sessionErrorSettingsTarget(error: unknown): SettingsNavigationTa
     "xai_stt_language_unsupported",
     "Enter a valid xAI text model name (up to 256 bytes).",
     "Invalid xAI speech mode or text model.",
-    "tencent_configuration_rejected",
-    "tencent_service_activation_required",
     "openai_realtime_permission_denied",
     "openai_realtime_quota_exhausted",
     "openai_realtime_model_unavailable",
     "openai_realtime_invalid_request",
-    "tencent_quota_exhausted",
   ].includes(label) || builtinServiceErrors.missing.has(label) ||
     builtinServiceErrors.invalidConfiguration.has(label)) return "service";
-  return audio3ErrorRequiresConfiguration(label) ? "service" : null;
+  return null;
 }
 
 /** Keep language failures actionable without exposing arbitrary IPC/provider text. */
@@ -490,5 +348,5 @@ export function languageActionErrorMessage(error: unknown, fallback: string): st
 /** Reuse the same allowlisted provider causes for pause/resume and start actions. */
 export function sessionActionErrorMessage(error: unknown, fallback: string): string {
   const label = error instanceof Error ? error.message : error;
-  return credentialErrorMessage(label) ?? (typeof label === "string" ? audio3ErrorMessage(label) : null) ?? fallback;
+  return credentialErrorMessage(label) ?? fallback;
 }

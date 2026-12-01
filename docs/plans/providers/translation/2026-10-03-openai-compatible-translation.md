@@ -37,7 +37,7 @@ Independent connection checks translate a fixed public test phrase without
 requiring or reading the ASR key. Complete editor drafts follow the
 [draft-check contract](../../desktop/settings/services/2026-10-05-draft-connection-checks.md). Synthetic local HTTP
 tests cover wire shape, authentication, invalid and empty responses, size limits,
-cancellation and proxy routing.
+cancellation and direct routing.
 Core/store/UI tests cover persistence, route switching and field validation.
 Run the repository check and inspect the signed canonical development app.
 

@@ -1,6 +1,6 @@
 # Localized README images
 
-The public README uses a matching image for each language: UI labels and translated subtitles follow the reader’s language. English shows Japanese speech translated into English; other locales show English speech translated into that locale. Do not reuse the Chinese image in English posts.
+The public README uses a matching image for each language: UI labels and translated subtitles follow the reader’s language. English shows Japanese speech translated into English; other locales show English speech translated into that locale. Do not reuse a localized image in another language’s posts.
 
 ## Regenerate
 
@@ -25,7 +25,7 @@ The check rejects missing artwork configurations for new UI languages or new loc
 
 ## Sources and boundaries
 
-- `readme-background.png` is the original imagegen illustration from 2026-10-04 (1672 × 941). It is reused unchanged.
+- `readme-background.png` is the cat-figurine imagegen illustration from 2026-12-01 (1672 × 941). It is reused unchanged.
 - [stage.html](../../scripts/frontend/readme-images/stage.html) composes that background with a 760 × 300 logical-pixel overlay at 1.28 scale, in a 1920 × 1080 frame.
 - [overlay.html](../../scripts/frontend/readme-images/overlay.html) imports Mimi’s actual `OverlayWindow`, embedded controls, styles and localization. Native calls are stubbed and allowlisted; external requests are blocked. No product component or internal style is modified.
 - Captions are fictional dialogue, not a live recognition run. The image does not measure native capture, provider connectivity or latency. No personal audio, transcripts, API credentials or recording session is used. History and audio saving remain off; latency is unavailable rather than invented.
@@ -33,10 +33,10 @@ The check rejects missing artwork configurations for new UI languages or new loc
 
 ## Illustration prompt
 
-Use case: illustration-story.
-Asset type: one high-resolution 16:9 landscape background illustration for Mimi, a live audio translation and subtitle app. Generate a brand-new refined anime film still. No interface or text: the genuine subtitle window will be placed over the quiet LEFT side afterward.
-Scene: just after a light rain outside a small independent cinema, pale plaster facade, a softly glowing recessed entrance far at the right, damp pavement with very restrained reflections. A quiet, intimate, believable moment of reunion, not an advertisement, not a workplace, not a railway station. No readable signs, no posters with writing. Muted warm gray, ivory, charcoal, delicate natural light. No saturated colorful backdrop.
-Subject: Mimi, a charming adult anime woman with soft pastel pink shoulder-length twin tails, airy loose strands and a tiny curled ahoge, small floral hair clips, expressive violet eyes. Preserve the existing pink-haired Mimi identity. She wears a beautiful simple ivory blouse with gently puffed sleeves and a charcoal high-waisted flowing skirt; subtle fabric folds, understated natural clothes. No jacket, blazer, waistcoat, headphones, headset, school uniform, techwear or deliberate cool-girl styling. Her expression is a warm slightly surprised smile, glancing toward someone just off-camera to the LEFT. One hand holds a small worn blank cinema ticket near her chest, the other relaxed. No second visible character.
-Composition: cinematic medium shot from just below the waist, subject in the RIGHTMOST 40% with her face centered roughly at 79% width and 31% height. Avoid cropping hair or head. Her body turns toward the open left side, creating a natural visual link to the subtitles which will sit at x=3% to 55%, y=38% to 76%. The LEFT 57% should be mostly quiet pale plaster and soft out-of-focus atmosphere, enough empty space for a wide real translation popup; no objects or busy detail there. Full-bleed scene, not a boxed character cutout, no split panels. Keep the scene airy, beautifully composed and tactile, with real depth.
-Style: polished Japanese theatrical animation / detailed visual-novel key visual, delicate confident linework, fine hair detail, luminous but understated eyes, sophisticated soft natural light and carefully drawn hands. Beautifully finished, not chibi, not plastic 3D.
+Use case: stylized-concept.
+Asset type: one high-resolution 16:9 landscape background illustration for Mimi, a live audio translation and subtitle app. Generate a polished cat-figurine scene. No interface or text: the genuine subtitle window will be placed over the quiet LEFT side afterward.
+Scene: a warm, sunlit butter-yellow studio gradient with a long soft coral shadow cast diagonally down and left. Keep the setting clean and tactile, with no props or detail competing with the interface.
+Subject: Mimi, a rounded black-and-white cartoon cat figurine. It has a glossy black cap marking, an off-white face and body, tall pink inner ears, a heart-shaped coral-pink nose and large gentle dark eyes. The cat sits calmly, facing the viewer with a welcoming expression. No second character.
+Composition: full-bleed 16:9 landscape. Place the cat in the far RIGHT 35%, with the head near 76% width and 33% height. Do not crop the ears or body. The LEFT 57% must remain quiet and object-free for the real subtitle popup at x=3% to 55%, y=38% to 76%. Keep the scene airy with natural breathing room.
+Style: premium softly lit 3D figurine render, minimal, cheerful and tactile.
 Text: none. No logos, text, subtitles, fake UI, screen, decorative arrow, watermark or border. Highest available image quality, landscape 16:9.

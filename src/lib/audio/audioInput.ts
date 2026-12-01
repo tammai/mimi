@@ -13,22 +13,6 @@ export function audioInputLabel(input: AudioInput = "system", target?: SystemAud
 
 const copy = {
   en: SUPPLEMENTAL_EN.audioInput_copy,
-  zh: {
-    unavailable: "麦克风输入暂时不可用，请使用系统声音。",
-    missing: "没有可用的麦克风。请连接麦克风，并将其设为系统默认输入。",
-    permission: "麦克风权限被拒绝。请在系统隐私设置中允许 Mimi 使用麦克风，然后重试。",
-    start: "无法启动麦克风。请检查系统默认输入和麦克风权限，然后重试。",
-    running: "音频采集已在运行。", cancelled: "音频采集已取消。",
-    stopping: "音频采集仍在停止，请稍后重试。",
-    format: "无法处理此音频格式，请在系统声音设置中检查所选输入。",
-    stopped: "音频采集意外停止，请检查所选输入，然后重新开启字幕。",
-    timeout: "音频采集启动超时，请检查所选输入后重试。",
-    server: "请连接支持 PulseAudio 的 PipeWire 或 PulseAudio 服务，然后重试。",
-    switchBusy: "请等待当前连接操作完成后重试。",
-    switchSuperseded: "字幕状态已改变，请确认当前状态后重试。",
-    switchSave: "音频输入未能保存，请重试。",
-    switchStop: "之前的音频输入未能停止，请先停止字幕再重试。",
-  },
   ja: {
     unavailable: "マイク入力は一時的に利用できません。システム音声を使用してください。",
     missing: "利用できるマイクがありません。接続して、システムの既定の入力に設定してください。",

@@ -15,8 +15,6 @@ mod persistence;
 mod preferences;
 mod profiles;
 #[cfg(all(test, feature = "development-debugger", target_os = "macos"))]
-mod qwen_comparison;
-#[cfg(all(test, feature = "development-debugger", target_os = "macos"))]
 mod read_only_manual_probe_tests;
 mod secret_store;
 #[cfg(test)]
@@ -30,10 +28,9 @@ pub use preferences::{
 pub use secret_store::{CredentialState, SecretStore, SecretStoreError};
 
 use crate::core::audio::audio_input::AudioInput;
-use crate::core::services::provider::ServiceProfile;
 use crate::core::ui::overlay_layout::normalize_font_size;
 use crate::core::ui::subtitle_font::normalize_family_name;
-use credentials::{credential_account, is_default_alibaba};
+use credentials::credential_account;
 #[cfg(test)]
 use credentials::{OpenAICompatibleDestination, TextTranslationDestination};
 use native_credentials::KeyringSecretStore;
@@ -58,15 +55,9 @@ pub const DEFAULT_VISIBLE_SUBTITLE_COUNT: u8 = 3;
 pub const PROFILE_KEYCHAIN_SERVICE: &str = "app.yuxino.mimi.credentials.profiles";
 pub const DEVELOPMENT_APPLICATION_IDENTIFIER: &str = "app.yuxino.mimi.dev";
 const DEVELOPMENT_PROFILE_KEYCHAIN_SERVICE: &str = "app.yuxino.mimi.dev.credentials.profiles";
-pub const LEGACY_KEYCHAIN_SERVICE_V3: &str = "app.yuxino.mimi.credentials.v3";
-pub const LEGACY_KEYCHAIN_SERVICE_V2: &str = "app.yuxino.mimi.credentials.v2";
-pub const LEGACY_KEYCHAIN_SERVICE: &str = "app.yuxino.mimi.translation";
-pub const LEGACY_KEYCHAIN_ACCOUNT: &str = "dashscope-api-key";
 
 const PROFILE_CATALOG_FILE: &str = "service-profiles.json";
 const PROFILE_CATALOG_SCHEMA_VERSION: u32 = 1;
-const LEGACY_MIGRATION_TOMBSTONE_ACCOUNT: &str = "migration:legacy-alibaba:v1";
-const LEGACY_MIGRATION_TOMBSTONE_VALUE: &str = "complete";
 const PROFILE_CATALOG_UNAVAILABLE: &str = "Service profile settings are unavailable.";
 const CREDENTIAL_STORE_UNAVAILABLE: &str = "credential_store_unavailable";
 const CREDENTIAL_SERVICE_UNAVAILABLE: &str = "credential_service_unavailable";
@@ -99,9 +90,9 @@ pub struct SettingsStore {
 
 impl SettingsStore {
     /// Loads preferences and `service-profiles.json` from the app config
-    /// directory. New installations start with an empty catalog; existing
-    /// pre-catalog preferences retain legacy migration. Malformed data is
-    /// preserved and profile writes are blocked until it is repaired.
+    /// directory. New installations start with an empty catalog. Profiles of
+    /// retired providers are dropped; other malformed data is preserved and
+    /// profile writes are blocked until it is repaired.
     pub fn load(app_config_dir: PathBuf, is_ui_test: bool, application_identifier: &str) -> Self {
         let is_development = application_identifier == DEVELOPMENT_APPLICATION_IDENTIFIER;
         let profile_keychain_service = if is_development {
@@ -121,7 +112,6 @@ impl SettingsStore {
             Box::new(file_credentials::FileCredentialStore::for_app(
                 &app_config_dir,
                 profile_keychain_service,
-                !is_development,
             ));
         // One-time upgrade work. Each completed slot is persisted before the
         // next native read. Steady-state windows use only the local file.
@@ -282,24 +272,17 @@ impl SettingsStore {
 
         let catalog_path = app_config_dir.join(PROFILE_CATALOG_FILE);
         let (catalog, catalog_write_blocked, should_create_catalog) =
-            match std::fs::read_to_string(&catalog_path) {
-                Ok(text) => match serde_json::from_str::<ProfileCatalog>(&text)
-                    .map_err(|_| ())
-                    .and_then(ProfileCatalog::validated)
-                {
-                    Ok(catalog) => (catalog, false, false),
+            match std::fs::read(&catalog_path) {
+                Ok(bytes) => match ProfileCatalog::from_stored(&bytes) {
+                    // Persist the pruned catalog so retired profiles stay removed.
+                    Ok((catalog, dropped_retired)) => (catalog, false, dropped_retired),
                     Err(()) => {
                         tracing::warn!("service profile catalog unavailable label=invalid_data");
                         (ProfileCatalog::default(), true, false)
                     }
                 },
                 Err(error) if error.kind() == ErrorKind::NotFound => {
-                    let catalog = if prefs_path.is_file() {
-                        ProfileCatalog::legacy_alibaba()
-                    } else {
-                        ProfileCatalog::default()
-                    };
-                    (catalog, false, true)
+                    (ProfileCatalog::default(), false, true)
                 }
                 Err(_) => {
                     tracing::warn!("service profile catalog unavailable label=read_failed");
@@ -350,7 +333,7 @@ impl SettingsStore {
         is_ui_test: bool,
         profile_keychain_service: &'static str,
     ) -> Self {
-        let catalog = ProfileCatalog::legacy_alibaba();
+        let catalog = ProfileCatalog::openai_default();
         Self {
             prefs_path: PathBuf::new(),
             prefs: Mutex::new(Preferences::default()),
@@ -436,7 +419,7 @@ impl SettingsStore {
         {
             atomic_write(
                 &app_config_dir.join(PROFILE_CATALOG_FILE),
-                &serde_json::to_vec(&ProfileCatalog::legacy_alibaba()).unwrap(),
+                &serde_json::to_vec(&ProfileCatalog::openai_default()).unwrap(),
             )
             .unwrap();
         }

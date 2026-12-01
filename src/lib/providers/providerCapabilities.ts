@@ -1,10 +1,7 @@
 import languageCatalogs from "../../../shared/provider-language-catalogs.json";
 import {
-  AUDIO3_RECOGNITION_LANGUAGE_CODES,
-  QWEN_MT_LITE_TRANSLATION_LANGUAGE_CODES,
   SOURCE_LANGUAGE_CODES,
   TARGET_LANGUAGE_CODES,
-  TRANSLATION_MODE_CASES,
   type ProviderCapabilities,
   type CredentialState,
   type ServiceProfile,
@@ -19,20 +16,14 @@ import {
 type LanguageSettings = Pick<SettingsSnapshot, "profiles" | "activeProfileId"> &
   Partial<Pick<SettingsSnapshot, "targetLanguage" | "languageCapabilities">>;
 
-const LITE_LANGUAGE_CODES = new Set<string>(QWEN_MT_LITE_TRANSLATION_LANGUAGE_CODES);
 // Protocol values Mimi can encode. This is not any custom endpoint's model catalog.
 const CUSTOM_CONFIGURABLE_SOURCES: readonly SourceLanguage[] = ["auto", ...SOURCE_LANGUAGE_CODES];
-const ALIBABA_RECOGNITION_SOURCES: readonly SourceLanguage[] = ["auto", ...AUDIO3_RECOGNITION_LANGUAGE_CODES];
-const ALIBABA_TRANSLATION_SOURCES: readonly SourceLanguage[] = [
-  "auto", ...AUDIO3_RECOGNITION_LANGUAGE_CODES.filter((code) => LITE_LANGUAGE_CODES.has(code)),
-];
 export const OPENAI_TRANSLATION_TARGETS = languageCatalogs.openAIRealtime.targetLanguages as readonly TargetLanguage[];
 export const GEMINI_TRANSLATION_TARGETS = languageCatalogs.googleGeminiLive.targetLanguages as readonly TargetLanguage[];
 export const OPENAI_ASR_RECOGNITION_SOURCES = languageCatalogs.openAIASR.sourceLanguages as readonly SourceLanguage[];
 export const GEMINI_ASR_RECOGNITION_SOURCES = languageCatalogs.googleGeminiASR.sourceLanguages as readonly SourceLanguage[];
 export const XAI_STT_RECOGNITION_SOURCES = languageCatalogs.xAIStt.sourceLanguages as readonly SourceLanguage[];
 export const XAI_RECOGNITION_SOURCES = languageCatalogs.xAIRealtime.sourceLanguages as readonly SourceLanguage[];
-const ALIBABA_TARGETS: readonly TargetLanguage[] = ["original", ...QWEN_MT_LITE_TRANSLATION_LANGUAGE_CODES];
 const CUSTOM_CONFIGURABLE_TARGETS: readonly TargetLanguage[] = ["original", ...TARGET_LANGUAGE_CODES];
 const SOURCE_CODES = new Set<string>(CUSTOM_CONFIGURABLE_SOURCES);
 const TARGET_CODES = new Set<string>(CUSTOM_CONFIGURABLE_TARGETS);
@@ -51,16 +42,11 @@ function intersectTranslationSources(sources: readonly SourceLanguage[], route: 
 }
 
 export const SERVICE_PROVIDERS: readonly ServiceProvider[] = [
-  "alibabaCloud",
-  "googleGeminiLive",
-  "volcanoEngine",
-  "tencentCloud",
-  "baiduTranslate",
   "openAIRealtime",
+  "googleGeminiLive",
   "azureOpenAIRealtime",
   "xAIRealtime",
   "appleSpeech",
-  "customDashScopeASR",
   "customOpenAIASR",
 ];
 
@@ -68,14 +54,7 @@ const PROVIDER_CAPABILITIES: Readonly<
   Record<ServiceProvider, ProviderCapabilities>
 > = {
   appleSpeech: { sourceLanguages: [], targetLanguages: ["original"], translationModes: ["turbo"] },
-  customDashScopeASR: { sourceLanguages: CUSTOM_CONFIGURABLE_SOURCES, targetLanguages: ["original"], translationModes: ["turbo"] },
   customOpenAIASR: { sourceLanguages: CUSTOM_CONFIGURABLE_SOURCES, targetLanguages: ["original"], translationModes: ["turbo"] },
-  deepLX: { sourceLanguages: intersectTranslationSources(ALIBABA_RECOGNITION_SOURCES, "deepLX"), targetLanguages: textTranslationTargetLanguages("deepLX", false), translationModes: ["turbo"] },
-  alibabaCloud: {
-    sourceLanguages: ALIBABA_TRANSLATION_SOURCES,
-    targetLanguages: ALIBABA_TARGETS,
-    translationModes: TRANSLATION_MODE_CASES,
-  },
   openAIRealtime: {
     sourceLanguages: ["auto"],
     targetLanguages: OPENAI_TRANSLATION_TARGETS,
@@ -89,21 +68,6 @@ const PROVIDER_CAPABILITIES: Readonly<
   azureOpenAIRealtime: {
     sourceLanguages: ["auto"],
     targetLanguages: OPENAI_TRANSLATION_TARGETS,
-    translationModes: ["turbo"],
-  },
-  volcanoEngine: {
-    sourceLanguages: languageCatalogs.volcanoEngine.sourceLanguages as SourceLanguage[],
-    targetLanguages: languageCatalogs.volcanoEngine.targetLanguages as TargetLanguage[],
-    translationModes: ["turbo"],
-  },
-  tencentCloud: {
-    sourceLanguages: languageCatalogs.tencentCloud.sourceLanguages as SourceLanguage[],
-    targetLanguages: languageCatalogs.tencentCloud.targetLanguages as TargetLanguage[],
-    translationModes: ["turbo"],
-  },
-  baiduTranslate: {
-    sourceLanguages: languageCatalogs.baiduTranslate.sourceLanguages as SourceLanguage[],
-    targetLanguages: languageCatalogs.baiduTranslate.targetLanguages as TargetLanguage[],
     translationModes: ["turbo"],
   },
   xAIRealtime: {
@@ -127,10 +91,6 @@ export function activeServiceProfile(
   );
 }
 
-export function usesAlibabaRealtime(profile: ServiceProfile): boolean {
-  return profile.provider === "alibabaCloud" && profile.alibabaRealtimeMode === "liveTranslate";
-}
-
 export function usesXaiAsr(profile: ServiceProfile): boolean {
   return profile.provider === "xAIRealtime" && profile.xaiSpeechMode === "asrMt";
 }
@@ -144,8 +104,8 @@ export function usesBuiltinAsr(profile: ServiceProfile): boolean {
 }
 
 export function textTranslationForProfile(profile: ServiceProfile): TextTranslation {
-  if (usesAlibabaRealtime(profile) || (profile.provider === "xAIRealtime" && !usesXaiAsr(profile)) || (supportsSpeechTranslationMode(profile.provider) && !usesBuiltinAsr(profile))) return "followService";
-  return profile.textTranslation ?? (usesXaiAsr(profile) ? "xAI" : usesBuiltinAsr(profile) ? "openAICompatible" : profile.provider === "deepLX" ? "deepLX" : "followService");
+  if ((profile.provider === "xAIRealtime" && !usesXaiAsr(profile)) || (supportsSpeechTranslationMode(profile.provider) && !usesBuiltinAsr(profile))) return "followService";
+  return profile.textTranslation ?? (usesXaiAsr(profile) ? "xAI" : usesBuiltinAsr(profile) ? "openAICompatible" : "followService");
 }
 
 export function isChatCompletionsTranslation(translation: TextTranslation): translation is "openAICompatible" | "chatMock" {
@@ -161,7 +121,7 @@ export function isIndependentAsrProfile(profile: ServiceProfile): boolean {
 }
 
 export function isCustomSpeechProvider(provider: ServiceProvider): boolean {
-  return provider === "customDashScopeASR" || provider === "customOpenAIASR";
+  return provider === "customOpenAIASR";
 }
 
 function independentRecognitionCapabilities(profile: ServiceProfile): ProviderCapabilities {
@@ -187,22 +147,16 @@ export function credentialStateForTarget(profile: ServiceProfile | undefined, ta
     ? profile.speechCredentialState ?? profile.credentialState : profile?.credentialState ?? "missing";
 }
 
-export function effectiveProviderForProfile(profile: ServiceProfile): ServiceProvider {
-  if (profile.provider !== "alibabaCloud" && profile.provider !== "deepLX") return profile.provider;
-  return textTranslationForProfile(profile) === "deepLX" ? "deepLX" : "alibabaCloud";
-}
-
 /** Local fallback for older snapshots and inactive-profile details. Routes keep independent ranges. */
 export function capabilitiesForProfile(
   profile: ServiceProfile,
-  targetLanguage: TargetLanguage = "zh",
+  targetLanguage: TargetLanguage = "vi",
 ): ProviderCapabilities {
-  if (usesAlibabaRealtime(profile)) return { sourceLanguages: ["auto"], targetLanguages: ["original", ...languageCatalogs.alibabaRealtime.targetLanguages as TargetLanguage[]], translationModes: ["turbo"] };
-  if (textTranslationForProfile(profile) === "apple" && (isIndependentAsrProfile(profile) || ["alibabaCloud", "deepLX"].includes(profile.provider))) {
+  if (textTranslationForProfile(profile) === "apple" && isIndependentAsrProfile(profile)) {
     // Only the native runtime can certify Apple's catalog. An unavailable or
     // not-yet-loaded catalog must not borrow a cloud provider's language list.
     return {
-      sourceLanguages: targetLanguage === "original" ? declaredCustomSources(profile, isIndependentAsrProfile(profile) ? independentRecognitionCapabilities(profile).sourceLanguages : ALIBABA_RECOGNITION_SOURCES) : [],
+      sourceLanguages: targetLanguage === "original" ? declaredCustomSources(profile, independentRecognitionCapabilities(profile).sourceLanguages) : [],
       targetLanguages: ["original"],
       translationModes: ["turbo"],
     };
@@ -228,33 +182,17 @@ export function capabilitiesForProfile(
       targetLanguages: isLanguageModelTranslation(route) ? CUSTOM_CONFIGURABLE_TARGETS : capabilities.targetLanguages,
     };
   }
-  if (profile.provider !== "alibabaCloud" && profile.provider !== "deepLX") {
-    return capabilitiesForProvider(profile.provider);
-  }
-  const route = textTranslationForProfile(profile);
-  if (isLanguageModelTranslation(route)) return { sourceLanguages: ALIBABA_RECOGNITION_SOURCES, targetLanguages: CUSTOM_CONFIGURABLE_TARGETS, translationModes: TRANSLATION_MODE_CASES };
-  if (route === "deepL") return { sourceLanguages: targetLanguage === "original" ? ALIBABA_RECOGNITION_SOURCES : intersectTranslationSources(ALIBABA_RECOGNITION_SOURCES, route), targetLanguages: textTranslationTargetLanguages(route, true), translationModes: TRANSLATION_MODE_CASES };
-  if (route === "deepLX") return PROVIDER_CAPABILITIES.deepLX;
-  if (profile.qwenMtModel === "flash" || profile.qwenMtModel === "plus") return { sourceLanguages: ALIBABA_RECOGNITION_SOURCES, targetLanguages: ["original", ...languageCatalogs.qwenMtFlash.targetLanguages as TargetLanguage[]], translationModes: TRANSLATION_MODE_CASES };
-  const capabilities = PROVIDER_CAPABILITIES.alibabaCloud;
-  return targetLanguage === "original"
-    ? { ...capabilities, sourceLanguages: ALIBABA_RECOGNITION_SOURCES }
-    : capabilities;
+  return capabilitiesForProvider(profile.provider);
 }
 
 function capabilitiesForSettings(
   settings: LanguageSettings,
 ): ProviderCapabilities {
   const profile = activeServiceProfile(settings);
-  const target = settings.targetLanguage ?? "zh";
+  const target = settings.targetLanguage ?? "vi";
   const fallback = profile
     ? capabilitiesForProfile(profile, target)
-    : target === "original"
-      ? { ...PROVIDER_CAPABILITIES.alibabaCloud, sourceLanguages: ALIBABA_RECOGNITION_SOURCES }
-      : PROVIDER_CAPABILITIES.alibabaCloud;
-  // The experimental route has a deliberately fixed catalog. Do not reuse
-  // an ASR + MT snapshot stamped before the mode switch.
-  if (profile && usesAlibabaRealtime(profile)) return fallback;
+    : PROVIDER_CAPABILITIES.openAIRealtime;
   const native = settings.languageCapabilities;
   // A profile can retain its ID while changing providers or text destinations.
   // Never borrow options stamped for a different route/target or stale profile.
@@ -270,7 +208,6 @@ function capabilitiesForSettings(
     native.targetLanguage === target &&
     (profile.provider !== "xAIRealtime" || (native.xaiSpeechMode ?? "voice") === (profile.xaiSpeechMode ?? "voice")) &&
     (!supportsSpeechTranslationMode(profile.provider) || (native.speechTranslationMode ?? "simultaneous") === (profile.speechTranslationMode ?? "simultaneous")) &&
-    (profile.provider !== "alibabaCloud" || textTranslationForProfile(profile) !== "followService" || (native.qwenMtModel ?? "lite") === (profile.qwenMtModel ?? "lite")) &&
     Array.isArray(native.sourceLanguages) && (profile.provider === "appleSpeech" || appleTranslation || native.sourceLanguages.length > 0) &&
     Array.isArray(native.targetLanguages) && native.targetLanguages.length > 0 &&
     native.sourceLanguages.every((code) => SOURCE_CODES.has(code) && ((profile.provider !== "appleSpeech" && (!appleTranslation || target === "original")) || code !== "auto")) &&
@@ -295,12 +232,6 @@ export function targetLanguagesForSettings(
   settings: LanguageSettings & Pick<SettingsSnapshot, "sourceLanguage">,
 ): readonly TargetLanguage[] {
   const targetLanguages = capabilitiesForSettings(settings).targetLanguages;
-  const provider = activeServiceProfile(settings)?.provider;
-  if (provider === "tencentCloud" || provider === "volcanoEngine") {
-    const pairs: Readonly<Record<string, readonly string[]>> = languageCatalogs[provider].targetsBySource;
-    const supported = pairs[settings.sourceLanguage];
-    return supported ? supported as readonly TargetLanguage[] : targetLanguages;
-  }
   if (
     settings.sourceLanguage === "auto" ||
     targetLanguages.includes("original")

@@ -12,7 +12,7 @@ changes from either WebView; native clicks toggle under the shared mutation
 guard before applying and persisting the new policy.
 
 The native command allows Dock changes from settings and the tray panel only.
-Keep history retention, audio recording, capture device, and proxy changes
+Keep history retention, audio recording and capture device changes
 settings-only; combining one with a Dock change from the tray is still rejected.
 Other platforms retain the native unsupported-preference rejection and do not
 render the control. Reuse native Dock policy application and rollback without

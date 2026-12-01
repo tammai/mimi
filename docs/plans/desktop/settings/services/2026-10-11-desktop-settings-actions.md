@@ -11,8 +11,8 @@ Make repeated service setup easier without adding a second configuration flow.
   the existing 20-profile limit and stopped-session mutation guard on both sides.
   Validate before writing; if private storage or catalog persistence fails,
   remove only the new copy's slots and preserve the original configuration.
-- Add explicitly enabled copy actions to nonsecret name, endpoint, model and
-  proxy fields. Copy the visible value, including an unsaved draft; empty fields
+- Add explicitly enabled copy actions to nonsecret name, endpoint and model
+  fields. Copy the visible value, including an unsaved draft; empty fields
   cannot copy their placeholder. Secret inputs never opt in, including when
   revealed. Use native clipboard access and the shared transient toast.
 - Expose Use, Edit, Copy and Delete on every list row with short visible labels.

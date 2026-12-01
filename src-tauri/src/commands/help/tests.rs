@@ -3,45 +3,6 @@
 use super::*;
 
 #[test]
-fn alibaba_setup_pages_reject_arbitrary_urls() {
-    for (value, expected) in [
-        (
-            "guide",
-            "https://help.aliyun.com/zh/model-studio/qwen3-5-livetranslate-flash-realtime",
-        ),
-        (
-            "apiKey",
-            "https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key",
-        ),
-        (
-            "workspace",
-            "https://bailian.console.aliyun.com/cn-beijing/settings/workspace",
-        ),
-    ] {
-        let page: AlibabaSetupPage = serde_json::from_value(serde_json::json!(value)).unwrap();
-        assert_eq!(page.url(), expected);
-    }
-    for value in ["https://example.com", "file:///tmp/test", "ApiKey", ""] {
-        assert!(serde_json::from_value::<AlibabaSetupPage>(serde_json::json!(value)).is_err());
-    }
-}
-
-#[test]
-fn tencent_setup_pages_reject_arbitrary_urls() {
-    for (value, expected) in [
-        ("account", "https://console.cloud.tencent.com/developer"),
-        ("apiKey", "https://console.cloud.tencent.com/cam/capi"),
-        ("asr", "https://console.cloud.tencent.com/asr"),
-    ] {
-        let page: TencentSetupPage = serde_json::from_value(serde_json::json!(value)).unwrap();
-        assert_eq!(page.url(), expected);
-    }
-    for value in ["https://example.com", "file:///tmp/test", "Account", ""] {
-        assert!(serde_json::from_value::<TencentSetupPage>(serde_json::json!(value)).is_err());
-    }
-}
-
-#[test]
 fn text_setup_pages_resolve_only_catalog_destinations() {
     assert_eq!(
         text_translation_setup_url("openai", TextTranslationSetupPage::ApiKey),
@@ -89,15 +50,7 @@ fn text_setup_pages_resolve_only_catalog_destinations() {
 fn service_setup_pages_keep_speech_and_text_products_separate() {
     for (id, expected) in [
         ("openAIRealtime", "https://platform.openai.com/api-keys"),
-        (
-            "volcanoEngine",
-            "https://console.volcengine.com/speech/new/setting/apikeys?projectName=default",
-        ),
-        (
-            "baiduTranslate",
-            "https://console.bce.baidu.com/ai-engine/machinetranslation/overview/index",
-        ),
-        ("tencentCloud", "https://console.cloud.tencent.com/cam/capi"),
+        ("googleGeminiLive", "https://aistudio.google.com/apikey"),
     ] {
         assert_eq!(
             catalog_setup_url("serviceSetups", id, TextTranslationSetupPage::ApiKey),
@@ -110,6 +63,9 @@ fn service_setup_pages_keep_speech_and_text_products_separate() {
         "openAIRealtime/../",
         "appleSpeech",
         "customOpenAIASR",
+        "volcanoEngine",
+        "baiduTranslate",
+        "tencentCloud",
         "",
     ] {
         assert_eq!(

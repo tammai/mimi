@@ -29,9 +29,6 @@ export function translationService(
   if (!profile) return null;
 
   const route = textTranslationForProfile(profile);
-  // Legacy DeepLX profiles use Alibaba recognition plus independent DeepLX
-  // translation; DeepLX must never be presented as a speech recognizer.
-  const speechProvider = profile.provider === "deepLX" ? "alibabaCloud" : profile.provider;
   const speechLabel = speechRecognitionDisplayName(profile);
   const originalOnly = settings.targetLanguage === "original"
     || (isIndependentAsrProfile(profile) && route === "followService");
@@ -39,7 +36,7 @@ export function translationService(
   const sameXai = profile.provider === "xAIRealtime" && route === "xAI";
   const stages: OverlayServiceStage[] = [{
     role: !originalOnly && (route === "followService" || sameXai) ? "combined" : "recognition",
-    provider: speechProvider,
+    provider: profile.provider,
     label: speechLabel,
   }];
   // Matching names or compatible protocols do not establish that two

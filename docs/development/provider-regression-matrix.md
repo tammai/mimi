@@ -1,5 +1,7 @@
 # Provider eligibility and regression matrix
 
+> This fork has removed the Android app and the Alibaba, Volcano Engine, Tencent and Baidu services. Their rows below are historical evidence only.
+
 Official eligibility checked on 2026-10-05 against Mimi's implemented APIs in
 [`core/protocols`](../../src-tauri/src/core/protocols) and
 [`clients`](../../src-tauri/src/clients). Published offers are not proof that an

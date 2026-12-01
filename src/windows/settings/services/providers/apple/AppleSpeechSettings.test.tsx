@@ -15,7 +15,7 @@ vi.mock("../../../../../lib/ipc", async importOriginal => ({
   getAppleTranslationStatus: vi.fn(),
   getAppleTranslationSupport: vi.fn(),
 }));
-vi.mock("../../credentials/SpeechAndTextCredentialEditor", () => ({
+vi.mock("../../credentials/TextTranslationEditor", () => ({
   TextTranslationEditor: ({ disabled, sourceLanguage, textConnectionCheck }: { disabled: boolean; sourceLanguage: SourceLanguage; textConnectionCheck?: unknown }) =>
     <div data-testid="translation-editor" aria-disabled={disabled} data-source-language={sourceLanguage} data-text-check={textConnectionCheck ? "available" : "unavailable"} />,
 }));
@@ -70,7 +70,7 @@ async function choose(source: SourceLanguage, label = I18N.settings.sourceLangua
   await act(async () => choice.click());
 }
 
-it.each(["en", "zh", "ja"] as const)("keeps one coherent recognition selector and a collapsed guide in %s", async locale => {
+it.each(["en", "ja"] as const)("keeps one coherent recognition selector and a collapsed guide in %s", async locale => {
   setStoredUiLanguage(locale);
   await render();
   const section = host.querySelector<HTMLElement>("#apple-speech-resources")!;

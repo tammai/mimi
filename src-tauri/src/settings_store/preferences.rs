@@ -10,7 +10,6 @@ use crate::core::models::{
     SourceLanguage, SubtitleBackgroundColor, SubtitleColor, SubtitleDisplayMode, TargetLanguage,
     TranslationMode,
 };
-use crate::core::services::network_proxy::ProxyConfig;
 use crate::core::services::provider::{
     ProviderKind, ProviderPreferences, ServiceProfile, TextTranslation,
 };
@@ -97,14 +96,13 @@ pub struct Preferences {
     pub system_audio_target: crate::core::audio::system_audio_target::SystemAudioTarget,
     /// macOS Dock/Cmd-Tab presence. Missing preferences show Mimi in the Dock.
     pub show_in_dock: bool,
-    pub network_proxy: ProxyConfig,
 }
 
 impl Default for Preferences {
     fn default() -> Self {
         Self {
             source_language: SourceLanguage::Automatic,
-            target_language: TargetLanguage::SimplifiedChinese,
+            target_language: TargetLanguage::Vietnamese,
             translation_mode: TranslationMode::Turbo,
             font_size: DEFAULT_FONT_SIZE,
             subtitle_font_family: String::new(),
@@ -133,7 +131,6 @@ impl Default for Preferences {
             windows_audio_source: String::new(),
             system_audio_target: Default::default(),
             show_in_dock: true,
-            network_proxy: ProxyConfig::default(),
         }
     }
 }
@@ -264,10 +261,6 @@ impl SettingsStore {
         next.subtitle_background_opacity = next.subtitle_background_opacity.min(100);
         next.visible_subtitle_count = clamp_visible_subtitle_count(next.visible_subtitle_count);
         next.subtitle_font_family = normalize_family_name(&next.subtitle_font_family)?.to_owned();
-        next.network_proxy = next
-            .network_proxy
-            .validate()
-            .map_err(|error| error.to_string())?;
         self.write_preferences_value(&next, write)?;
         *current = next;
         Ok(())

@@ -79,7 +79,7 @@ at 48 kHz through a native MEDIA AudioTrack; capture used the production path
 and discarded the resampled 16 kHz PCM after counting it.
 
 The final run passed all ten checkpoints in the
-[content-free report](../../../screenshots/platform-capture/android-api35-results.json).
+content-free report (removed; see Git history).
 The first permitted tone produced 51 nonzero chunks and `AUDIO`; zero media then
 produced 54 zero chunks and `SILENT`, with the actual static no-sound hint visible.
 Restoring the tone returned to `AUDIO` and removed that hint. The

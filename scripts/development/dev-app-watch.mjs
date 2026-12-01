@@ -13,7 +13,7 @@ export async function startFrontendServer() {
     configFile: resolve(projectDirectory, "config/vite.config.ts"),
     root: projectDirectory,
     envDir: false,
-    // QA fixtures and old Android reports are not application entry points.
+    // QA fixtures and reports are not application entry points.
     optimizeDeps: { entries: ["index.html"] },
     server: {
       host: "127.0.0.1",
@@ -21,7 +21,7 @@ export async function startFrontendServer() {
       strictPort: true,
       ws: { protocol: "ws", host: "127.0.0.1", port: 1420 },
       watch: {
-        ignored: ["**/src-tauri/**", "**/android/**", "**/.cargo-home/**", "**/.npm-cache/**"],
+        ignored: ["**/src-tauri/**", "**/.cargo-home/**", "**/.npm-cache/**"],
       },
     },
   });

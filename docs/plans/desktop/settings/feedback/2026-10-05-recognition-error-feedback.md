@@ -14,7 +14,7 @@ retry. This left a configuration failure looking like a transient connection fau
 - Map Audio3's exact fixed transport/timeout labels to localized speech-connection
   guidance, including checking that a local service is started. These labels survive
   the recognition/translation adapter unchanged; unknown native errors remain hidden.
-  Preserve retry without claiming a specific TCP, TLS or proxy cause.
+  Preserve retry without claiming a specific TCP or TLS cause.
 - Treat fixed authentication/unsupported-language and setup request errors as
   requiring user action, including during an existing reconnect loop. Runtime
   generic CLIENT_ERROR remains retryable because it may represent queue overload.

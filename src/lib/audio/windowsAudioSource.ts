@@ -44,19 +44,6 @@ export function sameAudioSourceSnapshot(before: AudioSourceSnapshot | null, afte
 
 const copy = {
   en: SUPPLEMENTAL_EN.windowsAudioSource_copy,
-  zh: {
-    title: "输出设备", system: "跟随系统", unavailable: "不可用的输出设备",
-    communications: "跟随通信设备（通话耳机）",
-    multimedia: "跟随媒体设备",
-    audible: "跟随当前有声音的设备",
-    help: "选择应用实际播放声音的耳机或扬声器。",
-    stop: "更换声音来源前，请先停止字幕。",
-    missing: "此输出设备不可用，请选择其他声音来源。",
-    receiving: "收到声音", silent: "已采到声音数据，但当前没有明显声音。请播放声音，或检查应用的声音输出。",
-    noData: "暂未采到声音数据。请播放声音并检查所选声音来源。",
-    idle: "开启字幕并播放声音，即可检查是否收到声音。",
-    failed: "无法加载声音输出设备，请重新打开设置。",
-  },
   ja: {
     title: "出力デバイス", system: "システムに合わせる", unavailable: "利用できない出力先",
     communications: "通信デバイスに合わせる（通話用ヘッドセット）",

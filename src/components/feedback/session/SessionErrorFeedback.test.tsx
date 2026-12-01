@@ -2,10 +2,9 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi, type Mock } from "vitest";
-import { audio3ErrorMessage, audio3ErrorSummary } from "../../../lib/providers/audio3Errors";
 import type { OverlayControlMode } from "../../../lib/ipc";
 import { localizedSessionErrorSummary } from "../../../lib/session/sessionErrorPresentation";
-import { diagnosticCopy } from "../../../lib/providers/connectionDiagnostics";
+import { credentialErrorMessage, diagnosticCopy } from "../../../lib/providers/connectionDiagnostics";
 import { I18N, setStoredUiLanguage } from "../../../lib/i18n";
 import { useStore } from "../../../lib/store";
 import { OverlayWindow } from "../../../windows/overlay/OverlayWindow";
@@ -41,8 +40,10 @@ vi.mock("../../../windows/overlay/timeline/Timeline", () => ({ Timeline: ({ bloc
   <div data-testid="retained-subtitles">{blocks.map(block => block.source).join(" ")}</div> }));
 
 const initial = useStore.getState();
-const unsupportedLanguage = "audio3_error.setup.unsupported_language.UNSUPPORTED_LANGUAGE";
-const timeout = "audio3_error.recognition.timeout.LOCAL_TIMEOUT";
+const unsupportedLanguage = "gemini_transcribe_language_unsupported";
+const timeout = "gemini_transcribe_setup_timeout";
+const errorMessage = (label: string) => credentialErrorMessage(label)!;
+const errorSummary = (label: string) => localizedSessionErrorSummary(errorMessage(label));
 const surfaces = ["overlay", "history", "immersive", "collapsed", "locked", "control", "settings", "compact-settings"] as const;
 type Surface = typeof surfaces[number];
 const isOverlaySurface = (surface: Surface) => ["overlay", "history", "immersive", "collapsed", "locked"].includes(surface);
@@ -63,7 +64,7 @@ beforeEach(() => {
   useStore.setState({ ...initial, start, showSettings, setOverlayCollapsed,
     settings: { ...initial.settings, pulseAnimation: false, subtitleAnimation: false, subtitleDisplayMode: "original",
       activeProfileId: "custom", targetLanguage: "original", sourceLanguage: "ja",
-      profiles: [{ id: "custom", provider: "customDashScopeASR", name: "Speech fixture", credentialState: "present" }] },
+      profiles: [{ id: "custom", provider: "customOpenAIASR", name: "Speech fixture", credentialState: "present" }] },
     session: { ...initial.session, isActive: false, isPaused: false, status: { kind: "error", message: unsupportedLanguage } },
   }, true);
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
@@ -96,13 +97,13 @@ const feedback = () => host.querySelector<HTMLElement>(".session-error-feedback"
 const configure = () => feedback().querySelector<HTMLButtonElement>("button")!;
 const toolbarButtons = () => [...host.querySelectorAll<HTMLButtonElement>(".overlay-action-strip button")];
 
-it.each(["zh", "en", "ja"] as const)("keeps localized unsupported-language causes and configuration actions visible on every surface in %s", async language => {
+it.each(["en", "ja"] as const)("keeps localized unsupported-language causes and configuration actions visible on every surface in %s", async language => {
   setStoredUiLanguage(language);
   for (const surface of surfaces) {
     await act(async () => root.render(null));
     await mount(surface);
     expect(feedback().getAttribute("role")).toBe("alert");
-    expect(feedback().querySelector("p")?.textContent).toBe(isOverlaySurface(surface) ? audio3ErrorSummary(unsupportedLanguage) : audio3ErrorMessage(unsupportedLanguage));
+    expect(feedback().querySelector("p")?.textContent).toBe(isOverlaySurface(surface) ? errorSummary(unsupportedLanguage) : errorMessage(unsupportedLanguage));
     expect(feedback().closest('[aria-hidden="true"], [role="tooltip"]')).toBeNull();
     expect(host.textContent).not.toContain(unsupportedLanguage);
     expect(configure().textContent).toBe(I18N.settings.openSpeechSettings);
@@ -141,7 +142,7 @@ it.each(["overlay", "control", "settings", "compact-settings"] as const)("retain
   await mount(surface);
   const retry = [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === I18N.settings.sessionRetry)!;
   expect(retry).toBeDefined();
-  expect(feedback().querySelector("p")?.textContent).toBe(isOverlaySurface(surface) ? audio3ErrorSummary(timeout) : audio3ErrorMessage(timeout));
+  expect(feedback().querySelector("p")?.textContent).toBe(isOverlaySurface(surface) ? errorSummary(timeout) : errorMessage(timeout));
   await act(async () => retry.click());
   expect(start).toHaveBeenCalledOnce();
   expect(showSettings).not.toHaveBeenCalled();
@@ -157,7 +158,7 @@ it.each(["overlay", "control"] as const)("guards configuration actions and sanit
   await act(async () => reject(new Error("private rejected settings action")));
   expect(configure().disabled).toBe(false);
   expect(host.textContent).not.toContain("private rejected settings action");
-  expect(feedback().querySelector("p")?.textContent).toBe(isOverlaySurface(surface) ? audio3ErrorSummary(unsupportedLanguage) : audio3ErrorMessage(unsupportedLanguage));
+  expect(feedback().querySelector("p")?.textContent).toBe(isOverlaySurface(surface) ? errorSummary(unsupportedLanguage) : errorMessage(unsupportedLanguage));
   await act(async () => configure().click());
   expect(showSettings).toHaveBeenCalledTimes(2);
 });
@@ -177,9 +178,9 @@ it.each(["overlay", "control", "settings", "compact-settings"] as const)("never 
   expect(host.textContent).not.toMatch(/provider-private-text|synthetic-key/);
 });
 
-it.each(["zh", "en", "ja"] as const)("shows an Audio3 startup transport cause and usable retry across surfaces in %s", async language => {
+it.each(["en", "ja"] as const)("shows a speech startup transport cause and usable retry across surfaces in %s", async language => {
   setStoredUiLanguage(language);
-  const error = "The speech recognition transport failed.";
+  const error = "gemini_transcribe_unreachable";
   useStore.setState(state => ({ session: { ...state.session, status: { kind: "error", message: error } } }));
   for (const surface of surfaces) {
     await act(async () => root.render(null));
@@ -229,13 +230,13 @@ it.each(["overlay", "history", "immersive", "collapsed", "locked"] as const)("ke
   }
 });
 
-it.each(["zh", "en", "ja"] as const)("assigns detailed %s recovery to the open overlay control panel", async language => {
+it.each(["en", "ja"] as const)("assigns detailed %s recovery to the open overlay control panel", async language => {
   setStoredUiLanguage(language);
   native.enabled = true;
   useStore.setState(state => ({ session: { ...state.session, status: { kind: "error", message: timeout } } }));
   await mount("overlay");
-  const summary = audio3ErrorSummary(timeout);
-  const fullMessage = audio3ErrorMessage(timeout);
+  const summary = errorSummary(timeout);
+  const fullMessage = errorMessage(timeout);
   expect(feedback().querySelector("p")?.textContent).toBe(summary);
   expect(feedback().querySelectorAll("button")).toHaveLength(1);
   expect(feedback().querySelector("button")?.textContent).toBe(I18N.settings.sessionRetry);
@@ -271,7 +272,7 @@ it.each(["zh", "en", "ja"] as const)("assigns detailed %s recovery to the open o
 });
 
 
-it.each(["zh", "en", "ja"] as const)("opens Apple resources instead of retrying missing resources across %s surfaces", async language => {
+it.each(["en", "ja"] as const)("opens Apple resources instead of retrying missing resources across %s surfaces", async language => {
   setStoredUiLanguage(language);
   useStore.setState(state => ({
     settings: { ...state.settings, activeProfileId: "apple", profiles: [{ id: "apple", provider: "appleSpeech", name: "Apple Speech", credentialState: "missing" }] },
@@ -349,7 +350,7 @@ it.each(["control"] as const)("shows the compact resource entry only for Apple a
 });
 
 
-it.each(["en", "zh", "ja"] as const)("opens service settings for fixed authentication and configuration failures across %s surfaces", async language => {
+it.each(["en", "ja"] as const)("opens service settings for fixed authentication and configuration failures across %s surfaces", async language => {
   setStoredUiLanguage(language);
   const labels = diagnosticCopy();
   for (const [error, message] of [
@@ -361,7 +362,7 @@ it.each(["en", "zh", "ja"] as const)("opens service settings for fixed authentic
     ["text_translation_credentials_missing", labels.missing],
     ["Add a Google Gemini API key in Settings.", labels.missing],
     ["Enter a valid Azure OpenAI resource endpoint in Settings.", labels.reasons.invalidConfiguration],
-    ["Baidu realtime translation requires an explicit supported source language.", I18N.settings.languageSwitchUnsupported],
+    ["OpenAI Realtime Translation requires a translated output language.", I18N.settings.languageSwitchUnsupported],
   ]) {
     for (const surface of surfaces) {
       await act(async () => root.render(null));
@@ -385,12 +386,11 @@ it.each(["en", "zh", "ja"] as const)("opens service settings for fixed authentic
   }
 });
 
-it.each(["en", "zh", "ja"] as const)("retains retry for built-in timeouts and unclassified rejections across %s surfaces", async language => {
+it.each(["en", "ja"] as const)("retains retry for built-in timeouts and unclassified rejections across %s surfaces", async language => {
   setStoredUiLanguage(language);
   for (const error of [
     "Gemini Live Translation did not confirm the session configuration in time.",
-    "Baidu realtime translation rejected the session configuration.",
-    "Baidu realtime translation rejected the session configuration (code 31003).",
+    "OpenAI Realtime Translation rejected the session configuration.",
   ]) {
     for (const surface of ["overlay", "control", "settings", "compact-settings"] as const) {
       await act(async () => root.render(null));

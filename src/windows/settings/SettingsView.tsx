@@ -22,7 +22,7 @@ import { SubtitleColorControl } from "./appearance/SubtitleColorControl";
 import { ServiceProfiles } from "./services/ServiceProfiles";
 import { SupportDiagnostics } from "./support/SupportDiagnostics";
 import { SessionExport } from "./history/SessionExport";
-import { SoftwareUpdate } from "./updates/SoftwareUpdate";
+import { AppReleases } from "./releases/AppReleases";
 import { useSettingsTheme } from "./appearance/useSettingsTheme";
 import { DockPreference } from "./appearance/DockPreference";
 import { AppearancePicker } from "./appearance/AppearancePicker";
@@ -570,7 +570,7 @@ export function SettingsView() {
 
                 <DockPreference />
 
-                <SoftwareUpdate active={activeCategory === "general"} />
+                <AppReleases />
               </SettingsSection>
               <SettingsSection id="advanced-settings" title={I18N.settings.advancedTitle}>
                 <SettingsRow label={I18N.settings.diagnosticsTitle}>
@@ -643,7 +643,6 @@ function settingsCategoryFromHash(hash: string): SettingsCategory | null {
     case "translation-languages":
     case CATEGORY_SECTION_IDS.voice:
       return "voice";
-    case "network-proxy":
     case CATEGORY_SECTION_IDS.service:
       return "service";
     case CATEGORY_SECTION_IDS.general:

@@ -9,17 +9,13 @@ import {
   isIndependentAsrProfile,
   subtitlePreferencesChanged,
   textTranslationForProfile,
-  usesAlibabaRealtime,
 } from "../../../lib/providers/providerCapabilities";
 import { speechLanguageGuidance } from "../../../lib/providers/speechLanguageGuidance";
 import { useStore } from "../../../lib/store";
 import type {
-  AlibabaRealtimeMode,
-  NetworkProxyConfig,
   ProfileLanguagePreset,
   ProfileOptionsDraft,
   ProviderCredentialsInput,
-  QwenMTModel,
   ServiceProfile,
   ServiceProvider,
   SessionStateEvent,
@@ -41,7 +37,7 @@ import { useAppleSpeechSupport } from "./providers/apple/useAppleSpeechSupport";
 import { ServiceProfileEditor, type ServiceProfileFeedback } from "./ServiceProfileEditor";
 import { ServiceProfileList } from "./ServiceProfileList";
 
-type PendingAction = "duplicate" | "create" | "select" | "delete" | "save-key" | "save-model" | "delete-key" | "test-connection" | "save-proxy" | "save-languages" | "switch-language" | "prepare-resource" | "prepare-apple-translation" | null;
+type PendingAction = "duplicate" | "create" | "select" | "delete" | "save-key" | "save-model" | "delete-key" | "test-connection" | "save-languages" | "switch-language" | "prepare-resource" | "prepare-apple-translation" | null;
 type PendingConfirmation =
   | { kind: "profile"; profileId: string; name: string }
   | { kind: "credential"; profileId: string }
@@ -78,7 +74,6 @@ export function ServiceProfiles({
   const initialize = useStore((state) => state.init);
   const apple = useAppleSpeechSupport(visible);
   const canUseProfile = (profile: ServiceProfile) => {
-    if (usesAlibabaRealtime(profile) && !profile.alibabaWorkspaceId?.trim()) return false;
     return profile.provider === "appleSpeech"
       ? apple.support?.available === true
       : credentialStateForTarget(profile, profile.languagePreset?.targetLanguage ?? settings.targetLanguage) === "present";
@@ -328,45 +323,12 @@ export function ServiceProfiles({
   const handleSaveRecognitionName = (profileId: string, name: string) =>
     updateProfile(profileId, undefined, { speechRecognitionName: name });
 
-  const handleSaveAlibabaRealtime = async (
-    profileId: string,
-    mode: AlibabaRealtimeMode,
-    workspaceId: string,
-    savedMessage: string,
-  ) => {
-    const notify = beginToast();
-    await runProfileMutation(
-      "save-model",
-      () => updateProfile(profileId, undefined, { alibabaRealtimeMode: mode, alibabaWorkspaceId: workspaceId }),
-      {
-        invalidate: { profileId },
-        onSuccess: () => notify(savedMessage),
-      },
-    );
-  };
-
-  const handleSaveQwenMtModel = async (profileId: string, model: QwenMTModel) => {
-    await runProfileMutation(
-      "save-model",
-      () => updateProfile(profileId, undefined, { qwenMtModel: model }),
-      { invalidate: { profileId, stage: "text" } },
-    );
-  };
-
   const handleSaveSpeechOptions = (profileId: string, options: ProfileOptionsDraft) =>
     runProfileMutation(
       "save-model",
       () => updateProfile(profileId, undefined, options),
       { invalidate: { profileId } },
     );
-
-  const handleSaveProxy = async (profile: ServiceProfile, stage: "speech" | "text", config: NetworkProxyConfig) => {
-    await runProfileMutation(
-      "save-proxy",
-      () => updateProfile(profile.id, undefined, stage === "speech" ? { speechNetworkProxy: config } : { textNetworkProxy: config }),
-      { blockedError: "network_proxy_change_requires_stop", invalidate: { profileId: profile.id, stage } },
-    );
-  };
 
   const handleSaveLanguagePreset = (profileId: string, preset: ProfileLanguagePreset | null) =>
     runProfileMutation("save-languages", () => updateProfile(profileId, undefined, { languagePreset: preset }));
@@ -457,8 +419,7 @@ export function ServiceProfiles({
     } else if ((credentials.kind === "apiKey" || credentials.kind === "azureOpenAI")
       && selectedProfile && isIndependentAsrProfile(selectedProfile)) {
       stage = "speech";
-    } else if (credentials.kind === "alibabaTranslation"
-      && (isIndependentAsrProfile(selectedProfile!) || !credentials.apiKey.trim())) {
+    } else if (credentials.kind === "textTranslation") {
       stage = "text";
     }
     invalidateProfileCheck(profileId, stage);
@@ -470,8 +431,8 @@ export function ServiceProfiles({
         : saveAndSelectProfile(profileId, credentials, saveProfileCredentials, selectProfile),
       (snapshot) => {
         const preferencesAdjusted = subtitlePreferencesChanged(settings, snapshot);
-        const localTextConfiguration = credentials.kind === "alibabaTranslation"
-          && credentials.textTranslation === "apple" && !credentials.apiKey.trim();
+        const localTextConfiguration = credentials.kind === "textTranslation"
+          && credentials.textTranslation === "apple";
         return {
           tone: preferencesAdjusted ? "info" : "success",
           message: preferencesAdjusted ? I18N.settings.profileSelectedWithAdjustments
@@ -519,7 +480,7 @@ export function ServiceProfiles({
   const renderConnectionCheck = (profile: ServiceProfile, stage?: ConnectionCheckStage, draft?: ProviderCredentialsInput | null, sourceLanguage?: SourceLanguage) => {
     const key = stage ?? "combined";
     const outcome = diagnostics[key];
-    const context = JSON.stringify([profile.provider, textTranslationForProfile(profile), profile.alibabaRealtimeMode ?? "disabled", profile.alibabaWorkspaceId ?? "", profile.xaiSpeechMode ?? "voice", profile.speechTranslationMode ?? "simultaneous", sourceLanguage ?? settings.sourceLanguage,
+    const context = JSON.stringify([profile.provider, textTranslationForProfile(profile), profile.xaiSpeechMode ?? "voice", profile.speechTranslationMode ?? "simultaneous", sourceLanguage ?? settings.sourceLanguage,
       stage === "speech" ? null : settings.targetLanguage]);
     return (
       <DraftConnectionCheck
@@ -528,7 +489,7 @@ export function ServiceProfiles({
         context={context}
         outcome={outcome?.profileId === profile.id ? outcome : undefined}
         pending={pendingCheckStage === key}
-        disabled={mutationsDisabled || (usesAlibabaRealtime(profile) && !profile.alibabaWorkspaceId?.trim()) || (profile.provider === "appleSpeech" && stage === "speech" && apple.loading)}
+        disabled={mutationsDisabled || (profile.provider === "appleSpeech" && stage === "speech" && apple.loading)}
         onCheck={input => { if (draft !== null) handleConnectionCheck(input, stage, draft, sourceLanguage); }}
         label={stage === "text" ? I18N.settings.checkTextTranslation : stage === "speech" ? I18N.settings.checkSpeechRecognition : undefined}
       />
@@ -585,8 +546,6 @@ export function ServiceProfiles({
               onRename={handleRename}
               onSaveTranslationName={handleSaveTranslationName}
               onSaveRecognitionName={handleSaveRecognitionName}
-              onSaveAlibabaRealtime={handleSaveAlibabaRealtime}
-              onSaveQwenMtModel={handleSaveQwenMtModel}
               onSaveSpeechOptions={handleSaveSpeechOptions}
               onSaveCredential={handleSaveCredential}
               onRequestCredentialDelete={requestCredentialDelete}
@@ -594,7 +553,6 @@ export function ServiceProfiles({
               onCancelCredentialDelete={() => setPendingConfirmation(null)}
               onSaveSpeechLanguages={handleSaveSpeechLanguages}
               onSaveLanguagePreset={handleSaveLanguagePreset}
-              onSaveProxy={handleSaveProxy}
               onDuplicate={(profile) => void handleDuplicate(profile)}
               onRequestDelete={requestProfileDelete}
               onPrepareResourceBusyChange={(profileId, busy) => {

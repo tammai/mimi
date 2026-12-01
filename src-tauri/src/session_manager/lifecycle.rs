@@ -28,7 +28,7 @@ use crate::core::diagnostics::support_diagnostics::{
 use crate::core::lifecycle::mt_budget::MTBudgetScope;
 use crate::core::lifecycle::session::TranslationSessionController;
 use crate::core::models::SessionStatus;
-use crate::core::protocols::realtime::live_translate::LiveTranslateServerEvent;
+use crate::core::protocols::realtime::server_event::RealtimeServerEvent;
 use crate::core::services::configuration::LiveTranslationConfiguration;
 use crate::core::services::provider::ProviderKind;
 use crate::pipeline_log;
@@ -54,14 +54,13 @@ pub(super) fn apply_establish_failure_state(
 /// These fixed application errors cannot improve through automatic reconnect.
 /// Starting again is an explicit user action after authorization or system stop.
 pub(super) fn configuration_failure_requires_repair(error: &str) -> bool {
-    crate::core::protocols::recognition::audio3::failure_requires_configuration(error)
-        || matches!(
-            error,
-            "apple_translation_unavailable"
-                | "apple_translation_assets_missing"
-                | "apple_translation_language_unsupported"
-                | "apple_translation_invalid_input"
-        )
+    matches!(
+        error,
+        "apple_translation_unavailable"
+            | "apple_translation_assets_missing"
+            | "apple_translation_language_unsupported"
+            | "apple_translation_invalid_input"
+    )
 }
 
 pub(super) fn session_error_requires_user_action(error: &str) -> bool {
@@ -71,15 +70,12 @@ pub(super) fn session_error_requires_user_action(error: &str) -> bool {
             "System audio capture permission was denied."
                 | "Microphone capture permission was denied."
                 | "System audio capture was stopped by the user."
-                | "alibaba_realtime_provider_error"
                 | "openai_realtime_provider_error"
                 | "openai_realtime_setup_expired"
                 | "openai_realtime_rate_limited"
                 | "openai_realtime_service_error"
                 | "xai_realtime_provider_error"
                 | "gemini_live_provider_error"
-                | "baidu_realtime_provider_error"
-                | "audio3_provider_error"
         )
 }
 
@@ -642,7 +638,7 @@ impl SessionManager {
                         // Use the same generation-bound provider lane as the
                         // recognition reader, including permanent failures.
                         if audio_error_events
-                            .send(LiveTranslateServerEvent::Error {
+                            .send(RealtimeServerEvent::Error {
                                 code: label.into(),
                                 message: label.into(),
                             })

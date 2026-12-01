@@ -16,19 +16,6 @@ import "./support-diagnostics.css";
 
 const copy = {
   en: SUPPLEMENTAL_EN.SupportDiagnostics_copy,
-  zh: {
-    title: "诊断", copy: "复制诊断信息", issue: "GitHub 反馈",
-    refresh: "刷新诊断", refreshing: "正在准备诊断信息…", refreshed: "诊断信息已刷新。",
-    status: "字幕状态", lastError: "最近错误", recent: "最近事件", sinceStart: "距应用启动", noEvents: "还没有事件",
-    failures: { recognition: "语音识别失败", unknown: "未分类错误", configuration: "需要调整配置", authentication: "身份验证失败", credential_storage: "凭据存储不可用", device_unavailable: "声音输出不可用", timeout: "服务超时", request_rejected: "请求被拒绝", service_error: "服务不可用", rate_limit: "服务限流", backlog: "处理速度落后", transport: "连接中断", stopped: "音频捕获停止", processing: "音频处理失败", size_limit: "字幕响应过长" },
-    lifecycle: { start_requested: "请求启动", start_busy: "启动处理中", start_already_active: "已在运行", start_superseded: "启动已取消", stop_requested: "请求停止", pause_requested: "请求暂停", resume_requested: "请求继续" },
-    recovery: { retrying: "正在重连", recovered: "连接已恢复", retries_exhausted: "自动重试次数已用尽", user_stopped: "用户已停止" },
-    copied: "复制成功", failed: "复制失败，请重试或手动复制下方文字。",
-    prepareFailed: "暂时无法准备诊断信息，请重试。",
-    opened: "已打开 GitHub。请检查内容、描述问题后再提交。",
-    paste: "已打开 GitHub。请先复制诊断信息，再粘贴到反馈正文后提交。",
-    openFailed: "暂时无法打开 GitHub，请复制诊断信息并前往 Mimi 仓库。", preview: "原始诊断数据",
-  },
   ja: {
     title: "診断", copy: "診断情報をコピー", issue: "GitHub で報告",
     refresh: "診断を更新", refreshing: "診断情報を準備中…", refreshed: "診断情報を更新しました。",
@@ -62,7 +49,7 @@ function statusLabel(status: DiagnosticStatus): string {
   }[status];
 }
 
-function failureLabel(category: DiagnosticFailureCategory, text: typeof copy.en | typeof copy.zh | typeof copy.ja, added: DiagnosticsCopy, code?: string): string {
+function failureLabel(category: DiagnosticFailureCategory, text: typeof copy.en | typeof copy.ja, added: DiagnosticsCopy, code?: string): string {
   if (code) {
     const message = openAIRealtimeErrorMessage(code);
     if (message) return message;
@@ -74,7 +61,7 @@ function failureLabel(category: DiagnosticFailureCategory, text: typeof copy.en 
   return text.failures[category];
 }
 
-function eventLabel(event: DiagnosticSummaryEvent, text: typeof copy.en | typeof copy.zh | typeof copy.ja, added: DiagnosticsCopy): string {
+function eventLabel(event: DiagnosticSummaryEvent, text: typeof copy.en | typeof copy.ja, added: DiagnosticsCopy): string {
   switch (event.kind) {
     case "status": return statusLabel(event.status);
     case "lifecycle": return text.lifecycle[event.action];

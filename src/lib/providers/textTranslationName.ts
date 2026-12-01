@@ -8,6 +8,6 @@ export function defaultTextTranslationName(route: Exclude<TextTranslation, "foll
 }
 
 export function textTranslationDisplayName(profile: ServiceProfile, route = textTranslationForProfile(profile)): string {
-  if (route === "followService") return providerDisplayName(profile.provider === "deepLX" ? "alibabaCloud" : profile.provider);
+  if (route === "followService") return providerDisplayName(profile.provider);
   return profile.textTranslationNames?.[route]?.trim() || defaultTextTranslationName(route);
 }

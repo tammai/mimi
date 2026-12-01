@@ -42,7 +42,7 @@ beforeEach(() => {
       subtitles: { ...initial.session.subtitles,
         history: [{ source: "Synthetic original.", translation: "Synthetic translation.", createdAt: 1 }] } },
     settings: { ...initial.settings, activeProfileId: "configured",
-      profiles: [{ id: "configured", provider: "alibabaCloud", name: "Configured service", credentialState: "present" }],
+      profiles: [{ id: "configured", provider: "customOpenAIASR", name: "Configured service", credentialState: "present", speechCredentialState: "present", textCredentialState: "present", textTranslation: "openAICompatible" }],
       isOverlayLocked: false, subtitleBlendsWithBackground: false, pulseAnimation: false, subtitleAnimation: false },
   }, true);
   host = document.createElement("div");

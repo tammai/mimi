@@ -11,26 +11,6 @@ export const OPENAI_COMPATIBLE_PRESETS = [
     "setupHelpKey": "compatibleSetupOpenAIHelp"
   },
   {
-    "id": "deepseek",
-    "label": "DeepSeek",
-    "endpoint": "https://api.deepseek.com",
-    "model": "deepseek-flash",
-    "apiKeyUrl": "https://platform.deepseek.com/api_keys",
-    "guideUrl": "https://api-docs.deepseek.com/",
-    "setupKind": "cloud",
-    "setupHelpKey": "compatibleSetupDeepSeekHelp"
-  },
-  {
-    "id": "qwen",
-    "label": "Qwen (Alibaba Cloud)",
-    "endpoint": "https://dashscope.aliyuncs.com/compatible-mode/v1",
-    "model": "qwen-flash",
-    "apiKeyUrl": "https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key",
-    "guideUrl": "https://help.aliyun.com/zh/model-studio/first-api-call-to-qwen",
-    "setupKind": "cloud",
-    "setupHelpKey": "compatibleSetupQwenHelp"
-  },
-  {
     "id": "gemini",
     "label": "Google Gemini",
     "endpoint": "https://generativelanguage.googleapis.com/v1beta/openai",
@@ -41,26 +21,6 @@ export const OPENAI_COMPATIBLE_PRESETS = [
     "setupHelpKey": "compatibleSetupGeminiHelp"
   },
   {
-    "id": "kimi",
-    "label": "Kimi",
-    "endpoint": "https://api.moonshot.cn/v1",
-    "model": "",
-    "apiKeyUrl": "https://platform.kimi.com/console/api-keys",
-    "guideUrl": "https://www.kimi.com/help/kimi-api/api-overview",
-    "setupKind": "cloud",
-    "setupHelpKey": "compatibleSetupKimiHelp"
-  },
-  {
-    "id": "siliconflow",
-    "label": "SiliconFlow",
-    "endpoint": "https://api.siliconflow.cn/v1",
-    "model": "",
-    "apiKeyUrl": "https://cloud.siliconflow.cn/account/ak",
-    "guideUrl": "https://docs.siliconflow.cn/docs/userguide/quickstart",
-    "setupKind": "cloud",
-    "setupHelpKey": "compatibleSetupSiliconFlowHelp"
-  },
-  {
     "id": "openrouter",
     "label": "OpenRouter",
     "endpoint": "https://openrouter.ai/api/v1",
@@ -69,46 +29,6 @@ export const OPENAI_COMPATIBLE_PRESETS = [
     "guideUrl": "https://openrouter.ai/docs/quickstart",
     "setupKind": "cloud",
     "setupHelpKey": "compatibleSetupOpenRouterHelp"
-  },
-  {
-    "id": "indexTranslate",
-    "label": "Index-Translate",
-    "endpoint": "https://index-translate.bilibili.com/v1",
-    "model": "Index-Translate-35B-A3B",
-    "apiKeyUrl": "",
-    "guideUrl": "https://github.com/bilibili/Index-Translate",
-    "setupKind": "keyless",
-    "setupHelpKey": "compatibleSetupIndexHelp"
-  },
-  {
-    "id": "tencentTokenHub",
-    "label": "Tencent TokenHub",
-    "endpoint": "https://tokenhub.tencentmaas.com/v1",
-    "model": "",
-    "apiKeyUrl": "https://console.cloud.tencent.com/tokenhub/apikey",
-    "guideUrl": "https://cloud.tencent.com/document/product/1823/130078",
-    "setupKind": "cloud",
-    "setupHelpKey": "compatibleSetupTencentHelp"
-  },
-  {
-    "id": "baiduQianfan",
-    "label": "Baidu Qianfan",
-    "endpoint": "https://qianfan.baidubce.com/v2",
-    "model": "",
-    "apiKeyUrl": "https://console.bce.baidu.com/iam/#/iam/apikey/list",
-    "guideUrl": "https://cloud.baidu.com/doc/qianfan-docs/s/qm8qxemze",
-    "setupKind": "cloud",
-    "setupHelpKey": "compatibleSetupBaiduHelp"
-  },
-  {
-    "id": "volcanoArk",
-    "label": "Volcano Ark / Doubao",
-    "endpoint": "https://ark.cn-beijing.volces.com/api/v3",
-    "model": "",
-    "apiKeyUrl": "https://ark.volcengine.com/region:cn-beijing/apikey",
-    "guideUrl": "https://docs.volcengine.com/docs/ark/quick-start?lang=zh",
-    "setupKind": "cloud",
-    "setupHelpKey": "compatibleSetupVolcanoHelp"
   },
   {
     "id": "ollama",
@@ -134,12 +54,6 @@ export const OPENAI_COMPATIBLE_PRESETS = [
 
 export const SERVICE_SETUPS = [
   {
-    "id": "alibabaCloud",
-    "label": "Alibaba Cloud",
-    "apiKeyUrl": "https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key",
-    "guideUrl": "https://help.aliyun.com/zh/model-studio/get-api-key"
-  },
-  {
     "id": "openAIRealtime",
     "label": "OpenAI",
     "apiKeyUrl": "https://platform.openai.com/api-keys",
@@ -156,24 +70,6 @@ export const SERVICE_SETUPS = [
     "label": "Azure OpenAI",
     "apiKeyUrl": "https://portal.azure.com/",
     "guideUrl": "https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/realtime-audio"
-  },
-  {
-    "id": "volcanoEngine",
-    "label": "Volcano Engine",
-    "apiKeyUrl": "https://console.volcengine.com/speech/new/setting/apikeys?projectName=default",
-    "guideUrl": "https://docs.volcengine.com/docs/DoubaoVoice/QuickStartNewConsole?lang=zh"
-  },
-  {
-    "id": "tencentCloud",
-    "label": "Tencent Cloud",
-    "apiKeyUrl": "https://console.cloud.tencent.com/cam/capi",
-    "guideUrl": "https://cloud.tencent.com/document/product/1093/54362"
-  },
-  {
-    "id": "baiduTranslate",
-    "label": "Baidu Translate",
-    "apiKeyUrl": "https://console.bce.baidu.com/ai-engine/machinetranslation/overview/index",
-    "guideUrl": "https://ai.baidu.com/ai-doc/MT/2l317egif"
   },
   {
     "id": "xAIRealtime",

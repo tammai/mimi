@@ -154,7 +154,7 @@ fn region_and_script_codes_remain_distinct_in_detected_languages() {
 fn target_languages_expose_service_codes_and_display_names() {
     assert!(!TargetLanguage::Original.translates_audio());
     assert_eq!(TargetLanguage::SimplifiedChinese.raw_value(), "zh");
-    assert_eq!(TargetLanguage::English.qwen_mt_name(), "English");
+    assert_eq!(TargetLanguage::English.english_name(), "English");
 }
 
 #[test]

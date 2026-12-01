@@ -9,7 +9,6 @@ use crate::core::models::{
     SourceLanguage, SubtitleBackgroundColor, SubtitleColor, SubtitleDisplayMode, TargetLanguage,
     TranslationMode,
 };
-use crate::core::services::network_proxy::ProxyConfig;
 use crate::core::services::provider::{ProviderKind, ServiceProfile, TextTranslation};
 use crate::settings_store::{PulseStyle, SettingsStore, SubtitleAlignment};
 use crate::windows::OverlayWindowManager;
@@ -19,8 +18,6 @@ use tauri::{AppHandle, Emitter, Manager, State};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LanguageCapabilitiesPayload {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub qwen_mt_model: Option<crate::core::protocols::translation::qwen_mt::QwenMTModel>,
     pub xai_speech_mode: Option<crate::core::services::provider::XAISpeechMode>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub speech_translation_mode: Option<crate::core::services::provider::SpeechTranslationMode>,
@@ -89,8 +86,6 @@ impl LanguageCapabilitiesPayload {
             }
         }
         Self {
-            qwen_mt_model: (profile.provider == ProviderKind::AlibabaCloud)
-                .then_some(profile.qwen_mt_model),
             xai_speech_mode: (profile.provider == ProviderKind::XAIRealtime)
                 .then_some(profile.xai_speech_mode),
             speech_translation_mode: profile
@@ -154,7 +149,6 @@ pub struct SettingsSnapshotPayload {
     pub windows_audio_source: String,
     pub system_audio_target: crate::core::audio::system_audio_target::SystemAudioTarget,
     pub show_in_dock: bool,
-    pub network_proxy: ProxyConfig,
 }
 
 impl SettingsSnapshotPayload {
@@ -204,7 +198,6 @@ impl SettingsSnapshotPayload {
             windows_audio_source: prefs.windows_audio_source,
             system_audio_target: prefs.system_audio_target,
             show_in_dock: prefs.show_in_dock,
-            network_proxy: prefs.network_proxy,
         })
     }
 }
@@ -240,7 +233,6 @@ pub struct SettingsDraft {
     pub windows_audio_source: Option<String>,
     pub system_audio_target: Option<crate::core::audio::system_audio_target::SystemAudioTarget>,
     pub show_in_dock: Option<bool>,
-    pub network_proxy: Option<ProxyConfig>,
 }
 
 /// Reads public settings and per-profile credential presence. API-key values
@@ -325,8 +317,7 @@ fn ensure_settings_draft_window_allowed(label: &str, draft: &SettingsDraft) -> R
         || draft.record_session_audio.is_some()
         || draft.audio_input.is_some()
         || draft.windows_audio_source.is_some()
-        || draft.system_audio_target.is_some()
-        || draft.network_proxy.is_some())
+        || draft.system_audio_target.is_some())
         && label != "settings"
     {
         return Err("These preferences can only be changed in settings.".into());
@@ -362,19 +353,11 @@ async fn apply_settings_draft(
         || draft.record_session_audio.is_some()
         || draft.audio_input.is_some()
         || draft.windows_audio_source.is_some()
-        || draft.system_audio_target.is_some()
-        || draft.network_proxy.is_some();
+        || draft.system_audio_target.is_some();
     let _lifecycle = state
         .session
         .settings_mutation_guard(changes_listening_settings)
-        .await
-        .map_err(|error| {
-            if draft.network_proxy.is_some() {
-                "network_proxy_change_requires_stop".to_string()
-            } else {
-                error
-            }
-        })?;
+        .await?;
     if draft.source_language.is_some() || draft.target_language.is_some() {
         let profile = state.settings.active_profile()?;
         if profile.text_translation() == TextTranslation::Apple {
@@ -434,12 +417,6 @@ fn apply_settings_draft_guarded(
     let changes_ui_language = draft.ui_language.is_some();
     let enables_background_blend = draft.subtitle_blends_with_background == Some(true);
     ensure_settings_draft_allowed(&draft, state.session.has_active_session())?;
-    let network_proxy = draft
-        .network_proxy
-        .as_ref()
-        .map(ProxyConfig::validate)
-        .transpose()
-        .map_err(|error| error.to_string())?;
     let needs_save = draft.source_language.is_some()
         || draft.target_language.is_some()
         || draft.translation_mode.is_some()
@@ -467,8 +444,7 @@ fn apply_settings_draft_guarded(
         || draft.audio_input.is_some()
         || draft.windows_audio_source.is_some()
         || draft.system_audio_target.is_some()
-        || draft.show_in_dock.is_some()
-        || draft.network_proxy.is_some();
+        || draft.show_in_dock.is_some();
     if !needs_save {
         return SettingsSnapshotPayload::try_from_store(&state.settings);
     }
@@ -498,9 +474,6 @@ fn apply_settings_draft_guarded(
         .is_some_and(|source| *source != previous_preferences.windows_audio_source);
     let save_preferences = || {
         state.settings.save_preferences_for_active_profile(|prefs| {
-            if let Some(proxy) = &network_proxy {
-                prefs.network_proxy = proxy.clone();
-            }
             if let Some(source_language) = draft.source_language {
                 prefs.source_language = source_language;
             }
@@ -594,8 +567,7 @@ fn apply_settings_draft_guarded(
     let saved_preferences = state.settings.preferences();
     state.session.configuration_saved(
         configuration_failure,
-        previous_preferences.source_language != saved_preferences.source_language
-            || previous_preferences.network_proxy != saved_preferences.network_proxy,
+        previous_preferences.source_language != saved_preferences.source_language,
     );
     sync_overlay_minimum(app);
     // Source changes can clear recording even when the draft omits it. Use
@@ -708,9 +680,6 @@ fn toggled_immersive_mode(current: bool) -> bool {
 }
 
 fn ensure_settings_draft_allowed(draft: &SettingsDraft, is_active: bool) -> Result<(), String> {
-    if is_active && draft.network_proxy.is_some() {
-        return Err("network_proxy_change_requires_stop".into());
-    }
     if is_active
         && (draft.source_language.is_some()
             || draft.target_language.is_some()

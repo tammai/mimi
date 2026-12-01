@@ -8,7 +8,7 @@ export async function verifyXaiSettingsLayout(page, baseUrl = "http://127.0.0.1:
   await page.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
   const failures = [];
   let checked = 0;
-  for (const width of [520, 952]) for (const language of ["en", "zh", "zh-TW", "ja", "de", "fr", "ko", "th", "ru"]) for (const theme of ["light", "dark"]) for (const mode of ["voice", "asrMt"]) {
+  for (const width of [520, 952]) for (const language of ["en", "vi", "ja", "de", "fr", "ko", "th", "ru"]) for (const theme of ["light", "dark"]) for (const mode of ["voice", "asrMt"]) {
     await page.cdp("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: false });
     await page.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
     const issues = await page.evaluate(async next => {
@@ -33,7 +33,7 @@ export async function verifyXaiSettingsLayout(page, baseUrl = "http://127.0.0.1:
   return { checked, failures };
 }
 
-export async function verifyProfileActionsLayout(page, baseUrl = "http://127.0.0.1:1420", { platforms = ["macos", "windows", "linux"], states = ["idle", "paused", "confirmation"], widths = [520, 828, 952, 1600], languages = ["en", "zh", "zh-TW", "ja", "de", "fr", "ko", "th", "ru"], themes = ["light", "dark"] } = {}) {
+export async function verifyProfileActionsLayout(page, baseUrl = "http://127.0.0.1:1420", { platforms = ["macos", "windows", "linux"], states = ["idle", "paused", "confirmation"], widths = [520, 828, 952, 1600], languages = ["en", "vi", "ja", "de", "fr", "ko", "th", "ru"], themes = ["light", "dark"] } = {}) {
   await page.goto(new URL("/scripts/frontend/fixtures/settings-layout.html", baseUrl).href);
   await page.waitForFunction(() => window.layoutReady === true);
   await page.cdp("Page.bringToFront", {});
@@ -101,47 +101,6 @@ export async function verifyProfileActionsLayout(page, baseUrl = "http://127.0.0
   return { checked, failures };
 }
 
-export async function verifyQwenMTModelLayout(page, baseUrl = "http://127.0.0.1:1420", { storageModes = ["localFile"] } = {}) {
-  await page.goto(new URL("/scripts/frontend/fixtures/settings-layout.html", baseUrl).href);
-  await page.waitForFunction(() => window.layoutReady === true);
-  await page.cdp("Page.bringToFront", {});
-  await page.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
-  const failures = [];
-  let checked = 0;
-  for (const width of [520, 952]) for (const language of ["en", "zh", "zh-TW", "ja", "de", "fr", "ko", "th", "ru"]) for (const theme of ["light", "dark"]) {
-    await page.cdp("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: false });
-    await page.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
-    for (const credentialStorage of storageModes) for (const model of ["lite", "flash", "plus"]) {
-      const issues = await page.evaluate(async next => {
-        await window.applyLayoutCase({ ...next, editor: true, platform: "macos", state: "idle", provider: "alibabaCloud", textTranslation: "followService",
-          profileOverrides: { qwenMtModel: next.model, credentialStorage: next.credentialStorage } });
-        // Let pending viewport-resize handlers settle before opening the popup.
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        const issues = [];
-        const picker = [...document.querySelectorAll('.service-editor-module--models [role="combobox"]')].find(node => node.textContent.startsWith("Qwen-MT"));
-        if (!picker) return ["model picker missing"];
-        const row = picker.closest(".settings-field");
-        const rect = node => node.getBoundingClientRect();
-        if (row.scrollWidth > row.clientWidth + 1 || rect(picker).right > rect(row).right + 1) issues.push("model row overflow");
-        const labelBounds = rect(row.firstElementChild), pickerBounds = rect(picker);
-        if (labelBounds.bottom > pickerBounds.top + 1 && labelBounds.right > pickerBounds.left + 1) issues.push("model label overlaps picker");
-        const help = row.querySelector(".settings-help-control__button");
-        if (!help || getComputedStyle(help).cursor !== "pointer") issues.push("model help missing or wrong cursor");
-        if (getComputedStyle(picker).cursor !== "pointer") issues.push("model picker cursor");
-        picker.click();
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        const options = [...document.querySelectorAll('[role="option"]')];
-        if (options.map(node => node.textContent.split("（")[0]).join("|") !== "Qwen-MT Lite|Qwen-MT Flash|Qwen-MT Plus") issues.push("model choices missing");
-        for (const option of options) if (option.scrollWidth > option.clientWidth + 1 || rect(option).left < 0 || rect(option).right > innerWidth + 1) issues.push("model option clipped");
-        return issues;
-      }, { width, language, theme, credentialStorage, model });
-      checked += 1;
-      if (issues.length) failures.push({ width, language, theme, credentialStorage, model, issues });
-    }
-  }
-  return { checked, failures };
-}
-
 export default async function verifySettingsLayout(page, baseUrl = "http://127.0.0.1:1420", { widths = [520, 680, 760, 952, 1920], appleOnly = false, appleTranslationOnly = false } = {}) {
   await page.goto(new URL("/scripts/frontend/fixtures/settings-layout.html", baseUrl).href);
   await page.waitForFunction(() => window.layoutReady === true);
@@ -151,7 +110,7 @@ export default async function verifySettingsLayout(page, baseUrl = "http://127.0
   let checked = 0;
   for (const width of widths) {
     await page.cdp("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: false });
-    for (const language of ["en", "zh", "zh-TW", "ja", "de", "fr", "ko", "th", "ru"]) for (const theme of ["light", "dark"]) {
+    for (const language of ["en", "vi", "ja", "de", "fr", "ko", "th", "ru"]) for (const theme of ["light", "dark"]) {
       await page.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
       for (const platform of (appleOnly || appleTranslationOnly ? ["macos"] : ["windows", "macos", "linux"])) {
         const cases = (appleOnly || appleTranslationOnly ? [] : platform === "windows" ? ["idle", "receiving", "silent", "noData", "paused", "missing", "empty", "failed"] : ["idle"])
@@ -181,7 +140,7 @@ export default async function verifySettingsLayout(page, baseUrl = "http://127.0
         if (platform === "windows") {
           cases.push({ width, language, theme, platform, state: "idle", listProfiles: true,
             profileName: "Long configuration 名称 音声設定 ".repeat(6), deviceName: "Fixture headphones" });
-          for (const provider of ["alibabaCloud", "customDashScopeASR", "openAIRealtime"]) {
+          for (const provider of ["customOpenAIASR", "openAIRealtime"]) {
             cases.push({ width, language, theme, platform, state: "idle", editor: true, provider, deviceName: "Fixture headphones" });
             cases.push({ width, language, theme, platform, state: "idle", editor: true, provider, reveal: true, deviceName: "Fixture headphones" });
           }
@@ -318,7 +277,7 @@ export default async function verifySettingsLayout(page, baseUrl = "http://127.0
                 if (parseFloat(getComputedStyle(group).fontSize) < 14) issues.push("Apple translation small print");
               }
               if (tutorial && getComputedStyle(tutorial.querySelector("ol")).listStyleType !== "decimal") issues.push("Apple translation missing step numbers");
-              if (document.querySelector('input[type="password"], .network-proxy-form')) issues.push("Apple translation credentials/proxy visible");
+              if (document.querySelector('input[type="password"]')) issues.push("Apple translation credentials visible");
               const download = translation?.querySelector(".apple-speech-resource-actions button");
               const variant = next.appleTranslationVariant;
               const attempts = ["prepared", "cancelled", "failed"].includes(variant) ? 1 : 0;
@@ -360,7 +319,7 @@ export default async function verifySettingsLayout(page, baseUrl = "http://127.0
 /** Actual settings and floating controls; catalogs and native actions are fixtures. */
 export async function verifyLanguageCatalogLayouts(page, baseUrl = "http://127.0.0.1:1420", {
   surfaces = ["settings", "overlay"], overlayWidths = [240, 280, 360, 420],
-  languages = ["zh", "zh-TW", "en", "ja", "de", "fr", "ko", "th", "ru"], themes = ["light", "dark"],
+  languages = ["vi", "en", "ja", "de", "fr", "ko", "th", "ru"], themes = ["light", "dark"],
 } = {}) {
   await page.goto(new URL("/scripts/frontend/fixtures/settings-layout.html", baseUrl).href);
   await page.waitForFunction(() => window.layoutReady === true);
@@ -373,13 +332,10 @@ export async function verifyLanguageCatalogLayouts(page, baseUrl = "http://127.0
         await page.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
         const cases = surface === "settings"
           ? [{ provider: "googleGeminiLive", sourceLanguage: "auto", targetLanguage: "pt-BR", count: 78, targetMenu: true },
-            { provider: "tencentCloud", sourceLanguage: "zh_en", targetLanguage: "en", count: 9 },
-            { provider: "volcanoEngine", sourceLanguage: "zh_en", targetLanguage: "zh_en", count: 23 }]
+            { provider: "xAIRealtime", sourceLanguage: "auto", targetLanguage: "pt-PT", count: 21 }]
           : [{ provider: "googleGeminiLive", sourceLanguage: "auto", targetLanguage: "pt-BR", count: 78, targetMenu: true },
             { provider: "xAIRealtime", sourceLanguage: "auto", targetLanguage: "pt-PT", count: 21 },
-            { provider: "tencentCloud", sourceLanguage: "zh_en", targetLanguage: "en", count: 9 },
-            { provider: "volcanoEngine", sourceLanguage: "zh_en", targetLanguage: "zh_en", count: 23 },
-            { provider: "alibabaCloud", sourceLanguage: "en", targetLanguage: "zh_tw", count: 32, targetMenu: true }];
+            { provider: "customOpenAIASR", textTranslation: "deepL", sourceLanguage: "en", targetLanguage: "zh_tw", count: 121, targetMenu: true }];
         for (const entry of cases) {
           const issues = await page.evaluate(async ({ entry, surface, language, theme }) => {
             await window.applyLayoutCase({ ...entry, surface: surface === "settings" ? undefined : surface,
@@ -412,7 +368,8 @@ export async function verifyLanguageCatalogLayouts(page, baseUrl = "http://127.0
                 return import(loaded.filter(item => new URL(item.name).search).at(-1)?.name ?? loaded.at(-1)?.name ?? path);
               };
               const { useStore } = await mountedModule("/src/lib/store.ts");
-              const { speechLanguageGuidance, targetLanguageOptionLabel } = await mountedModule("/src/lib/providers/speechLanguageGuidance.ts");
+              const { speechLanguageGuidance } = await mountedModule("/src/lib/providers/speechLanguageGuidance.ts");
+              const { TARGET_LANGUAGE_DISPLAY_NAMES } = await mountedModule("/src/lib/types.ts");
               const { SUBTITLE_DISPLAY_OPTIONS } = await mountedModule("/src/lib/subtitles/subtitleDisplay.ts");
               const settings = useStore.getState().settings;
               const panel = document.querySelector(".overlay-control-panel");
@@ -450,10 +407,10 @@ export async function verifyLanguageCatalogLayouts(page, baseUrl = "http://127.0
                 }
               };
               const expectedSource = speechLanguageGuidance(settings).optionLabel(entry.sourceLanguage);
-              expectedTarget = targetLanguageOptionLabel(settings, entry.targetLanguage);
+              expectedTarget = TARGET_LANGUAGE_DISPLAY_NAMES[entry.targetLanguage];
               if (source.querySelector(".mimi-select__label")?.textContent !== expectedSource
                 || target.querySelector(".mimi-select__label")?.textContent !== expectedTarget) issues.push("selected language text missing or stale");
-              if (language === "en" && entry.provider === "alibabaCloud"
+              if (language === "en" && entry.targetLanguage === "zh_tw"
                 && (expectedSource !== "English" || expectedTarget !== "Traditional Chinese")) issues.push("English to Traditional Chinese sample missing");
               const pair = document.querySelector(".overlay-control-language-pair");
               const columns = [source, target].map(button => button.closest(".overlay-control-picker"));
@@ -465,7 +422,7 @@ export async function verifyLanguageCatalogLayouts(page, baseUrl = "http://127.0
                   || Math.abs(boxes[0].left - pairBox.left) > 1 || Math.abs(boxes[1].right - pairBox.right) > 1) issues.push("side-by-side language columns overlap or misalign");
                 if (Math.abs(sourceRect.height - targetRect.height) > 1 || Math.abs(sourceRect.top - targetRect.top) > 1) issues.push("side-by-side language fields have uneven height or alignment");
               } else if (boxes[1].top < boxes[0].bottom - 1 || boxes.some(box => Math.abs(box.left - pairBox.left) > 1 || Math.abs(box.right - pairBox.right) > 1)) issues.push("stacked language rows misalign");
-              if (entry.provider === "alibabaCloud" && (source.disabled || target.disabled)) issues.push("English to Traditional Chinese pickers unavailable");
+              if (entry.targetLanguage === "zh_tw" && (source.disabled || target.disabled)) issues.push("English to Traditional Chinese pickers unavailable");
               for (const [index, button] of [source, target].entries()) {
                 const column = columns[index], box = boxes[index], field = button.getBoundingClientRect();
                 const label = column.querySelector(".overlay-control-picker__label");
@@ -552,7 +509,7 @@ export async function verifyLanguageCatalogLayouts(page, baseUrl = "http://127.0
               }
               if (rect.left < -1 || rect.right > innerWidth + 1 || rect.top < -1 || rect.bottom > innerHeight + 1) issues.push("menu outside viewport");
             }
-            if (surface === "overlay" && entry.provider === "alibabaCloud") {
+            if (surface === "overlay" && entry.targetLanguage === "zh_tw") {
               const selected = document.querySelector('[role="option"][aria-selected="true"]');
               if (selected?.querySelector(".mimi-select__label")?.textContent !== expectedTarget) issues.push("Traditional Chinese menu selection missing");
               if (selected) {

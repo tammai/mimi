@@ -13,7 +13,7 @@ commands.allow = [
 
 [[permission]]
 identifier = "app-settings"
-description = "Allows the settings window to manage the live-subtitle session, preferences, profiles, updater fixture mode, and fixed release and provider setup pages."
+description = "Allows the settings window to manage the live-subtitle session, preferences, profiles, UI-test mode, and fixed release and provider setup pages."
 commands.allow = [
   "settings_save",
   "installed_font_families",
@@ -39,8 +39,6 @@ commands.allow = [
   "app_open_support_issue",
   "capture_status",
   "app_is_ui_test",
-  "app_is_portable",
-  "app_is_linux_package",
   "session_archive_state",
   "session_transcript_page",
   "session_history_list",
@@ -53,8 +51,6 @@ commands.allow = [
   "session_archive_clear",
   "session_export",
   "app_open_releases",
-  "open_tencent_setup_page",
-  "open_alibaba_setup_page",
   "open_text_translation_setup_page",
   "open_service_setup_page",
   "profile_create",

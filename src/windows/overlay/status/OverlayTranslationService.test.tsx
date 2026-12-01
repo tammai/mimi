@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { setStoredUiLanguage } from "../../../lib/i18n";
+import { providerDisplayName, setStoredUiLanguage } from "../../../lib/i18n";
 import { OverlayTranslationService } from "./OverlayTranslationService";
 import { translationService } from "./translationService";
 import type { ServiceProfile, TargetLanguage } from "../../../lib/types";
@@ -21,7 +21,7 @@ afterEach(async () => {
 
 async function render(overrides: Partial<ServiceProfile> = {}, targetLanguage: TargetLanguage = "zh", disabled = false) {
   const service = translationService({
-    profiles: [{ id: "test", name: "Configuration name", provider: "alibabaCloud", credentialState: "present", ...overrides }],
+    profiles: [{ id: "test", name: "Configuration name", provider: "customOpenAIASR", credentialState: "present", ...overrides }],
     activeProfileId: "test", targetLanguage,
   })!;
   const click = vi.fn();
@@ -34,10 +34,10 @@ it("shows both services and keeps full role labels accessible while the visible 
   const click = await render({ textTranslation: "openAICompatible", textTranslationNames: { openAICompatible: name } });
   const button = host.querySelector("button")!;
   expect([...host.querySelectorAll(".overlay-service__name")].map(node => node.textContent))
-    .toEqual(["Alibaba Cloud", name.trim()]);
+    .toEqual([providerDisplayName("customOpenAIASR"), name.trim()]);
   expect([...host.querySelectorAll("[data-provider]")].map(node => node.getAttribute("data-provider")))
-    .toEqual(["alibabaCloud", "openAICompatible"]);
-  expect(button.getAttribute("aria-label")).toContain("Speech recognition: Alibaba Cloud");
+    .toEqual(["customOpenAIASR", "openAICompatible"]);
+  expect(button.getAttribute("aria-label")).toContain(`Speech recognition: ${providerDisplayName("customOpenAIASR")}`);
   expect(button.getAttribute("aria-label")).toContain(`Text translation: ${name.trim()}`);
   await act(async () => { button.focus(); button.dispatchEvent(new MouseEvent("mousemove", { bubbles: true })); });
   expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(name.trim());
@@ -47,9 +47,9 @@ it("shows both services and keeps full role labels accessible while the visible 
 });
 
 it("combines a built-in service and updates both provider and route after repeat selection", async () => {
-  await render({ textTranslation: "followService" });
+  await render({ provider: "googleGeminiLive", textTranslation: "followService" });
   expect(host.querySelectorAll(".overlay-service__stage")).toHaveLength(1);
-  expect(host.querySelector('[data-stage="combined"]')?.textContent).toBe("Alibaba Cloud");
+  expect(host.querySelector('[data-stage="combined"]')?.textContent).toBe(providerDisplayName("googleGeminiLive"));
   await render({ provider: "customOpenAIASR", textTranslation: "deepL" });
   expect([...host.querySelectorAll("[data-provider]")].map(node => node.getAttribute("data-provider")))
     .toEqual(["customOpenAIASR", "deepL"]);
@@ -61,14 +61,14 @@ it("combines a built-in service and updates both provider and route after repeat
 it("shows only recognition for original mode and disables settings while an action is pending", async () => {
   const click = await render({ textTranslation: "chatMock", textTranslationNames: { chatMock: "Unused translation name" } }, "original", true);
   expect(host.querySelectorAll(".overlay-service__stage")).toHaveLength(1);
-  expect(host.querySelector('[data-stage="recognition"]')?.textContent).toBe("Alibaba Cloud");
+  expect(host.querySelector('[data-stage="recognition"]')?.textContent).toBe(providerDisplayName("customOpenAIASR"));
   expect(host.querySelector("button")?.getAttribute("aria-label")).toContain("Text translation: Original only");
   expect(host.innerHTML).not.toContain("Unused translation name");
   await act(async () => host.querySelector("button")!.click());
   expect(click).not.toHaveBeenCalled();
 });
 
-it.each(["customDashScopeASR", "customOpenAIASR"] as const)(
+it.each(["customOpenAIASR"] as const)(
   "shows the %s recognition alias in the capsule, tooltip and accessible label", async provider => {
     const speechRecognitionName = "Whisper / 日本語 🌸 ".repeat(3).trim();
     await render({

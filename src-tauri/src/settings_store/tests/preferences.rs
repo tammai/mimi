@@ -55,14 +55,14 @@ fn incomplete_profile_selection_leaves_current_preferences_and_catalog_untouched
     let fake = FakeSecretStore::default();
     let store = SettingsStore::at_path(directory.path().into(), Box::new(fake));
     store
-        .save_api_key(DEFAULT_ALIBABA_PROFILE_ID, "synthetic-current")
+        .save_api_key(DEFAULT_PROFILE_ID, "synthetic-current")
         .unwrap();
     let next = store
         .create_profile(ProviderKind::OpenAIRealtime, "Unconfigured")
         .unwrap();
     store
         .save_preferences_for_active_profile(|prefs| {
-            prefs.source_language = SourceLanguage::Japanese
+            prefs.target_language = TargetLanguage::Japanese
         })
         .unwrap();
     let current_configuration = store.configuration().unwrap();
@@ -720,30 +720,6 @@ fn visible_subtitle_count_clamps_loaded_preferences_without_resetting_other_choi
 }
 
 #[test]
-fn invalid_proxy_save_rolls_back_memory_and_disk_without_storing_authentication() {
-    use crate::core::services::network_proxy::ProxyMode;
-    let directory = tempfile::tempdir().unwrap();
-    let fake = FakeSecretStore::default();
-    let store = SettingsStore::at_path(directory.path().into(), Box::new(fake.clone()));
-    store
-        .save_preferences(|prefs| prefs.font_size = 19.0)
-        .unwrap();
-    let before = store.preferences();
-    let result = store.save_preferences(|prefs| {
-        prefs.font_size = 20.0;
-        prefs.network_proxy = ProxyConfig {
-            mode: ProxyMode::Custom,
-            url: Some("http://synthetic-user:synthetic-password@127.0.0.1:8888".into()),
-        };
-    });
-    assert!(result.is_err());
-    assert_eq!(store.preferences(), before);
-    let reloaded = SettingsStore::at_path(directory.path().into(), Box::new(fake.clone()));
-    assert_eq!(reloaded.preferences(), before);
-    assert!(fake.state.lock().unwrap().values.is_empty());
-}
-
-#[test]
 fn loading_normalizes_preferences_for_the_active_provider() {
     let fake = FakeSecretStore::default();
     let directory = std::env::temp_dir().join(format!(
@@ -756,7 +732,7 @@ fn loading_normalizes_preferences_for_the_active_provider() {
     let catalog = ProfileCatalog {
         schema_version: PROFILE_CATALOG_SCHEMA_VERSION,
         active_profile_id: openai.id.clone(),
-        profiles: vec![ServiceProfile::alibaba_default(), openai.clone()],
+        profiles: vec![ServiceProfile::openai_default(), openai.clone()],
     };
     std::fs::write(
         directory.join(PROFILE_CATALOG_FILE),
@@ -829,10 +805,7 @@ fn failed_profile_selection_rolls_preferences_back() {
         PROFILE_CATALOG_UNAVAILABLE
     );
     assert_eq!(store.preferences(), before);
-    assert_eq!(
-        store.active_profile().unwrap().id,
-        DEFAULT_ALIBABA_PROFILE_ID
-    );
+    assert_eq!(store.active_profile().unwrap().id, DEFAULT_PROFILE_ID);
     let persisted: Preferences =
         serde_json::from_slice(&std::fs::read(directory.join("preferences.json")).unwrap())
             .unwrap();

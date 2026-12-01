@@ -2,13 +2,11 @@
 
 use super::capabilities::custom_speech_capabilities;
 use super::{
-    alibaba_workspace_id_is_valid, default_xai_text_model, realtime_asr_capabilities,
-    xai_asr_capabilities, AlibabaRealtimeMode, ProviderCapabilities, ProviderKind,
-    ProviderPreferences, SpeechTranslationMode, TextTranslation, XAISpeechMode,
-    DEFAULT_ALIBABA_PROFILE_ID, DEFAULT_XAI_TEXT_MODEL,
+    default_xai_text_model, realtime_asr_capabilities, xai_asr_capabilities, ProviderCapabilities,
+    ProviderKind, ProviderPreferences, SpeechTranslationMode, TextTranslation, XAISpeechMode,
+    DEFAULT_PROFILE_ID, DEFAULT_XAI_TEXT_MODEL,
 };
 use crate::core::models::{SourceLanguage, TargetLanguage, TranslationMode};
-use crate::core::services::network_proxy::{ProxyConfig, ProxyConfigError};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use thiserror::Error;
@@ -46,8 +44,6 @@ pub enum ServiceProfileError {
     UnsupportedXAISpeech,
     #[error("Enter a valid xAI text model name (up to 256 bytes).")]
     InvalidXAITextModel,
-    #[error("{0}")]
-    NetworkProxy(#[from] ProxyConfigError),
     #[error("The selected speech service does not support separate text translation.")]
     UnsupportedTextTranslation,
     #[error("The service profile ID is invalid.")]
@@ -58,10 +54,6 @@ pub enum ServiceProfileError {
     NameTooLong,
     #[error("The text translation service name is invalid.")]
     InvalidTextTranslationName,
-    #[error("Only Alibaba Cloud profiles support experimental realtime modes.")]
-    UnsupportedAlibabaRealtime,
-    #[error("The Alibaba workspace ID is invalid.")]
-    InvalidAlibabaWorkspaceId,
     #[error("custom_speech_languages_invalid")]
     InvalidCustomSpeechLanguages,
     #[error("Only custom speech services support a recognition display name.")]
@@ -103,14 +95,6 @@ pub struct ServiceProfile {
     pub id: String,
     pub name: String,
     pub provider: ProviderKind,
-    /// Built-in Alibaba text translation only; historical profiles retain Lite.
-    #[serde(default)]
-    pub qwen_mt_model: crate::core::protocols::translation::qwen_mt::QwenMTModel,
-    #[serde(default)]
-    pub alibaba_realtime_mode: AlibabaRealtimeMode,
-    /// Optional non-secret workspace identifier, never an API key.
-    #[serde(default)]
-    pub alibaba_workspace_id: String,
     #[serde(default)]
     pub xai_speech_mode: XAISpeechMode,
     #[serde(default)]
@@ -129,17 +113,12 @@ pub struct ServiceProfile {
     /// Optional non-secret display name for custom speech recognition.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub speech_recognition_name: Option<String>,
-    /// None preserves historical behavior, including legacy DeepLX profiles.
+    /// None selects the provider's default text route.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text_translation: Option<TextTranslation>,
     /// Independent routes retain their own non-secret names across switches.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub text_translation_names: BTreeMap<TextTranslation, String>,
-    /// Absent fields inherit the pre-existing global route.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub speech_network_proxy: Option<ProxyConfig>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text_network_proxy: Option<ProxyConfig>,
 }
 
 impl ServiceProfile {
@@ -171,9 +150,6 @@ impl ServiceProfile {
             id,
             name,
             provider,
-            qwen_mt_model: Default::default(),
-            alibaba_realtime_mode: Default::default(),
-            alibaba_workspace_id: String::new(),
             xai_speech_mode: if provider == ProviderKind::XAIRealtime {
                 XAISpeechMode::AsrMt
             } else {
@@ -188,31 +164,17 @@ impl ServiceProfile {
             text_translation: (provider == ProviderKind::XAIRealtime)
                 .then_some(TextTranslation::XAI),
             text_translation_names: BTreeMap::new(),
-            speech_network_proxy: None,
-            text_network_proxy: None,
         })
     }
 
-    pub fn alibaba_default() -> Self {
-        Self {
-            id: DEFAULT_ALIBABA_PROFILE_ID.to_string(),
-            name: ProviderKind::AlibabaCloud.display_name().to_string(),
-            provider: ProviderKind::AlibabaCloud,
-            qwen_mt_model: Default::default(),
-            alibaba_realtime_mode: Default::default(),
-            alibaba_workspace_id: String::new(),
-            xai_speech_mode: XAISpeechMode::Voice,
-            speech_translation_mode: SpeechTranslationMode::Simultaneous,
-            xai_text_model: default_xai_text_model(),
-            xai_independent_translation_migrated: false,
-            language_preset: None,
-            custom_speech_source_languages: None,
-            speech_recognition_name: None,
-            text_translation: None,
-            text_translation_names: BTreeMap::new(),
-            speech_network_proxy: None,
-            text_network_proxy: None,
-        }
+    /// The built-in profile used when no saved catalog exists.
+    pub fn openai_default() -> Self {
+        Self::new(
+            DEFAULT_PROFILE_ID,
+            ProviderKind::OpenAIRealtime.display_name(),
+            ProviderKind::OpenAIRealtime,
+        )
+        .expect("the built-in profile identity is valid")
     }
 
     pub fn validated(&self) -> Result<Self, ServiceProfileError> {
@@ -220,25 +182,9 @@ impl ServiceProfile {
         // A later route edit can make a saved pair unavailable. Preserve it and
         // reject activation, rather than rejecting the whole profile catalog.
         profile.language_preset = self.language_preset;
-        profile.qwen_mt_model = self.qwen_mt_model;
-        profile.set_alibaba_realtime(self.alibaba_realtime_mode, &self.alibaba_workspace_id)?;
         profile.set_xai_speech(self.xai_speech_mode, &self.xai_text_model)?;
         profile.set_speech_translation_mode(self.speech_translation_mode)?;
         profile.xai_independent_translation_migrated = self.xai_independent_translation_migrated;
-        if matches!(
-            self.text_translation,
-            Some(
-                TextTranslation::DeepLX
-                    | TextTranslation::XAI
-                    | TextTranslation::DeepL
-                    | TextTranslation::OpenAICompatible
-                    | TextTranslation::ChatMock
-                    | TextTranslation::Apple
-            )
-        ) && !self.supports_text_translation_configuration()
-        {
-            return Err(ServiceProfileError::UnsupportedTextTranslation);
-        }
         if let Some(name) = &self.speech_recognition_name {
             profile.set_speech_recognition_name(name)?;
         }
@@ -250,16 +196,6 @@ impl ServiceProfile {
         for (&route, name) in &self.text_translation_names {
             profile.set_text_translation_name(route, name)?;
         }
-        profile.speech_network_proxy = self
-            .speech_network_proxy
-            .as_ref()
-            .map(ProxyConfig::validate)
-            .transpose()?;
-        profile.text_network_proxy = self
-            .text_network_proxy
-            .as_ref()
-            .map(ProxyConfig::validate)
-            .transpose()?;
         Ok(profile)
     }
 
@@ -306,27 +242,6 @@ impl ServiceProfile {
         self.provider == ProviderKind::XAIRealtime && self.xai_speech_mode == XAISpeechMode::AsrMt
     }
 
-    pub fn set_alibaba_realtime(
-        &mut self,
-        mode: AlibabaRealtimeMode,
-        workspace_id: &str,
-    ) -> Result<(), ServiceProfileError> {
-        let workspace_id = workspace_id.trim();
-        if self.provider != ProviderKind::AlibabaCloud
-            && (mode != AlibabaRealtimeMode::Disabled || !workspace_id.is_empty())
-        {
-            return Err(ServiceProfileError::UnsupportedAlibabaRealtime);
-        }
-        // Profiles may be saved before setup is complete. Session configuration
-        // still requires a valid workspace before capture or provider access.
-        if !workspace_id.is_empty() && !alibaba_workspace_id_is_valid(workspace_id) {
-            return Err(ServiceProfileError::InvalidAlibabaWorkspaceId);
-        }
-        self.alibaba_realtime_mode = mode;
-        self.alibaba_workspace_id = workspace_id.to_string();
-        Ok(())
-    }
-
     pub fn set_custom_speech_source_languages(
         &mut self,
         languages: Option<Vec<SourceLanguage>>,
@@ -365,9 +280,7 @@ impl ServiceProfile {
         route: TextTranslation,
         name: &str,
     ) -> Result<(), ServiceProfileError> {
-        if route == TextTranslation::FollowService
-            || !self.supports_text_translation_configuration()
-        {
+        if route == TextTranslation::FollowService {
             return Err(ServiceProfileError::UnsupportedTextTranslation);
         }
         let name = name.trim();
@@ -389,17 +302,10 @@ impl ServiceProfile {
         if self.provider == ProviderKind::XAIRealtime && !self.uses_xai_asr() {
             return TextTranslation::FollowService;
         }
-        if self.provider == ProviderKind::AlibabaCloud
-            && self.alibaba_realtime_mode != AlibabaRealtimeMode::Disabled
-        {
-            return TextTranslation::FollowService;
-        }
         self.text_translation.unwrap_or(if self.uses_xai_asr() {
             TextTranslation::XAI
         } else if self.uses_realtime_asr() {
             TextTranslation::OpenAICompatible
-        } else if self.provider == ProviderKind::DeepLX {
-            TextTranslation::DeepLX
         } else {
             TextTranslation::FollowService
         })
@@ -412,11 +318,6 @@ impl ServiceProfile {
         if self.uses_xai_asr() {
             return xai_asr_capabilities(self.text_translation(), target);
         }
-        if self.provider == ProviderKind::AlibabaCloud
-            && self.alibaba_realtime_mode != AlibabaRealtimeMode::Disabled
-        {
-            return self.alibaba_realtime_mode.capabilities();
-        }
         if self.provider.is_standalone_asr() {
             let mut capabilities =
                 custom_speech_capabilities(self.provider, self.text_translation(), target);
@@ -427,11 +328,7 @@ impl ServiceProfile {
             }
             capabilities
         } else {
-            self.effective_provider().capabilities_for_route_with_model(
-                self.text_translation(),
-                target,
-                self.qwen_mt_model,
-            )
+            self.provider.capabilities()
         }
     }
 
@@ -459,7 +356,7 @@ impl ServiceProfile {
     }
 
     /// Normalize the target first, then resolve its source catalog. Switching
-    /// away from Original must not keep an Audio3-only hint on the Lite route.
+    /// away from Original must not keep a recognizer-only source hint.
     pub fn normalize_preferences(&self, prefs: ProviderPreferences) -> ProviderPreferences {
         let normalized = self.capabilities(prefs.target_language).normalize(prefs);
         self.capabilities(normalized.target_language)
@@ -488,39 +385,13 @@ impl ServiceProfile {
         (selection.target_language == target).then_some(selection)
     }
 
-    pub fn effective_provider(&self) -> ProviderKind {
-        match (self.provider, self.text_translation()) {
-            (ProviderKind::AlibabaCloud | ProviderKind::DeepLX, TextTranslation::DeepLX) => {
-                ProviderKind::DeepLX
-            }
-            (
-                ProviderKind::DeepLX,
-                TextTranslation::FollowService
-                | TextTranslation::XAI
-                | TextTranslation::DeepL
-                | TextTranslation::OpenAICompatible
-                | TextTranslation::ChatMock
-                | TextTranslation::Apple,
-            ) => ProviderKind::AlibabaCloud,
-            _ => self.provider,
-        }
-    }
-
     pub fn is_standalone_asr(&self) -> bool {
         self.provider.is_standalone_asr() || self.uses_independent_asr()
-    }
-
-    /// Stored destinations survive integrated-mode switches. This does not
-    /// turn Grok Voice into a recognizer with an independent text phase.
-    pub fn supports_text_translation_configuration(&self) -> bool {
-        self.provider.supports_text_translation()
-            || self.provider == ProviderKind::XAIRealtime
-            || self.provider.supports_speech_translation_mode()
     }
 }
 
 impl Default for ServiceProfile {
     fn default() -> Self {
-        Self::alibaba_default()
+        Self::openai_default()
     }
 }

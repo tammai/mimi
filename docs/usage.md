@@ -2,7 +2,7 @@
 
 [Back to README](../README_EN.md)
 
-[English](usage.md) · [简体中文](usage.zh-CN.md) · [繁體中文](usage.zh-TW.md) · [日本語](usage.ja.md) · [ภาษาไทย](usage.th.md) · [한국어](usage.ko.md) · [Français](usage.fr.md) · [Deutsch](usage.de.md) · [Русский](usage.ru.md)
+[English](usage.md) · [Tiếng Việt](usage.vi.md) · [日本語](usage.ja.md) · [ภาษาไทย](usage.th.md) · [한국어](usage.ko.md) · [Français](usage.fr.md) · [Deutsch](usage.de.md) · [Русский](usage.ru.md)
 
 Provider activation links, credential fields, and current models are in the [provider setup guide](provider-setup.md).
 
@@ -19,7 +19,7 @@ Older versions call Models & Services “Speech & Translation”.
 
 ## Install and update
 
-1. Download the macOS Apple silicon or Intel DMG, a Windows x64 EXE, MSI, or portable ZIP, or a Linux x86_64 .deb / AppImage from the [latest release](https://github.com/yuxino/mimi/releases/latest), or build from source.
+1. Download the macOS Apple silicon or Intel DMG, a Windows x64 EXE, MSI, or portable ZIP, or a Linux x86_64 .deb / AppImage from the [latest release](https://github.com/tammai/mimi/releases/latest), or build from source.
 2. Open Settings → Models & Services, add a configuration, enter the requested provider credentials, and save. Choose the recognition and translation languages.
 3. Play something and turn on Live Subtitles under Subtitles. You can also start from the native menu of the mimi menu bar/system tray icon. On macOS 14.2+, capturing All Applications or a selected application supports System Audio Recording Only. Existing screen grants are reused without requesting a separate audio-only grant. macOS 13–14.1 requires Screen & System Audio Recording.
 
@@ -27,17 +27,14 @@ The mimi tray icon uses the system menu for starting/stopping subtitles, display
 
 Cloud services require your own provider API credentials; usage charges may apply. Desktop credentials are stored in a private plaintext file protected by local file permissions.
 
-For macOS, Windows installer copies, and Linux AppImage, open Settings → General → Software Update. Mimi downloads the
-update with progress, then lets you install it. Windows reopens Mimi after
-installation; macOS and Linux AppImage offer a separate Restart and Finish Update action.
-Versions older than v1.3.8 need one manual installation to enable in-app updates.
+Mimi does not update itself. To upgrade, quit Mimi and install the new version from [github.com/tammai/mimi/releases](https://github.com/tammai/mimi/releases); settings and service credentials are kept.
 
 See [speech-service setup and language parameters](speech-language-setup.md#english) for custom WebSocket examples, automatic detection versus hints, and each integration’s current language range.
 
 ### Platform support
 
 - macOS 13+ (Apple silicon and Intel): Choose the `_aarch64.dmg` for Apple silicon or `_x64.dmg` for Intel. Intel packages are available from v1.4.4; build and signing checks passed, but Intel hardware capture and permission behavior remain unverified. DMG installers are not Apple-notarized. If first launch is blocked, choose Open Anyway in System Settings → Privacy & Security. See the permission notes below when upgrading from an older build.
-- Windows x64: Unsigned preview EXE / MSI installers and, since v1.4.3, a portable ZIP are available; SmartScreen may warn. Extract `mimi_<version>_x64-portable.zip` and launch `mimi.exe` without installation. WebView2 must already be installed (it is normally present on Windows 11). The ZIP does not move settings, service credentials, or exported files into its folder; settings and private credential files stay in the app's user directory, and exports stay where you saved them. Update this copy by quitting Mimi and replacing it with a new ZIP from Releases. The portable build does not run the in-app installer updater.
+- Windows x64: Unsigned preview EXE / MSI installers and, since v1.4.3, a portable ZIP are available; SmartScreen may warn. Extract `mimi_<version>_x64-portable.zip` and launch `mimi.exe` without installation. WebView2 must already be installed (it is normally present on Windows 11). The ZIP does not move settings, service credentials, or exported files into its folder; settings and private credential files stay in the app's user directory, and exports stay where you saved them. Update this copy by quitting Mimi and replacing it with a new ZIP from Releases.
 
 - Linux x86_64 preview (Ubuntu 22.04+ baseline): Use the `.deb` package or AppImage. Requires PulseAudio or PipeWire with `pipewire-pulse`, a working default output device, and private local credential-file access. By default, system audio uses the current output monitor; you can also select one playback stream. Restart the session after changing the default output device. X11 is recommended; Wayland compositors may restrict positioning, always-on-top, and click-through. For Wayland keyboard shortcuts, use the commands shown in Settings to create system shortcuts. Use Settings if your desktop does not show a tray icon. Minimize it to keep subtitles running; closing it exits Mimi on Linux. Linux ARM64 packages are not provided. See [Linux setup and verification](development/linux.md).
 
@@ -55,7 +52,7 @@ Recording is enabled, but Mimi still reports permission denied: first quit and r
 2. Use + to add the matching `/Applications/mimi.app` or `/Applications/mimi-dev.app`, enable its permission, and complete any system authentication yourself. Leave the other Mimi app and unrelated entries alone.
 3. Reopen that same app, start subtitles with the shortcut or the Start control, and play audio containing speech to check that subtitles actually appear. An enabled switch alone does not confirm recovery.
 
-This removes an old recording authorization, not a certificate or API key. If one attempt does not help, stop repeating the reset and [report the error](https://github.com/yuxino/mimi/issues), including your macOS and Mimi versions and installation source. Do not include API keys or subtitle content.
+This removes an old recording authorization, not a certificate or API key. If one attempt does not help, stop repeating the reset and [report the error](https://github.com/tammai/mimi/issues), including your macOS and Mimi versions and installation source. Do not include API keys or subtitle content.
 
 Desktop credentials are stored in a private plaintext file protected by file permissions. Existing OS credentials are automatically imported once and deleted after the saved copy is verified. An old-store authorization may be needed for that import; after it completes, switching, saving and updating use only the file. Missing or damaged local credentials do not fall back to Keychain. A `codesign` request for a signing private key is a separate build-time prompt.
 
@@ -89,7 +86,7 @@ Transcript retention is limited to 10,000 confirmed pairs / 2 MiB of text and au
 
 ## Subtitle display
 
-Choose the desktop interface language in Settings → General: Simplified Chinese, Traditional Chinese, English, Japanese, German, Korean, French, Thai or Russian. The system option follows your system language; changing the interface language keeps current edits and subtitle state. Recognition and translation languages are separate choices.
+Choose the desktop interface language in Settings → General: Vietnamese, English, Japanese, German, Korean, French, Thai or Russian. The system option follows your system language; changing the interface language keeps current edits and subtitle state. Recognition and translation languages are separate choices.
 
 In Settings, choose one of the five subtitle color swatches (white by default), or use the custom swatch after them to open the desktop color picker. System audio and microphone have separate color settings. The preview and floating subtitles update immediately, including immersive mode. In bilingual mode, the original stays visually softer than the translation.
 

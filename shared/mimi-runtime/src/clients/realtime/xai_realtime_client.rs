@@ -6,7 +6,7 @@ use crate::clients::transport::provider_events::ProviderEventSender;
 use crate::core::models::TargetLanguage;
 #[cfg(test)]
 use crate::core::models::UtteranceRole;
-use crate::core::protocols::realtime::live_translate::LiveTranslateServerEvent;
+use crate::core::protocols::realtime::server_event::RealtimeServerEvent;
 use crate::core::protocols::realtime::xai_realtime::{
     XAIRealtimeEndpoint, XAIRealtimeRequestEncoder, XAIRealtimeServerEvent,
 };
@@ -99,7 +99,6 @@ struct Inner {
 
 #[derive(Clone)]
 pub struct XAIRealtimeClient {
-    network: crate::clients::transport::provider_network::ProviderNetwork,
     inner: Arc<Inner>,
     endpoint: url::Url,
     api_key: String,
@@ -109,10 +108,6 @@ pub struct XAIRealtimeClient {
 }
 
 impl XAIRealtimeClient {
-    pub(crate) fn network_endpoint(&self) -> url::Url {
-        self.endpoint.clone()
-    }
-
     pub fn with_source_language(mut self, source: crate::core::models::SourceLanguage) -> Self {
         self.source_hint = source;
         self
@@ -126,15 +121,6 @@ impl XAIRealtimeClient {
         let _content = self.inner.content_lock.lock().await;
         self.inner.turn.lock().await.clear_content();
         self.events.advance_content_revision()
-    }
-
-    /// Applied before connect so ASR and translation share one immutable route.
-    pub fn set_network(
-        &mut self,
-        network: crate::clients::transport::provider_network::ProviderNetwork,
-    ) -> Result<(), crate::clients::transport::provider_network::ProviderNetworkError> {
-        self.network = network;
-        Ok(())
     }
 
     pub fn new(
@@ -161,7 +147,6 @@ impl XAIRealtimeClient {
             return Err(XAIRealtimeClientError::InvalidTargetLanguage);
         }
         Ok(Self {
-            network: crate::clients::transport::provider_network::ProviderNetwork::default(),
             inner: Arc::new(Inner {
                 content_lock: Mutex::new(()),
                 sink: Mutex::new(None),
@@ -211,7 +196,7 @@ impl XAIRealtimeClient {
 
         let (socket, _) = tokio::time::timeout(
             Duration::from_secs(15),
-            crate::clients::transport::provider_network::websocket(request, &self.network),
+            crate::clients::transport::provider_network::websocket(request),
         )
         .await
         .map_err(|_| XAIRealtimeClientError::TransportFailure)?
@@ -363,7 +348,7 @@ impl XAIRealtimeClient {
             match tokio::time::timeout(timeout, self.finish_operation(generation)).await {
                 Ok(Err(_)) if self.is_current_generation(generation) => {
                     self.emit(
-                        LiveTranslateServerEvent::Error {
+                        RealtimeServerEvent::Error {
                             code: "xai_session_finish_failed".into(),
                             message: GENERIC_TRANSPORT_ERROR.into(),
                         },
@@ -378,7 +363,7 @@ impl XAIRealtimeClient {
                     let unfinished = self.inner.turn.lock().await.has_unfinished_turn();
                     if unfinished {
                         self.emit(
-                            LiveTranslateServerEvent::Error {
+                            RealtimeServerEvent::Error {
                                 code: "xai_session_finish_timeout".into(),
                                 message: GENERIC_FINISH_TIMEOUT_ERROR.into(),
                             },
@@ -394,7 +379,7 @@ impl XAIRealtimeClient {
         if self.is_current_generation(generation) {
             self.inner.turn.lock().await.reset();
             if finished_cleanly {
-                self.emit(LiveTranslateServerEvent::SessionFinished, generation);
+                self.emit(RealtimeServerEvent::SessionFinished, generation);
             }
         }
         self.disconnect_if_current(generation).await;
@@ -474,7 +459,7 @@ impl XAIRealtimeClient {
         .map_err(|_| XAIRealtimeClientError::TransportFailure)
     }
 
-    fn emit(&self, event: LiveTranslateServerEvent, generation: u64) {
+    fn emit(&self, event: RealtimeServerEvent, generation: u64) {
         if self.is_current_generation(generation) {
             let _ = self.events.send(event);
         }
@@ -589,7 +574,7 @@ async fn fail_receive_loop(context: &ReceiveContext, code: &str, message: &str) 
     } else if !context.inner.is_closing.load(Ordering::SeqCst) {
         emit_if_current(
             context,
-            LiveTranslateServerEvent::Error {
+            RealtimeServerEvent::Error {
                 code: code.into(),
                 message: message.into(),
             },
@@ -620,7 +605,7 @@ async fn handle_server_event(context: &ReceiveContext, event: XAIRealtimeServerE
 
     match event {
         XAIRealtimeServerEvent::SessionCreated => {
-            emit_if_current(context, LiveTranslateServerEvent::SessionCreated);
+            emit_if_current(context, RealtimeServerEvent::SessionCreated);
         }
         XAIRealtimeServerEvent::SessionUpdated {
             input_format,
@@ -642,7 +627,7 @@ async fn handle_server_event(context: &ReceiveContext, event: XAIRealtimeServerE
                 } else {
                     emit_if_current(
                         context,
-                        LiveTranslateServerEvent::Error {
+                        RealtimeServerEvent::Error {
                             code: "xai_session_configuration_mismatch".into(),
                             message: GENERIC_PROVIDER_ERROR.into(),
                         },
@@ -653,7 +638,7 @@ async fn handle_server_event(context: &ReceiveContext, event: XAIRealtimeServerE
             if *context.setup.borrow() == SetupState::Awaiting {
                 let _ = context.setup.send(SetupState::Ready);
             } else {
-                emit_if_current(context, LiveTranslateServerEvent::SessionUpdated);
+                emit_if_current(context, RealtimeServerEvent::SessionUpdated);
             }
         }
         XAIRealtimeServerEvent::SourceTranscriptUpdated {
@@ -705,7 +690,7 @@ async fn handle_server_event(context: &ReceiveContext, event: XAIRealtimeServerE
                     .inner
                     .last_response_failed
                     .store(false, Ordering::SeqCst);
-                emit_if_current(context, LiveTranslateServerEvent::TranslationStarted);
+                emit_if_current(context, RealtimeServerEvent::TranslationStarted);
             }
         }
         XAIRealtimeServerEvent::TranslationDelta { delta, response_id } => {
@@ -758,7 +743,7 @@ async fn handle_server_event(context: &ReceiveContext, event: XAIRealtimeServerE
                     .store(true, Ordering::SeqCst);
                 emit_if_current(
                     context,
-                    LiveTranslateServerEvent::Error {
+                    RealtimeServerEvent::Error {
                         code: "xai_response_failed".into(),
                         message: GENERIC_RESPONSE_FAILED_ERROR.into(),
                     },
@@ -792,7 +777,7 @@ async fn handle_server_event(context: &ReceiveContext, event: XAIRealtimeServerE
             if !is_recoverable {
                 emit_if_current(
                     context,
-                    LiveTranslateServerEvent::Error {
+                    RealtimeServerEvent::Error {
                         code: if setup_provider_failure(&code)
                             == XAIRealtimeClientError::AuthenticationFailed
                         {
@@ -807,7 +792,7 @@ async fn handle_server_event(context: &ReceiveContext, event: XAIRealtimeServerE
             }
         }
         XAIRealtimeServerEvent::Ignored { kind } => {
-            emit_if_current(context, LiveTranslateServerEvent::Ignored { kind });
+            emit_if_current(context, RealtimeServerEvent::Ignored { kind });
         }
     }
     if context.inner.turn.lock().await.pairing_ambiguous {
@@ -817,13 +802,13 @@ async fn handle_server_event(context: &ReceiveContext, event: XAIRealtimeServerE
     false
 }
 
-fn emit_all_if_current(context: &ReceiveContext, events: Vec<LiveTranslateServerEvent>) {
+fn emit_all_if_current(context: &ReceiveContext, events: Vec<RealtimeServerEvent>) {
     for event in events {
         emit_if_current(context, event);
     }
 }
 
-fn emit_if_current(context: &ReceiveContext, event: LiveTranslateServerEvent) {
+fn emit_if_current(context: &ReceiveContext, event: RealtimeServerEvent) {
     if context.inner.generation.load(Ordering::SeqCst) == context.generation {
         let _ = context.events.send(event);
     }

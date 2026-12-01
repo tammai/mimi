@@ -4,7 +4,7 @@ use crate::core::audio::audio_input::{AudioInput, AudioSource};
 use crate::core::models::{
     DetectedLanguage, SessionStatus, SourceSubtitleSnapshot, SubtitleSnapshot, UtteranceRole,
 };
-use crate::core::protocols::realtime::live_translate::LiveTranslateServerEvent;
+use crate::core::protocols::realtime::server_event::RealtimeServerEvent;
 use crate::core::subtitles::subtitle_reducer::SubtitleReducer;
 use std::time::{Duration, Instant};
 
@@ -164,18 +164,18 @@ impl SourceSessionController {
     }
 
     #[cfg(test)]
-    pub fn handle(&mut self, event: LiveTranslateServerEvent) {
+    pub fn handle(&mut self, event: RealtimeServerEvent) {
         self.handle_at(event, Instant::now());
     }
 
     #[cfg(test)]
-    fn handle_at(&mut self, event: LiveTranslateServerEvent, now: Instant) {
+    fn handle_at(&mut self, event: RealtimeServerEvent, now: Instant) {
         let _ = self.handle_ordered_at(event, now, None, false);
     }
 
     fn handle_ordered_at(
         &mut self,
-        event: LiveTranslateServerEvent,
+        event: RealtimeServerEvent,
         now: Instant,
         source_ordinal: Option<u64>,
         starts_translation_hint: bool,
@@ -183,18 +183,17 @@ impl SourceSessionController {
         if !event.text_within_limit() {
             return None;
         }
-        // Alibaba teardown can emit synthetic source/translation cleanup
-        // finals, which are intentionally ignored. OpenAI has no separate
+        // Provider teardown cleanup finals are intentionally ignored. OpenAI has no separate
         // final events: a real `session.closed` may flush one client-aligned
         // atomic pair, and that verified tail is safe to keep.
         if self.state.status == SessionStatus::Stopping
             && !matches!(
                 event,
-                LiveTranslateServerEvent::SubtitleSourceBoundary { .. }
-                    | LiveTranslateServerEvent::SubtitleFinalPair { .. }
-                    | LiveTranslateServerEvent::SubtitleIdentifiedFinalPair { .. }
-                    | LiveTranslateServerEvent::SubtitleConfirmedPair { .. }
-                    | LiveTranslateServerEvent::UtteranceRegistered { .. }
+                RealtimeServerEvent::SubtitleSourceBoundary { .. }
+                    | RealtimeServerEvent::SubtitleFinalPair { .. }
+                    | RealtimeServerEvent::SubtitleIdentifiedFinalPair { .. }
+                    | RealtimeServerEvent::SubtitleConfirmedPair { .. }
+                    | RealtimeServerEvent::UtteranceRegistered { .. }
             )
         {
             return None;
@@ -204,8 +203,8 @@ impl SourceSessionController {
             .and_then(|ordinal| ordinal.checked_add(1))
             .filter(|order| *order <= i64::MAX as u64)
         {
-            if let LiveTranslateServerEvent::UtteranceText { utterance_id, .. }
-            | LiveTranslateServerEvent::SubtitleIdentifiedFinalPair { utterance_id, .. } = &event
+            if let RealtimeServerEvent::UtteranceText { utterance_id, .. }
+            | RealtimeServerEvent::SubtitleIdentifiedFinalPair { utterance_id, .. } = &event
             {
                 if !self
                     .subtitle_reducer
@@ -217,27 +216,27 @@ impl SourceSessionController {
         }
 
         let resolves_translation_timeout = match &event {
-            LiveTranslateServerEvent::SubtitleIdentifiedFinalPair { utterance_id, .. } => self
+            RealtimeServerEvent::SubtitleIdentifiedFinalPair { utterance_id, .. } => self
                 .subtitle_reducer
                 .identified_source_is_current(utterance_id),
             _ => matches!(
                 event,
-                LiveTranslateServerEvent::TranslationFinal(_)
-                    | LiveTranslateServerEvent::SubtitleFinalPair { .. }
-                    | LiveTranslateServerEvent::SubtitleConfirmedPair { .. }
-                    | LiveTranslateServerEvent::UtteranceText {
+                RealtimeServerEvent::TranslationFinal(_)
+                    | RealtimeServerEvent::SubtitleFinalPair { .. }
+                    | RealtimeServerEvent::SubtitleConfirmedPair { .. }
+                    | RealtimeServerEvent::UtteranceText {
                         role: UtteranceRole::Translation,
                         is_final: true,
                         ..
                     }
-                    | LiveTranslateServerEvent::Error { .. }
-                    | LiveTranslateServerEvent::TranslationDeferred(_)
+                    | RealtimeServerEvent::Error { .. }
+                    | RealtimeServerEvent::TranslationDeferred(_)
             ),
         };
-        let mut starts_translation = matches!(event, LiveTranslateServerEvent::TranslationStarted);
+        let mut starts_translation = matches!(event, RealtimeServerEvent::TranslationStarted);
 
         match event {
-            LiveTranslateServerEvent::SubtitleSourceBoundary {
+            RealtimeServerEvent::SubtitleSourceBoundary {
                 utterance_id,
                 source_order,
             } => {
@@ -247,13 +246,13 @@ impl SourceSessionController {
                         source_order,
                     });
             }
-            LiveTranslateServerEvent::SessionCreated => {}
-            LiveTranslateServerEvent::SessionUpdated => self.did_connect(),
-            LiveTranslateServerEvent::UtteranceRegistered { utterance_id } => {
+            RealtimeServerEvent::SessionCreated => {}
+            RealtimeServerEvent::SessionUpdated => self.did_connect(),
+            RealtimeServerEvent::UtteranceRegistered { utterance_id } => {
                 self.subtitle_reducer
                     .register_source_identity(&utterance_id);
             }
-            LiveTranslateServerEvent::SubtitleIdentifiedPreviewPair {
+            RealtimeServerEvent::SubtitleIdentifiedPreviewPair {
                 utterance_id,
                 source,
                 translation,
@@ -285,12 +284,12 @@ impl SourceSessionController {
                     self.update_detected_language(language.as_deref());
                 }
             }
-            LiveTranslateServerEvent::SourceDraft { text, language } => {
+            RealtimeServerEvent::SourceDraft { text, language } => {
                 self.update_detected_language(language.as_deref());
                 self.subtitle_reducer
                     .apply(crate::core::models::SubtitleEvent::SourceDraft(text));
             }
-            LiveTranslateServerEvent::SourceUtteranceDraft {
+            RealtimeServerEvent::SourceUtteranceDraft {
                 utterance_id,
                 text,
                 language,
@@ -300,39 +299,39 @@ impl SourceSessionController {
                     crate::core::models::SubtitleEvent::SourceUtteranceDraft { utterance_id, text },
                 );
             }
-            LiveTranslateServerEvent::SourceFinal { text, language }
-            | LiveTranslateServerEvent::SourceUtteranceFinal { text, language, .. } => {
+            RealtimeServerEvent::SourceFinal { text, language }
+            | RealtimeServerEvent::SourceUtteranceFinal { text, language, .. } => {
                 self.update_detected_language(language.as_deref());
                 self.subtitle_reducer
                     .apply(crate::core::models::SubtitleEvent::SourceFinal(text));
             }
-            LiveTranslateServerEvent::TranslationStarted => {
+            RealtimeServerEvent::TranslationStarted => {
                 self.start_translation(now);
             }
-            LiveTranslateServerEvent::PreviewTranslationStarted { request_id } => {
+            RealtimeServerEvent::PreviewTranslationStarted { request_id } => {
                 self.preview_pending_id = Some(request_id);
                 self.state.is_translation_preview_pending = true;
                 self.state.translation_recovery = None;
             }
-            LiveTranslateServerEvent::PreviewTranslationFinished { request_id } => {
+            RealtimeServerEvent::PreviewTranslationFinished { request_id } => {
                 if self.preview_pending_id == Some(request_id) {
                     self.clear_preview_pending();
                 }
             }
-            LiveTranslateServerEvent::TranslationDeferred(recovery) => {
+            RealtimeServerEvent::TranslationDeferred(recovery) => {
                 self.clear_preview_pending();
                 self.state.translation_recovery = Some(recovery);
                 self.state.is_translation_pending = false;
                 self.state.is_translation_timed_out = false;
             }
-            LiveTranslateServerEvent::TranslationDraft(text) => {
+            RealtimeServerEvent::TranslationDraft(text) => {
                 if !text.trim().is_empty() {
                     self.state.translation_recovery = None;
                 }
                 self.subtitle_reducer
                     .apply(crate::core::models::SubtitleEvent::TranslationDraft(text));
             }
-            LiveTranslateServerEvent::SubtitlePreviewPair {
+            RealtimeServerEvent::SubtitlePreviewPair {
                 source_utterance_id,
                 source,
                 language,
@@ -347,12 +346,12 @@ impl SourceSessionController {
                         translation,
                     });
             }
-            LiveTranslateServerEvent::SubtitlePreviewCleared => {
+            RealtimeServerEvent::SubtitlePreviewCleared => {
                 self.clear_preview_pending();
                 self.subtitle_reducer
                     .apply(crate::core::models::SubtitleEvent::ClearPreview);
             }
-            LiveTranslateServerEvent::SubtitlePreviewWithdrawn {
+            RealtimeServerEvent::SubtitlePreviewWithdrawn {
                 source_utterance_id,
             } => {
                 self.subtitle_reducer
@@ -360,7 +359,7 @@ impl SourceSessionController {
                         source_utterance_id,
                     });
             }
-            LiveTranslateServerEvent::UtteranceText {
+            RealtimeServerEvent::UtteranceText {
                 utterance_id,
                 role,
                 text,
@@ -398,7 +397,7 @@ impl SourceSessionController {
                     self.update_detected_language(language.as_deref());
                 }
             }
-            LiveTranslateServerEvent::TranslationFinal(text) => {
+            RealtimeServerEvent::TranslationFinal(text) => {
                 self.clear_preview_pending();
                 self.state.translation_recovery = None;
                 self.state.is_translation_pending = false;
@@ -406,7 +405,7 @@ impl SourceSessionController {
                 self.subtitle_reducer
                     .apply(crate::core::models::SubtitleEvent::TranslationFinal(text));
             }
-            LiveTranslateServerEvent::SubtitleFinalPair {
+            RealtimeServerEvent::SubtitleFinalPair {
                 source,
                 language,
                 translation,
@@ -422,7 +421,7 @@ impl SourceSessionController {
                         translation,
                     });
             }
-            LiveTranslateServerEvent::SubtitleConfirmedPair {
+            RealtimeServerEvent::SubtitleConfirmedPair {
                 utterance_id,
                 source_utterance_id,
                 source,
@@ -445,7 +444,7 @@ impl SourceSessionController {
                         translation,
                     });
             }
-            LiveTranslateServerEvent::SubtitleIdentifiedFinalPair {
+            RealtimeServerEvent::SubtitleIdentifiedFinalPair {
                 utterance_id,
                 source,
                 language,
@@ -481,9 +480,9 @@ impl SourceSessionController {
                     self.update_detected_language(language.as_deref());
                 }
             }
-            LiveTranslateServerEvent::SessionFinished => self.did_stop(),
-            LiveTranslateServerEvent::Error { message, .. } => self.did_fail(message),
-            LiveTranslateServerEvent::Ignored { .. } => return None,
+            RealtimeServerEvent::SessionFinished => self.did_stop(),
+            RealtimeServerEvent::Error { message, .. } => self.did_fail(message),
+            RealtimeServerEvent::Ignored { .. } => return None,
         }
 
         self.state.subtitles = self.subtitle_reducer.snapshot.clone();
@@ -692,11 +691,11 @@ impl TranslationSessionController {
         self.refresh();
     }
 
-    pub fn handle(&mut self, event: LiveTranslateServerEvent) {
+    pub fn handle(&mut self, event: RealtimeServerEvent) {
         self.handle_from(self.audio_input.sources()[0], event);
     }
 
-    pub fn handle_from(&mut self, audio_source: AudioSource, event: LiveTranslateServerEvent) {
+    pub fn handle_from(&mut self, audio_source: AudioSource, event: RealtimeServerEvent) {
         self.handle_from_at(audio_source, event, Instant::now());
     }
 
@@ -704,7 +703,7 @@ impl TranslationSessionController {
     pub fn handle_from_at(
         &mut self,
         audio_source: AudioSource,
-        event: LiveTranslateServerEvent,
+        event: RealtimeServerEvent,
         now: Instant,
     ) {
         self.handle_ordered_from_at(audio_source, event, now, None, false);
@@ -713,7 +712,7 @@ impl TranslationSessionController {
     pub(crate) fn handle_ordered_from_at(
         &mut self,
         audio_source: AudioSource,
-        event: LiveTranslateServerEvent,
+        event: RealtimeServerEvent,
         now: Instant,
         source_ordinal: Option<u64>,
         starts_translation_hint: bool,

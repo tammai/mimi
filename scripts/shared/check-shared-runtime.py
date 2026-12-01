@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Fail on known ways of reconnecting a separate desktop/Android live runtime.
+"""Fail on known ways of growing a second desktop provider/translation runtime.
 
-This is an architecture check, not a compiler or a proof of device parity.
-Native capture, trust/proxy adaptation, lifecycle and rendering remain native.
+The desktop `core/` and `clients/` modules must stay re-exports of
+`shared/mimi-runtime`. This is an architecture check, not a compiler. Native
+capture, lifecycle and rendering remain in src-tauri.
 """
 import argparse
 from pathlib import Path
@@ -11,27 +12,17 @@ import sys
 
 
 ROOT = Path(__file__).resolve().parents[2]
-PROVIDER = "android/app/src/main/java/app/yuxino/mimi/android/provider/"
-LEGACY_SYMBOLS = {
-    "DashScopeEngine", "OpenAIRealtimeEngine", "StreamingServiceEngine",
-    "TranslationPipeline", "OpenAITranslationClient", "DeepLTranslationClient",
-    "DeepLXTranslationClient", "BoundedTranslationHttpClient", "TranslationClient",
-    "ServiceProtocol", "ServiceEvent", "WireFrame", "VolcanoProtocol",
-    "GrokProtocol", "TencentProtocol", "BaiduProtocol", "GeminiProtocol",
-    "AzureProtocol", "TranscriptBuffer", "SharedLivePairStream",
-    "SharedTranscriptStream", "ProviderFinishGate", "createTranslationClient",
-}
-# Strings are retained for config checks and hidden for executable-token checks.
+# Comments are hidden so they cannot satisfy or trip a structural check.
 LEXEMES = re.compile(
     r'"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\''
     r'|//[^\n]*|/\*[\s\S]*?\*/'
 )
 
 
-def code(text, hide_strings=False):
+def code(text):
     def replace(match):
         token = match.group()
-        if token.startswith(("//", "/*")) or hide_strings:
+        if token.startswith(("//", "/*")):
             return "\n" * token.count("\n") + " "
         return token
     return LEXEMES.sub(replace, text)
@@ -92,47 +83,8 @@ def check(root=ROOT):
         require(re.sub(r"\s+", "", body) == re.sub(r"\s+", "", expected),
                 f"desktop facade must only re-export shared code: {relative.as_posix()}")
 
-    # Retired Kotlin engines must never return as a production fallback.
-    android = root / "android/app/src"
-    sources = []
-    for directory in android.iterdir() if android.is_dir() else []:
-        if not directory.is_dir() or directory.name.startswith(("test", "androidTest")):
-            continue
-        for suffix in ("*.kt", "*.java"):
-            sources.extend(directory.rglob(suffix))
-    require(bool(sources), "Android production sources are missing")
-    engine_users = []
-    for path in sorted(sources):
-        relative = path.relative_to(root).as_posix()
-        text = code(path.read_text(encoding="utf-8"), hide_strings=True)
-        tokens = set(re.findall(r"\b\w+\b", text))
-        leaked = sorted(tokens & LEGACY_SYMBOLS)
-        require(not leaked, f"Android production references offline legacy runtime: {relative}: {', '.join(leaked)}")
-        require(not re.search(r"\b(?:newWebSocket|newCall|openConnection|sendAsync)\s*\(", text),
-                f"Android production creates provider transport outside Rust: {relative}")
-        implementations = []
-        for header in re.findall(r"(?<![\w.])(?:class\s+\w+|object(?=\s|:))[^{};]*(?=[{;])", text):
-            # Constructor parameters may use ProviderEngine as a capture adapter.
-            # Remove balanced parentheses so only inheritance is checked.
-            while True:
-                reduced = re.sub(r"\([^()]*\)", "", header)
-                if reduced == header:
-                    break
-                header = reduced
-            if re.search(r"(?::|\bimplements\b)[^{};]*\bProviderEngine\b", header):
-                implementations.append(header)
-        require(all(relative == PROVIDER + "SharedRuntimeEngine.kt"
-                    and re.match(r"class\s+SharedRuntimeEngine\b", header)
-                    for header in implementations),
-                f"Android production defines another provider engine: {relative}")
-        if re.search(r"\bSharedRuntimeEngine\s*\(", text) and relative != PROVIDER + "SharedRuntimeEngine.kt":
-            engine_users.append(relative)
-    require(engine_users == ["android/app/src/main/java/app/yuxino/mimi/android/capture/MimiService.kt"],
-            "Android production session must enter SharedRuntimeEngine from MimiService")
-
     for manifest, dependencies in {
         "src-tauri/Cargo.toml": {"mimi-core": "../shared/mimi-core", "mimi-runtime": "../shared/mimi-runtime"},
-        "shared/mimi-android-jni/Cargo.toml": {"mimi-core": "../mimi-core", "mimi-runtime": "../mimi-runtime"},
         "shared/mimi-runtime/Cargo.toml": {"mimi-core": "../mimi-core"},
     }.items():
         text = read(manifest)
@@ -140,21 +92,8 @@ def check(root=ROOT):
         for name, source in dependencies.items():
             entry = re.search(rf"(?m)^{re.escape(name)}\s*=\s*\{{([^}}]*)\}}", section[1] if section else "")
             require(bool(entry and re.search(rf'\bpath\s*=\s*"{re.escape(source)}"', entry[1])),
-                    f"both builds must use repository shared source: {manifest}: {name}")
+                    f"builds must use repository shared source: {manifest}: {name}")
 
-    gradle = code(read("android/app/build.gradle.kts"))
-    for crate in ("mimi-core", "mimi-runtime", "mimi-android-jni"):
-        tree = re.search(rf'fileTree\(repositoryRoot.resolve\("shared/{crate}"\)\)\s*\{{([^}}]*)\}}', gradle)
-        require(bool(tree and all(f'"{item}"' in tree[1] for item in ("Cargo.toml", "Cargo.lock", "src/**", "build.rs"))),
-                f"Android incremental native inputs must track shared source and build script: {crate}")
-    require('tasks.register<Exec>("verifySharedRuntimeArchitecture")' in gradle
-            and bool(re.search(r'tasks.matching\s*\{\s*it.name == "preBuild"\s*\}.configureEach\s*\{\s*dependsOn\(verifySharedRuntimeArchitecture\)', gradle)),
-            "Android compilation must depend on shared runtime architecture verification")
-    require('inputs.files(sharedCoreNativeInputs)' in gradle and 'dependsOn(buildSharedCoreHost)' in gradle,
-            "Android native builds and JVM tests must track actual shared source")
-    build = read("scripts/shared/build-shared-core.py")
-    require(bool(re.search(r'subprocess.run\(\[sys.executable,\s*str\(ROOT / "scripts" / "shared" / "check-shared-runtime.py"\)\]', build)),
-            "direct native-library build must verify shared runtime architecture")
     shared_check = read("scripts/shared/check-shared-core.sh")
     require(all(re.search(rf'(?m)^"\$python_command" -B scripts/shared/{filename}\s*$', shared_check)
                 for filename in ("check-shared-runtime.py", "check-shared-runtime-test.py")),
@@ -162,14 +101,7 @@ def check(root=ROOT):
     ci = read(".github/workflows/ci.yml")
     require(all(re.search(rf'(?m)^\s+python3 -B scripts/shared/{filename}\s*$', ci)
                 for filename in ("check-shared-runtime.py", "check-shared-runtime-test.py")),
-            "desktop CI must verify shared runtime architecture even for frontend-only changes")
-    android_ci = read(".github/workflows/android.yml")
-    for event in ("pull_request", "push"):
-        section = re.search(rf"(?ms)^  {event}:\n(.*?)(?=^  \w+:|^\w|\Z)", android_ci)
-        for pattern in ("android/**", "shared/**", "src-tauri/**", "src/**", "scripts/**", ".github/workflows/**",
-                        "docs/demos/english-film/response.json"):
-            require(bool(section and re.search(rf"(?m)^      - '{re.escape(pattern)}'\s*$", section[1])),
-                    f"Android CI must follow desktop/shared changes: {event}: {pattern}")
+            "CI must verify shared runtime architecture even for frontend-only changes")
     return errors
 
 
@@ -182,7 +114,7 @@ def main():
         for error in errors:
             print(f"shared runtime boundary: {error}", file=sys.stderr)
         return 1
-    print("Shared runtime architecture verified (source ownership, production entry, build inputs and CI scope).")
+    print("Shared runtime architecture verified (desktop facades, shared sources and check gates).")
     return 0
 
 

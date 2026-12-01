@@ -9,10 +9,6 @@ import {
   credentialErrorMessage,
   diagnosticCopy,
 } from "../../../../lib/providers/connectionDiagnostics";
-import {
-  DEFAULT_NETWORK_PROXY,
-  networkProxyConfigKey,
-} from "../../../../lib/providers/networkProxy";
 import type {
   ProviderCredentialsInput,
   ServiceProfile,
@@ -32,7 +28,7 @@ type CheckOutcome = {
 };
 
 interface ProfileConnectionChecksOptions {
-  settings: Pick<SettingsSnapshot, "profiles" | "networkProxy" | "activeProfileId">;
+  settings: Pick<SettingsSnapshot, "profiles" | "activeProfileId">;
   sessionStatusKind: SessionStateEvent["status"]["kind"];
   selectedProfile: ServiceProfile | undefined;
   actionPending: boolean;
@@ -41,7 +37,7 @@ interface ProfileConnectionChecksOptions {
 
 /** Owns connection-check requests and results for one mounted catalog page.
  * Results belong to a profile, stage, draft identity and transport revision;
- * changed credentials/proxies, session errors and teardown invalidate them. */
+ * changed credentials/speech modes, session errors and teardown invalidate them. */
 export function useProfileConnectionChecks({
   settings,
   sessionStatusKind,
@@ -57,31 +53,20 @@ export function useProfileConnectionChecks({
   const checkTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const profileCheckEpochs = useRef(new Map<string, number>());
 
-  const proxyKeys = useMemo(() => Object.fromEntries(
+  const routeKeys = useMemo(() => Object.fromEntries(
     settings.profiles.map(profile => {
-      const speech = JSON.stringify([
-        networkProxyConfigKey(
-          profile.speechNetworkProxy ?? settings.networkProxy ?? DEFAULT_NETWORK_PROXY,
-        ),
-        profile.alibabaRealtimeMode ?? "disabled",
-        profile.alibabaWorkspaceId ?? "",
+      // Speech-route options change which services a check exercises.
+      const route = JSON.stringify([
         profile.xaiSpeechMode ?? "voice",
         profile.speechTranslationMode ?? "simultaneous",
       ]);
-      const text = JSON.stringify([
-        networkProxyConfigKey(
-          profile.textNetworkProxy ?? settings.networkProxy ?? DEFAULT_NETWORK_PROXY,
-        ),
-        profile.xaiSpeechMode ?? "voice",
-        profile.speechTranslationMode ?? "simultaneous",
-      ]);
-      return [profile.id, { speech, text, combined: JSON.stringify([speech, text]) }];
+      return [profile.id, { speech: route, text: route, combined: route }];
     }),
-  ), [settings.profiles, settings.networkProxy]);
-  const proxyKey = JSON.stringify(proxyKeys);
-  const [renderedProxies, setRenderedProxies] = useState({ key: proxyKey, keys: proxyKeys });
-  const latestProxyKeys = useRef(proxyKeys);
-  useEffect(() => { latestProxyKeys.current = proxyKeys; }, [proxyKeys]);
+  ), [settings.profiles]);
+  const routeKey = JSON.stringify(routeKeys);
+  const [renderedRoutes, setRenderedRoutes] = useState({ key: routeKey, keys: routeKeys });
+  const latestRouteKeys = useRef(routeKeys);
+  useEffect(() => { latestRouteKeys.current = routeKeys; }, [routeKeys]);
   const [renderedSession, setRenderedSession] = useState({
     kind: sessionStatusKind,
     profileId: settings.activeProfileId,
@@ -108,14 +93,14 @@ export function useProfileConnectionChecks({
     ));
   }, []);
 
-  if (renderedProxies.key !== proxyKey) {
-    const previous = renderedProxies.keys;
-    setRenderedProxies({ key: proxyKey, keys: proxyKeys });
+  if (renderedRoutes.key !== routeKey) {
+    const previous = renderedRoutes.keys;
+    setRenderedRoutes({ key: routeKey, keys: routeKeys });
     setDiagnostics(current => Object.fromEntries(
       Object.entries(current).filter(([stage, outcome]) =>
         outcome &&
         previous[outcome.profileId]?.[stage as CheckStage] ===
-          proxyKeys[outcome.profileId]?.[stage as CheckStage],
+          routeKeys[outcome.profileId]?.[stage as CheckStage],
       ),
     ));
   }
@@ -155,10 +140,10 @@ export function useProfileConnectionChecks({
       }));
     const request = ++checkRequest.current;
     const epoch = profileCheckEpochs.current.get(profileId) ?? 0;
-    const checkedProxyKey = proxyKeys[profileId]?.[key];
+    const checkedRouteKey = routeKeys[profileId]?.[key];
     const canPublish = () => mounted.current &&
       request === checkRequest.current &&
-      checkedProxyKey === latestProxyKeys.current[profileId]?.[key] &&
+      checkedRouteKey === latestRouteKeys.current[profileId]?.[key] &&
       epoch === (profileCheckEpochs.current.get(profileId) ?? 0);
 
     setPendingAction("test-connection");

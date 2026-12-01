@@ -1,7 +1,7 @@
 //! A bounded, marker-driven history scene for native scrolling acceptance.
 
 use super::super::ownership::SESSION_START_CANCELLED;
-use super::{AudioSource, LiveTranslateServerEvent, SessionManager, TranslationSessionController};
+use super::{AudioSource, RealtimeServerEvent, SessionManager, TranslationSessionController};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -74,7 +74,7 @@ fn append_caption(
     source: AudioSource,
     index: usize,
 ) {
-    controller.handle_from(source, LiveTranslateServerEvent::SubtitleFinalPair {
+    controller.handle_from(source, RealtimeServerEvent::SubtitleFinalPair {
         source: format!("Original {index:02} follows the riverside path past the old station and reaches the bridge."),
         language: Some("en".into()),
         translation: format!("译文 {index:02} 沿着河边的小路，经过老车站，走到了桥边。"),

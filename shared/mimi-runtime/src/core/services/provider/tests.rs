@@ -2,10 +2,8 @@ use super::capabilities::{independent_catalog, source_languages, target_language
 use super::*;
 use crate::core::models::{SourceLanguage, TargetLanguage, TranslationMode};
 use crate::core::protocols::{
-    realtime::baidu_translate, realtime::gemini_live, realtime::openai_realtime,
-    realtime::tencent_cloud, realtime::xai_realtime, recognition::audio3,
+    realtime::gemini_live, realtime::openai_realtime, realtime::xai_realtime,
 };
-use crate::core::services::network_proxy::ProxyConfig;
 use serde_json::json;
 
 #[test]
@@ -58,7 +56,7 @@ fn realtime_modes_default_to_simultaneous_and_preserve_independent_selection() {
         assert_eq!(profile.text_translation(), TextTranslation::DeepL);
     }
     assert!(
-        ServiceProfile::new("other", "Other", ProviderKind::VolcanoEngine)
+        ServiceProfile::new("other", "Other", ProviderKind::XAIRealtime)
             .unwrap()
             .set_speech_translation_mode(SpeechTranslationMode::AsrMt)
             .is_err()
@@ -98,7 +96,7 @@ fn xai_profiles_preserve_legacy_voice_and_opt_into_streaming_for_new_profiles() 
     assert!(profile
         .set_xai_speech(XAISpeechMode::AsrMt, "bad\nmodel")
         .is_err());
-    let mut other = ServiceProfile::alibaba_default();
+    let mut other = ServiceProfile::openai_default();
     assert!(other
         .set_xai_speech(XAISpeechMode::AsrMt, DEFAULT_XAI_TEXT_MODEL)
         .is_err());
@@ -108,96 +106,9 @@ fn xai_profiles_preserve_legacy_voice_and_opt_into_streaming_for_new_profiles() 
 }
 
 #[test]
-fn workspace_ids_match_the_realtime_endpoint_dns_label() {
-    for valid in ["a", "123456", "test-workspace"] {
-        assert!(alibaba_workspace_id_is_valid(valid));
-    }
-    assert!(alibaba_workspace_id_is_valid(&"a".repeat(63)));
-    for invalid in ["", "-start", "end-", "under_score", "space id", "path/id"] {
-        assert!(!alibaba_workspace_id_is_valid(invalid));
-    }
-    assert!(!alibaba_workspace_id_is_valid(&"a".repeat(64)));
-}
-
-#[test]
-fn experimental_realtime_metadata_defaults_and_keeps_independent_route() {
-    let mut profile: ServiceProfile =
-        serde_json::from_str(r#"{"id":"legacy","name":"Alibaba","provider":"alibabaCloud"}"#)
-            .unwrap();
-    assert_eq!(profile.alibaba_realtime_mode, AlibabaRealtimeMode::Disabled);
-    assert!(profile.alibaba_workspace_id.is_empty());
-    profile
-        .set_alibaba_realtime(AlibabaRealtimeMode::LiveTranslate, "")
-        .unwrap();
-    assert_eq!(profile.validated().unwrap(), profile);
-    profile.text_translation = Some(TextTranslation::DeepLX);
-    profile
-        .set_alibaba_realtime(AlibabaRealtimeMode::LiveTranslate, " test-workspace ")
-        .unwrap();
-    let restored = profile.validated().unwrap();
-    assert_eq!(restored.alibaba_workspace_id, "test-workspace");
-    assert_eq!(restored.text_translation(), TextTranslation::FollowService);
-    assert_eq!(restored.effective_provider(), ProviderKind::AlibabaCloud);
-    assert_eq!(
-        restored
-            .capabilities(TargetLanguage::English)
-            .source_languages,
-        vec![SourceLanguage::Automatic]
-    );
-    assert_eq!(restored.text_translation, Some(TextTranslation::DeepLX));
-    profile
-        .set_alibaba_realtime(AlibabaRealtimeMode::Disabled, "test-workspace")
-        .unwrap();
-    assert_eq!(profile.text_translation(), TextTranslation::DeepLX);
-    let serialized = serde_json::to_string(&restored).unwrap();
-    assert_eq!(
-        serde_json::from_str::<ServiceProfile>(&serialized).unwrap(),
-        restored
-    );
-    let mut other = ServiceProfile::new("other", "Other", ProviderKind::OpenAIRealtime).unwrap();
-    assert!(other
-        .set_alibaba_realtime(AlibabaRealtimeMode::LiveTranslate, "test-workspace")
-        .is_err());
-}
-
-#[test]
-fn removed_realtime_experiment_metadata_falls_back_without_losing_saved_settings() {
-    let profile: ServiceProfile = serde_json::from_str(
-        r#"{"id":"experiment","name":"Alibaba","provider":"alibabaCloud","alibabaRealtimeMode":"omni","alibabaWorkspaceId":"test-workspace","textTranslation":"deepLX"}"#,
-    )
-    .unwrap();
-    let profile = profile.validated().unwrap();
-    assert_eq!(profile.alibaba_realtime_mode, AlibabaRealtimeMode::Disabled);
-    assert_eq!(profile.alibaba_workspace_id, "test-workspace");
-    assert_eq!(profile.text_translation(), TextTranslation::DeepLX);
-    assert_eq!(profile.effective_provider(), ProviderKind::DeepLX);
-    let value = serde_json::to_value(profile).unwrap();
-    assert_eq!(value["alibabaRealtimeMode"], "disabled");
-}
-
-#[test]
-fn qwen_model_metadata_defaults_for_legacy_profiles_and_round_trips() {
-    use crate::core::protocols::translation::qwen_mt::QwenMTModel;
-    let legacy = r#"{"id":"legacy","name":"Alibaba","provider":"alibabaCloud"}"#;
-    let mut profile: ServiceProfile = serde_json::from_str(legacy).unwrap();
-    assert_eq!(profile.qwen_mt_model, QwenMTModel::Lite);
-    for model in [QwenMTModel::Lite, QwenMTModel::Flash, QwenMTModel::Plus] {
-        profile.qwen_mt_model = model;
-        let validated = profile.validated().unwrap();
-        let restored: ServiceProfile =
-            serde_json::from_str(&serde_json::to_string(&validated).unwrap()).unwrap();
-        assert_eq!(restored.qwen_mt_model, model);
-    }
-    assert!(serde_json::from_str::<ServiceProfile>(
-        &legacy.replace("\"provider\"", "\"qwenMtModel\":\"unknown\",\"provider\"")
-    )
-    .is_err());
-}
-
-#[test]
 fn language_presets_survive_validation_but_reject_incompatible_activation() {
-    let baidu = ServiceProfile::new("baidu", "Baidu", ProviderKind::BaiduTranslate).unwrap();
-    assert!(baidu
+    let openai = ServiceProfile::openai_default();
+    assert!(openai
         .validate_language_preset(ProfileLanguagePreset {
             source_language: SourceLanguage::Chinese,
             target_language: TargetLanguage::SimplifiedChinese,
@@ -218,7 +129,7 @@ fn language_presets_survive_validation_but_reject_incompatible_activation() {
         restored.validate_language_preset(pair).unwrap_err(),
         "profile_language_preset_unsupported"
     );
-    let legacy = serde_json::to_value(ServiceProfile::alibaba_default()).unwrap();
+    let legacy = serde_json::to_value(ServiceProfile::openai_default()).unwrap();
     assert!(legacy.get("languagePreset").is_none());
     assert!(serde_json::from_value::<ServiceProfile>(legacy)
         .unwrap()
@@ -264,39 +175,18 @@ fn explicit_target_switches_work_for_translation_only_services() {
 
 #[test]
 fn explicit_target_switches_reject_invalid_directions_without_substitution() {
-    for (provider, source, accepted, rejected) in [
-        (
-            ProviderKind::TencentCloud,
-            SourceLanguage::Russian,
-            TargetLanguage::SimplifiedChinese,
-            TargetLanguage::Japanese,
-        ),
-        (
-            ProviderKind::TencentCloud,
-            SourceLanguage::ChineseEnglishMixed,
-            TargetLanguage::ChineseEnglishMixed,
-            TargetLanguage::French,
-        ),
-        (
-            ProviderKind::VolcanoEngine,
-            SourceLanguage::French,
-            TargetLanguage::English,
-            TargetLanguage::Japanese,
-        ),
-        (
-            ProviderKind::XAIRealtime,
+    {
+        let (source, accepted, rejected) = (
             SourceLanguage::French,
             TargetLanguage::English,
             TargetLanguage::French,
-        ),
-    ] {
-        let mut profile = ServiceProfile::new("target-test", "Target", provider).unwrap();
-        // Keep this matrix on the historical integrated Voice route.
-        if provider == ProviderKind::XAIRealtime {
-            profile
-                .set_xai_speech(XAISpeechMode::Voice, DEFAULT_XAI_TEXT_MODEL)
-                .unwrap();
-        }
+        );
+        let mut profile =
+            ServiceProfile::new("target-test", "Target", ProviderKind::XAIRealtime).unwrap();
+        // Keep this check on the historical integrated Voice route.
+        profile
+            .set_xai_speech(XAISpeechMode::Voice, DEFAULT_XAI_TEXT_MODEL)
+            .unwrap();
         let prefs = ProviderPreferences {
             source_language: source,
             target_language: TargetLanguage::SimplifiedChinese,
@@ -316,7 +206,9 @@ fn explicit_target_switches_reject_invalid_directions_without_substitution() {
             None
         );
     }
-    let profile = ServiceProfile::alibaba_default();
+    let mut profile =
+        ServiceProfile::new("custom", "Custom", ProviderKind::CustomOpenAIASR).unwrap();
+    profile.text_translation = Some(TextTranslation::OpenAICompatible);
     let prefs = ProviderPreferences {
         source_language: SourceLanguage::English,
         target_language: TargetLanguage::Original,
@@ -341,12 +233,7 @@ fn apple_text_route_preserves_recognition_identity_and_explicit_translated_sourc
         serde_json::to_string(&TextTranslation::Apple).unwrap(),
         "\"apple\""
     );
-    for provider in [
-        ProviderKind::AlibabaCloud,
-        ProviderKind::DeepLX,
-        ProviderKind::CustomOpenAIASR,
-        ProviderKind::AppleSpeech,
-    ] {
+    for provider in [ProviderKind::CustomOpenAIASR, ProviderKind::AppleSpeech] {
         let mut profile = ServiceProfile::new("local", "Local", provider).unwrap();
         profile.text_translation = Some(TextTranslation::Apple);
         assert!(profile.validated().is_ok());
@@ -412,148 +299,22 @@ fn apple_source_catalog_respects_the_selected_text_encoder() {
 }
 
 #[test]
-fn profile_proxy_fields_read_legacy_and_normalize_without_losing_preferences() {
-    use crate::core::services::network_proxy::ProxyMode;
-    let legacy: ServiceProfile =
-        serde_json::from_str(r#"{"id":"legacy","name":"Legacy","provider":"alibabaCloud"}"#)
-            .unwrap();
-    assert_eq!(legacy.speech_network_proxy, None);
-    assert_eq!(legacy.text_network_proxy, None);
-    let mut profile = legacy;
-    profile.speech_network_proxy = Some(ProxyConfig {
-        mode: ProxyMode::Custom,
-        url: Some(" socks5h://127.0.0.1 ".into()),
-    });
-    profile.text_network_proxy = Some(ProxyConfig {
-        mode: ProxyMode::Direct,
-        url: Some("stale-address".into()),
-    });
-    let validated = profile.validated().unwrap();
-    assert_eq!(
-        validated
-            .speech_network_proxy
-            .as_ref()
-            .unwrap()
-            .url
-            .as_deref(),
-        Some("socks5h://127.0.0.1:1080")
-    );
-    assert_eq!(validated.text_network_proxy.as_ref().unwrap().url, None);
-    let saved: ServiceProfile =
-        serde_json::from_str(&serde_json::to_string(&validated).unwrap()).unwrap();
-    assert_eq!(saved, validated);
-    profile.speech_network_proxy.as_mut().unwrap().url =
-        Some("http://user:private-value@localhost:7890".into());
-    let error = profile.validated().unwrap_err();
-    assert!(!error.to_string().contains("private-value"));
-    assert_eq!(
-        error.to_string(),
-        "network_proxy_authentication_unsupported"
-    );
-    assert!(!format!("{profile:?}").contains("private-value"));
-}
-
-#[test]
-fn alibaba_route_catalogs_match_audio3_lite_intersection_and_original() {
-    let profile = ServiceProfile::alibaba_default();
-    let translated = profile.capabilities(TargetLanguage::French);
-    assert_eq!(
-        translated
-            .source_languages
-            .iter()
-            .map(|source| source.raw_value())
-            .collect::<Vec<_>>(),
-        [
-            "auto", "zh", "en", "ja", "ko", "vi", "th", "id", "ms", "tl", "hi", "ar", "fr", "de",
-            "es", "pt", "ru", "it", "nl", "sv", "da", "fi", "pl", "cs", "hu"
-        ]
-    );
-    assert_eq!(translated.target_languages[0], TargetLanguage::Original);
-    assert_eq!(
-        translated.target_languages[1..]
-            .iter()
-            .map(|target| target.raw_value())
-            .collect::<Vec<_>>(),
-        crate::core::protocols::translation::qwen_mt::QWEN_MT_LITE_LANGUAGE_CODES
-    );
-    assert_eq!(
-        profile
-            .capabilities(TargetLanguage::Original)
-            .source_languages,
-        [
-            vec![SourceLanguage::Automatic],
-            source_languages(audio3::LANGUAGE_CODES)
-        ]
-        .concat()
-    );
-    let normalized = profile.normalize_preferences(ProviderPreferences {
-        source_language: SourceLanguage::Greek,
-        target_language: TargetLanguage::French,
-        translation_mode: TranslationMode::Turbo,
-    });
-    assert_eq!(normalized.source_language, SourceLanguage::Automatic);
-    assert_eq!(normalized.target_language, TargetLanguage::French);
-}
-
-#[test]
-fn independent_text_routes_and_other_providers_do_not_inherit_lite() {
-    let mut profile = ServiceProfile::alibaba_default();
-    for route in [TextTranslation::DeepL, TextTranslation::DeepLX] {
-        profile.text_translation = Some(route);
-        let (sources, targets) = independent_catalog(route);
-        let original = profile.capabilities(TargetLanguage::Original);
-        assert_eq!(
-            original.source_languages,
-            [
-                vec![SourceLanguage::Automatic],
-                source_languages(audio3::LANGUAGE_CODES)
-            ]
-            .concat()
-        );
-        assert_eq!(
-            original.target_languages,
-            [vec![TargetLanguage::Original], target_languages(targets)].concat()
-        );
-        let translated = profile.capabilities(TargetLanguage::French);
-        let expected_sources = std::iter::once(SourceLanguage::Automatic)
-            .chain(
-                source_languages(audio3::LANGUAGE_CODES)
-                    .into_iter()
-                    .filter(|source| sources.contains(&source.raw_value())),
-            )
-            .collect::<Vec<_>>();
-        assert_eq!(translated.source_languages, expected_sources);
-        assert!(translated
-            .source_languages
-            .contains(&SourceLanguage::French));
-        assert!(translated
-            .target_languages
-            .contains(&TargetLanguage::TraditionalChinese));
-        assert!(!translated
-            .source_languages
-            .contains(&SourceLanguage::Cantonese));
-    }
-    let tencent = ProviderKind::TencentCloud.capabilities();
-    assert!(!tencent.source_languages.contains(&SourceLanguage::French));
-    assert!(!tencent.target_languages.contains(&TargetLanguage::French));
-    assert!(ProviderKind::BaiduTranslate
-        .capabilities()
-        .source_languages
-        .contains(&SourceLanguage::French));
-    assert!(ProviderKind::AzureOpenAIRealtime
-        .capabilities()
-        .target_languages
-        .contains(&TargetLanguage::French));
+fn retired_profile_proxy_fields_are_ignored_and_never_written_again() {
+    let legacy: ServiceProfile = serde_json::from_str(
+        r#"{"id":"legacy","name":"Legacy","provider":"openAIRealtime",
+            "speechNetworkProxy":{"mode":"custom","url":"socks5h://127.0.0.1:1080"},
+            "textNetworkProxy":{"mode":"direct"}}"#,
+    )
+    .unwrap();
+    let saved = serde_json::to_string(&legacy.validated().unwrap()).unwrap();
+    assert!(!saved.contains("NetworkProxy"));
+    assert!(!saved.contains("127.0.0.1"));
 }
 
 #[test]
 fn chatmock_has_its_own_wire_identity_without_changing_generic_profiles() {
-    for provider in [
-        ProviderKind::AlibabaCloud,
-        ProviderKind::DeepLX,
-        ProviderKind::CustomDashScopeASR,
-        ProviderKind::CustomOpenAIASR,
-    ] {
+    {
+        let provider = ProviderKind::CustomOpenAIASR;
         let mut generic = ServiceProfile::new("synthetic", "Synthetic", provider).unwrap();
         generic.text_translation = Some(TextTranslation::OpenAICompatible);
         let mut chatmock = generic.clone();
@@ -569,58 +330,17 @@ fn chatmock_has_its_own_wire_identity_without_changing_generic_profiles() {
         let decoded: ServiceProfile =
             serde_json::from_value(serde_json::to_value(&chatmock).unwrap()).unwrap();
         assert_eq!(decoded.validated().unwrap(), chatmock);
-        assert_eq!(chatmock.effective_provider(), generic.effective_provider());
         assert_eq!(
             chatmock.capabilities(TargetLanguage::SimplifiedChinese),
             generic.capabilities(TargetLanguage::SimplifiedChinese)
         );
     }
-    let mut unsupported =
-        ServiceProfile::new("other", "Other", ProviderKind::VolcanoEngine).unwrap();
-    unsupported.text_translation = Some(TextTranslation::ChatMock);
-    assert!(unsupported.validated().is_err());
-}
-
-#[test]
-fn openai_compatible_route_stays_on_alibaba_and_encodes_the_represented_catalog() {
-    for provider in [ProviderKind::AlibabaCloud, ProviderKind::DeepLX] {
-        let mut profile = ServiceProfile::new("custom", "Custom translation", provider).unwrap();
-        profile.text_translation = Some(TextTranslation::OpenAICompatible);
-        assert_eq!(
-            profile.validated().unwrap().effective_provider(),
-            ProviderKind::AlibabaCloud
-        );
-        let body = serde_json::to_value(&profile).unwrap();
-        assert_eq!(body["textTranslation"], "openAICompatible");
-        assert_eq!(
-            serde_json::from_value::<ServiceProfile>(body).unwrap(),
-            profile
-        );
-        let caps = profile.capabilities(TargetLanguage::Original);
-        assert_eq!(
-            caps.source_languages,
-            [
-                vec![SourceLanguage::Automatic],
-                source_languages(audio3::LANGUAGE_CODES)
-            ]
-            .concat()
-        );
-        assert_eq!(caps.target_languages, TargetLanguage::ALL);
-        assert_eq!(caps.translation_modes, vec![TranslationMode::Turbo]);
-    }
-    let mut unsupported =
-        ServiceProfile::new("volcano", "Volcano", ProviderKind::VolcanoEngine).unwrap();
-    unsupported.text_translation = Some(TextTranslation::OpenAICompatible);
-    assert_eq!(
-        unsupported.validated(),
-        Err(ServiceProfileError::UnsupportedTextTranslation)
-    );
 }
 
 #[test]
 fn custom_speech_declarations_are_optional_canonical_and_not_discovery() {
     let legacy: ServiceProfile = serde_json::from_value(json!({
-        "id": "custom", "name": "Synthetic", "provider": "customDashScopeASR"
+        "id": "custom", "name": "Synthetic", "provider": "customOpenAIASR"
     }))
     .unwrap();
     assert_eq!(legacy.custom_speech_source_languages, None);
@@ -630,10 +350,8 @@ fn custom_speech_declarations_are_optional_canonical_and_not_discovery() {
             .source_languages,
         SourceLanguage::ALL
     );
-    for provider in [
-        ProviderKind::CustomDashScopeASR,
-        ProviderKind::CustomOpenAIASR,
-    ] {
+    {
+        let provider = ProviderKind::CustomOpenAIASR;
         let mut profile = ServiceProfile::new("custom", "Synthetic", provider).unwrap();
         profile
             .set_custom_speech_source_languages(Some(vec![
@@ -681,7 +399,7 @@ fn custom_speech_declarations_are_optional_canonical_and_not_discovery() {
 #[test]
 fn custom_declarations_intersect_only_the_actual_text_route_constraints() {
     let mut profile =
-        ServiceProfile::new("custom", "Synthetic", ProviderKind::CustomDashScopeASR).unwrap();
+        ServiceProfile::new("custom", "Synthetic", ProviderKind::CustomOpenAIASR).unwrap();
     profile
         .set_custom_speech_source_languages(Some(vec![
             SourceLanguage::French,
@@ -743,7 +461,7 @@ fn custom_declarations_intersect_only_the_actual_text_route_constraints() {
 
 #[test]
 fn custom_language_declaration_validation_rejects_builtins_auto_and_unbounded_lists() {
-    let mut builtin = ServiceProfile::alibaba_default();
+    let mut builtin = ServiceProfile::openai_default();
     assert_eq!(
         builtin.set_custom_speech_source_languages(None),
         Err(ServiceProfileError::InvalidCustomSpeechLanguages)
@@ -754,7 +472,7 @@ fn custom_language_declaration_validation_rejects_builtins_auto_and_unbounded_li
         Err(ServiceProfileError::InvalidCustomSpeechLanguages)
     );
     let mut custom =
-        ServiceProfile::new("custom", "Synthetic", ProviderKind::CustomDashScopeASR).unwrap();
+        ServiceProfile::new("custom", "Synthetic", ProviderKind::CustomOpenAIASR).unwrap();
     for languages in [
         vec![SourceLanguage::Automatic],
         vec![SourceLanguage::English; SourceLanguage::ALL.len()],
@@ -798,45 +516,42 @@ fn custom_language_declaration_validation_rejects_builtins_auto_and_unbounded_li
 
 #[test]
 fn historical_profiles_and_supported_text_routes_round_trip() {
-    let legacy: ServiceProfile =
-        serde_json::from_str(r#"{"id":"old","name":"Custom","provider":"deepLX"}"#).unwrap();
-    assert_eq!(legacy.effective_provider(), ProviderKind::DeepLX);
-    assert_eq!(legacy.validated().unwrap(), legacy);
-    let mut ordinary = ServiceProfile::alibaba_default();
+    // Removed provider identities never deserialize; the settings store drops them.
+    for provider in [
+        "alibabaCloud",
+        "deepLX",
+        "customDashScopeASR",
+        "volcanoEngine",
+        "tencentCloud",
+        "baiduTranslate",
+    ] {
+        assert!(serde_json::from_value::<ServiceProfile>(
+            json!({"id": "old", "name": "Old", "provider": provider})
+        )
+        .is_err());
+    }
+    let mut ordinary =
+        ServiceProfile::new("custom", "Custom", ProviderKind::CustomOpenAIASR).unwrap();
     assert_eq!(ordinary.text_translation(), TextTranslation::FollowService);
     ordinary.text_translation = Some(TextTranslation::DeepLX);
     let json = serde_json::to_string(&ordinary).unwrap();
     assert!(json.contains(r#""textTranslation":"deepLX""#));
-    assert_eq!(
-        serde_json::from_str::<ServiceProfile>(&json)
-            .unwrap()
-            .validated()
-            .unwrap()
-            .effective_provider(),
-        ProviderKind::DeepLX
-    );
-    let mut unsupported =
-        ServiceProfile::new("other", "Other", ProviderKind::VolcanoEngine).unwrap();
-    unsupported.text_translation = Some(TextTranslation::DeepLX);
-    assert_eq!(
-        unsupported.validated().unwrap_err(),
-        ServiceProfileError::UnsupportedTextTranslation
-    );
+    let restored = serde_json::from_str::<ServiceProfile>(&json)
+        .unwrap()
+        .validated()
+        .unwrap();
+    assert_eq!(restored.text_translation(), TextTranslation::DeepLX);
 }
 
 #[test]
 fn provider_wire_values_are_stable() {
     let cases = [
-        (ProviderKind::AlibabaCloud, "alibabaCloud"),
         (ProviderKind::OpenAIRealtime, "openAIRealtime"),
         (ProviderKind::GoogleGeminiLive, "googleGeminiLive"),
         (ProviderKind::AzureOpenAIRealtime, "azureOpenAIRealtime"),
-        (ProviderKind::VolcanoEngine, "volcanoEngine"),
-        (ProviderKind::TencentCloud, "tencentCloud"),
-        (ProviderKind::BaiduTranslate, "baiduTranslate"),
         (ProviderKind::XAIRealtime, "xAIRealtime"),
-        (ProviderKind::CustomDashScopeASR, "customDashScopeASR"),
         (ProviderKind::CustomOpenAIASR, "customOpenAIASR"),
+        (ProviderKind::AppleSpeech, "appleSpeech"),
     ];
     for (provider, wire_value) in cases {
         assert_eq!(serde_json::to_value(provider).unwrap(), json!(wire_value));
@@ -850,12 +565,10 @@ fn provider_wire_values_are_stable() {
 
 #[test]
 fn custom_speech_keeps_protocol_identity_and_requires_an_independent_translation_route() {
-    for (provider, sample_rate) in [
-        (ProviderKind::CustomDashScopeASR, 16_000),
-        (ProviderKind::CustomOpenAIASR, 24_000),
-    ] {
+    {
+        let (provider, sample_rate) = (ProviderKind::CustomOpenAIASR, 24_000);
         let mut profile = ServiceProfile::new("custom", "Custom speech", provider).unwrap();
-        assert_eq!(profile.validated().unwrap().effective_provider(), provider);
+        assert_eq!(profile.validated().unwrap().provider, provider);
         assert_eq!(
             profile
                 .capabilities(TargetLanguage::English)
@@ -869,7 +582,7 @@ fn custom_speech_keeps_protocol_identity_and_requires_an_independent_translation
             TextTranslation::ChatMock,
         ] {
             profile.text_translation = Some(translation);
-            assert_eq!(profile.validated().unwrap().effective_provider(), provider);
+            assert_eq!(profile.validated().unwrap().provider, provider);
             let caps = profile.capabilities(TargetLanguage::English);
             assert_eq!(caps.input_sample_rate_hz, sample_rate);
             if translation.uses_chat_completions() {
@@ -902,11 +615,6 @@ fn custom_speech_keeps_protocol_identity_and_requires_an_independent_translation
 
 #[test]
 fn provider_capabilities_match_transport_constraints() {
-    let alibaba = ProviderKind::AlibabaCloud.capabilities();
-    assert_eq!(alibaba.source_languages.len(), 25);
-    assert_eq!(alibaba.target_languages.len(), 32);
-    assert_eq!(alibaba.translation_modes, vec![TranslationMode::Turbo]);
-    assert_eq!(alibaba.input_sample_rate_hz, 16_000);
     for provider in [
         ProviderKind::OpenAIRealtime,
         ProviderKind::AzureOpenAIRealtime,
@@ -942,40 +650,9 @@ fn provider_capabilities_match_transport_constraints() {
         target_languages(xai_realtime::LANGUAGE_CODES)
     );
     assert_eq!(xai.target_languages.len(), 20);
-    let volcano = ProviderKind::VolcanoEngine.capabilities();
-    assert_eq!(
-        volcano.source_languages,
-        source_languages(crate::core::protocols::realtime::volcano_engine::SOURCE_LANGUAGE_CODES)
-    );
-    assert_eq!(
-        volcano.target_languages,
-        target_languages(crate::core::protocols::realtime::volcano_engine::TARGET_LANGUAGE_CODES)
-    );
-    assert_eq!(volcano.source_languages.len(), 23);
-    assert_eq!(volcano.target_languages.len(), 21);
-    let tencent = ProviderKind::TencentCloud.capabilities();
-    assert_eq!(
-        tencent.source_languages,
-        source_languages(&["zh", "en", "zh_en", "ja", "ko", "yue", "id", "th", "ru"])
-    );
-    assert_eq!(
-        tencent.target_languages,
-        target_languages(&["zh", "en", "ja", "ko", "yue", "id", "th", "ru", "zh_en"])
-    );
-    let baidu = ProviderKind::BaiduTranslate.capabilities();
-    let baidu_codes = baidu_translate::LANGUAGE_CODES
-        .iter()
-        .map(|(code, _)| *code)
-        .collect::<Vec<_>>();
-    assert_eq!(baidu.source_languages, source_languages(&baidu_codes));
-    assert_eq!(baidu.target_languages, target_languages(&baidu_codes));
-    assert_eq!(baidu.source_languages.len(), 45);
     for provider in [
         ProviderKind::GoogleGeminiLive,
         ProviderKind::AzureOpenAIRealtime,
-        ProviderKind::VolcanoEngine,
-        ProviderKind::TencentCloud,
-        ProviderKind::BaiduTranslate,
         ProviderKind::XAIRealtime,
     ] {
         assert_eq!(
@@ -1005,174 +682,18 @@ fn openai_normalization_uses_supported_fallbacks() {
 }
 
 #[test]
-fn explicit_source_providers_do_not_fallback_to_the_target_language() {
-    let normalized = ProviderKind::VolcanoEngine
-        .capabilities()
-        .normalize(ProviderPreferences {
-            source_language: SourceLanguage::Automatic,
-            target_language: TargetLanguage::Japanese,
-            translation_mode: TranslationMode::HighQuality,
-        });
-    assert_eq!(normalized.source_language, SourceLanguage::Chinese);
-    assert_eq!(normalized.target_language, TargetLanguage::Japanese);
-    assert_eq!(normalized.translation_mode, TranslationMode::Turbo);
-}
-
-#[test]
-fn explicit_source_providers_keep_chinese_translation_enabled() {
-    for (provider, same_language_target) in [
-        (
-            ProviderKind::VolcanoEngine,
-            TargetLanguage::SimplifiedChinese,
-        ),
-        (
-            ProviderKind::TencentCloud,
-            TargetLanguage::SimplifiedChinese,
-        ),
-        (ProviderKind::BaiduTranslate, TargetLanguage::English),
-        (ProviderKind::DeepLX, TargetLanguage::SimplifiedChinese),
-    ] {
-        let capabilities = provider.capabilities();
-        assert_eq!(
-            capabilities.target_language_after_source_switch(
-                SourceLanguage::Chinese,
-                TargetLanguage::English
-            ),
-            TargetLanguage::English
-        );
-        assert_eq!(
-            capabilities.target_language_after_source_switch(
-                SourceLanguage::Chinese,
-                TargetLanguage::SimplifiedChinese
-            ),
-            same_language_target
-        );
-    }
-}
-
-#[test]
-fn tencent_normalization_preserves_every_legal_direction_and_rejects_other_directions() {
-    let capabilities = ProviderKind::TencentCloud.capabilities();
-    for source in &capabilities.source_languages {
-        let expected = target_languages(tencent_cloud::supported_target_codes(source.raw_value()));
-        assert_eq!(
-            capabilities.clone().for_source(*source).target_languages,
-            expected
-        );
-        for target in &capabilities.target_languages {
-            let normalized = capabilities.normalize(ProviderPreferences {
-                source_language: *source,
-                target_language: *target,
-                translation_mode: TranslationMode::Turbo,
-            });
-            assert_eq!(normalized.source_language, *source);
-            assert!(expected.contains(&normalized.target_language));
-            assert_eq!(
-                normalized.target_language,
-                if expected.contains(target) {
-                    *target
-                } else {
-                    expected[0]
-                }
-            );
-        }
-    }
+fn translation_only_services_never_keep_a_same_language_target() {
+    let capabilities = XAISpeechMode::Voice.capabilities();
     assert_eq!(
         capabilities
-            .target_language_after_source_switch(SourceLanguage::Russian, TargetLanguage::Japanese),
-        TargetLanguage::SimplifiedChinese
-    );
-    assert_eq!(
-        capabilities.target_language_after_source_switch(
-            SourceLanguage::ChineseEnglishMixed,
-            TargetLanguage::ChineseEnglishMixed
-        ),
-        TargetLanguage::ChineseEnglishMixed
-    );
-}
-
-#[test]
-fn volcano_normalization_preserves_legal_pairs_and_uses_chinese_or_english_for_other_sources() {
-    let capabilities = ProviderKind::VolcanoEngine.capabilities();
-    for source in &capabilities.source_languages {
-        let expected = target_languages(
-            crate::core::protocols::realtime::volcano_engine::supported_target_codes(
-                source.raw_value(),
-            ),
-        );
-        assert_eq!(
-            capabilities.clone().for_source(*source).target_languages,
-            expected
-        );
-        for target in &capabilities.target_languages {
-            let normalized = capabilities.normalize(ProviderPreferences {
-                source_language: *source,
-                target_language: *target,
-                translation_mode: TranslationMode::Turbo,
-            });
-            assert_eq!(normalized.source_language, *source);
-            assert_eq!(
-                normalized.target_language,
-                if expected.contains(target) {
-                    *target
-                } else {
-                    expected[0]
-                }
-            );
-        }
-    }
-    assert_eq!(
-        capabilities
-            .target_language_after_source_switch(SourceLanguage::French, TargetLanguage::Japanese),
-        TargetLanguage::SimplifiedChinese
-    );
-    assert_eq!(
-        capabilities.target_language_after_source_switch(
-            SourceLanguage::ChineseEnglishMixed,
-            TargetLanguage::English
-        ),
-        TargetLanguage::ChineseEnglishMixed
-    );
-}
-
-#[test]
-fn alibaba_source_selection_preserves_an_explicit_translation_target() {
-    let profile = ServiceProfile::alibaba_default();
-    let capabilities = profile.capabilities(TargetLanguage::English);
-    assert_eq!(
-        capabilities
-            .target_language_after_source_switch(SourceLanguage::Chinese, TargetLanguage::English),
+            .target_language_after_source_switch(SourceLanguage::French, TargetLanguage::English),
         TargetLanguage::English
     );
-}
-
-#[test]
-fn alibaba_source_selection_keeps_original_for_audio3_only_languages() {
-    let profile = ServiceProfile::alibaba_default();
-    let capabilities = profile.capabilities(TargetLanguage::Original);
-    for source in [
-        SourceLanguage::Norwegian,
-        SourceLanguage::Romanian,
-        SourceLanguage::Greek,
-        SourceLanguage::Bulgarian,
-        SourceLanguage::Croatian,
-        SourceLanguage::Slovak,
-    ] {
-        let target =
-            capabilities.target_language_after_source_switch(source, TargetLanguage::Original);
-        assert_eq!(target, TargetLanguage::Original);
-        let configuration =
-            crate::core::services::configuration::LiveTranslationConfiguration::for_provider(
-                profile.provider,
-                "synthetic",
-                source,
-                target,
-                TranslationMode::Turbo,
-            );
-        let validated = configuration.validated().unwrap();
-        assert_eq!(validated.source_language, source);
-        assert_eq!(validated.target_language, TargetLanguage::Original);
-    }
+    assert_ne!(
+        capabilities
+            .target_language_after_source_switch(SourceLanguage::French, TargetLanguage::French),
+        TargetLanguage::French
+    );
 }
 
 #[test]
@@ -1188,10 +709,8 @@ fn profiles_are_non_secret_and_trim_names() {
 
 #[test]
 fn speech_recognition_names_are_optional_trimmed_custom_metadata() {
-    for provider in [
-        ProviderKind::CustomDashScopeASR,
-        ProviderKind::CustomOpenAIASR,
-    ] {
+    {
+        let provider = ProviderKind::CustomOpenAIASR;
         let mut profile: ServiceProfile = serde_json::from_value(serde_json::json!({
             "id": "legacy", "name": "Legacy", "provider": provider
         }))
@@ -1235,7 +754,7 @@ fn speech_recognition_names_reject_built_in_providers_and_invalid_names() {
         );
         assert_eq!(profile, saved);
     }
-    profile.provider = ProviderKind::AlibabaCloud;
+    profile.provider = ProviderKind::OpenAIRealtime;
     assert_eq!(
         profile.set_speech_recognition_name("Alias"),
         Err(ServiceProfileError::UnsupportedSpeechRecognitionName)
@@ -1249,7 +768,7 @@ fn speech_recognition_names_reject_built_in_providers_and_invalid_names() {
 #[test]
 fn text_translation_names_are_optional_trimmed_route_metadata() {
     let mut profile: ServiceProfile = serde_json::from_value(serde_json::json!({
-        "id": "legacy", "name": "Legacy", "provider": "alibabaCloud"
+        "id": "legacy", "name": "Legacy", "provider": "customOpenAIASR"
     }))
     .unwrap();
     assert!(profile.text_translation_names.is_empty());
@@ -1278,7 +797,7 @@ fn text_translation_names_are_optional_trimmed_route_metadata() {
 
 #[test]
 fn text_translation_names_reject_unsupported_routes_and_invalid_names() {
-    let mut profile = ServiceProfile::alibaba_default();
+    let mut profile = ServiceProfile::openai_default();
     assert_eq!(
         profile.set_text_translation_name(TextTranslation::FollowService, "Alias"),
         Err(ServiceProfileError::UnsupportedTextTranslation)
@@ -1296,80 +815,12 @@ fn text_translation_names_reject_unsupported_routes_and_invalid_names() {
     profile
         .set_text_translation_name(TextTranslation::OpenAICompatible, &"名".repeat(64))
         .unwrap();
-    profile.provider = ProviderKind::VolcanoEngine;
-    assert_eq!(
-        profile.validated(),
-        Err(ServiceProfileError::UnsupportedTextTranslation)
-    );
 }
 
 #[test]
-fn default_profile_preserves_alibaba_compatibility() {
+fn default_profile_is_openai_realtime() {
     let profile = ServiceProfile::default();
-    assert_eq!(profile.id, DEFAULT_ALIBABA_PROFILE_ID);
-    assert_eq!(profile.provider, ProviderKind::AlibabaCloud);
-}
-
-mod selected_qwen_model_tests {
-    use super::*;
-    use crate::core::protocols::translation::qwen_mt::{QwenMTModel, QwenMTRequestEncoder};
-
-    #[test]
-    fn selected_model_catalog_matches_encoder_and_shared_ui_subset() {
-        let catalogs: serde_json::Value = serde_json::from_str(include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../provider-language-catalogs.json"
-        )))
-        .unwrap();
-        for model in [QwenMTModel::Lite, QwenMTModel::Flash, QwenMTModel::Plus] {
-            let mut profile =
-                ServiceProfile::new("fixture", "Fixture", ProviderKind::AlibabaCloud).unwrap();
-            profile.qwen_mt_model = model;
-            let caps = profile.capabilities(TargetLanguage::English);
-            assert_eq!(
-                caps.target_languages.len(),
-                if model == QwenMTModel::Lite { 32 } else { 81 }
-            );
-            assert_eq!(
-                caps.source_languages.contains(&SourceLanguage::Norwegian),
-                model != QwenMTModel::Lite
-            );
-            if model != QwenMTModel::Lite {
-                let codes: Vec<_> = caps
-                    .target_languages
-                    .iter()
-                    .filter(|target| **target != TargetLanguage::Original)
-                    .map(|target| target.raw_value())
-                    .collect();
-                assert_eq!(
-                    serde_json::to_value(codes).unwrap(),
-                    catalogs["qwenMtFlash"]["targetLanguages"]
-                );
-            }
-            for source in &caps.source_languages {
-                for target in &caps.target_languages {
-                    if *target == TargetLanguage::Original {
-                        continue;
-                    }
-                    let request = QwenMTRequestEncoder::request(
-                        "Synthetic fixture.",
-                        *source,
-                        *target,
-                        model,
-                        false,
-                        None,
-                        &[],
-                        &[],
-                    )
-                    .unwrap();
-                    if *target == TargetLanguage::Norwegian {
-                        assert_eq!(
-                            request["translation_options"]["target_lang"],
-                            "Norwegian Bokmål"
-                        );
-                    }
-                }
-            }
-        }
-    }
+    assert_eq!(profile.id, DEFAULT_PROFILE_ID);
+    assert_eq!(profile.provider, ProviderKind::OpenAIRealtime);
+    assert_eq!(profile, ServiceProfile::openai_default());
 }

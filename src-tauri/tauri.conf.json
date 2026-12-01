@@ -31,7 +31,6 @@
   },
   "bundle": {
     "active": true,
-    "createUpdaterArtifacts": true,
     "targets": "all",
     "category": "Utility",
     "resources": {
@@ -53,17 +52,6 @@
     "windows": {
       "webviewInstallMode": {
         "type": "downloadBootstrapper"
-      }
-    }
-  },
-  "plugins": {
-    "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlCQjhBRUU1NzM0Q0E4MTQKUldRVXFFeHo1YTY0bXlpN29FZXdrNTNtaXNHTTVIV3J5U1FoZmlUUXZmOGlUQkJHeXBwMXVUdXIK",
-      "endpoints": [
-        "https://github.com/yuxino/mimi/releases/latest/download/latest.json"
-      ],
-      "windows": {
-        "installMode": "passive"
       }
     }
   }

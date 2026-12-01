@@ -262,14 +262,14 @@ class CaseAnalysisTests(unittest.TestCase):
             self.assertEqual(coverage["missingEventIds"], 2)
             self.assertFalse(coverage["complete"])
 
-    def test_observed_asr_configuration_replaces_inferred_route_match(self):
+    def test_observed_asr_configuration_reports_model_match(self):
         request = {"payload": {"model": "actual-model", "parameters": {"format": "pcm", "sample_rate": 16000},
                                "input": {"context": [{"role": "user", "content": "synthetic context"}]}}}
         rows = [{"event": {"kind": "asrRequest", "protocol": "audio3", "source": "system", "generation": 2,
                             "bodyLimited": False, "body": request}},
                 {"event": {"kind": "asrRequest", "protocol": "audio3", "source": "microphone", "generation": 3,
                             "bodyLimited": False, "body": {"payload": {"model": "unrelated-model"}}}}]
-        result = ANALYZE.configuration({"provider": "alibabaCloud", "sourceLanguage": "auto"}, request, {},
+        result = ANALYZE.configuration({"provider": "openAIRealtime", "sourceLanguage": "auto"}, request, {},
                                        {"language": "English"}, rows, [{"source": "system", "generation": 2}])
         self.assertEqual(result["modelMatch"], "observed_match")
         self.assertEqual(len(result["observedAsrRequests"]), 1)
@@ -292,7 +292,7 @@ class CaseAnalysisTests(unittest.TestCase):
         media = root / "media.json"
         media.write_text(json.dumps({"clips": [{"label": "synthetic", "language": "English", "unit": "word",
                                                 "reference_path": str(reference), "sentences": [cue("A small example.")]}]}))
-        route = {"provider": "alibabaCloud", "sourceLanguage": "auto", "audioInput": "system", "recordedContent": True}
+        route = {"provider": "openAIRealtime", "sourceLanguage": "auto", "audioInput": "system", "recordedContent": True}
         (case / "manifest.json").write_text(json.dumps({"id": "synthetic-case", "route": route,
                                                         "containsPrivateAudioAndSubtitles": True}))
         (case / "trace.json").write_text(json.dumps({"caseId": "synthetic-case", "route": route,
@@ -303,7 +303,7 @@ class CaseAnalysisTests(unittest.TestCase):
         (baseline / "events.jsonl").write_text(json.dumps({"kind": "transcription", "isFinal": True,
             "sentenceId": 1, "text": "A small example."}) + "\n" + json.dumps({"kind": "taskFinished"}) + "\n")
         (baseline / "request.json").write_text(json.dumps({"header": {"Authorization": "SECRET-NEVER-COPY"},
-            "payload": {"model": "qwen-audio-3.0-asr-flash-streaming", "parameters": {"format": "pcm", "sample_rate": 16000}}}))
+            "payload": {"model": "baseline-asr-model", "parameters": {"format": "pcm", "sample_rate": 16000}}}))
         (baseline / "metrics.json").write_text(json.dumps({"failure": None}))
         arguments = ["--case", str(case), "--media-manifest", str(media), "--clip", "synthetic",
                      "--asr-result", str(baseline), "--output-directory", str(output)]

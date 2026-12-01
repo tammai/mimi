@@ -1,4 +1,4 @@
-import { speechLanguageGuidance, targetLanguageOptionLabel } from "../../../lib/providers/speechLanguageGuidance";
+import { speechLanguageGuidance } from "../../../lib/providers/speechLanguageGuidance";
 import { credentialErrorMessage } from "../../../lib/providers/connectionDiagnostics";
 import { subtitleLaneFontSize, subtitleLineHeight } from "../../../lib/subtitles/subtitleTypography";
 /**
@@ -17,11 +17,12 @@ import type {
 import { I18N } from "../../../lib/i18n";
 import {
   SOURCE_LANGUAGE_DISPLAY_NAMES,
+  TARGET_LANGUAGE_DISPLAY_NAMES,
   sourceLanguageStatusDisplayName,
 } from "../../../lib/types";
 
 const ATOMIC_SUBTITLE_PROVIDERS = [
-  "alibabaCloud", "deepLX", "customDashScopeASR", "customOpenAIASR", "appleSpeech",
+  "customOpenAIASR", "appleSpeech",
 ] as const satisfies readonly ServiceProvider[];
 type AtomicSubtitleProvider = typeof ATOMIC_SUBTITLE_PROVIDERS[number];
 
@@ -594,7 +595,7 @@ export function languageStatus(
   return {
     source: sourceName,
     separator: I18N.overlay.separator,
-    target: targetLanguageOptionLabel(settings, settings.targetLanguage),
+    target: TARGET_LANGUAGE_DISPLAY_NAMES[settings.targetLanguage],
   };
 }
 

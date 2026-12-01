@@ -8,7 +8,7 @@ use crate::core::models::TargetLanguage;
 use crate::core::protocols::realtime::gemini_live::{
     GeminiLiveEndpoint, GeminiLiveProtocolError, GeminiLiveRequestEncoder, GeminiLiveServerEvent,
 };
-use crate::core::protocols::realtime::live_translate::LiveTranslateServerEvent;
+use crate::core::protocols::realtime::server_event::RealtimeServerEvent;
 use futures_util::{SinkExt, StreamExt};
 #[cfg(test)]
 use rotation::prepare_replacement;
@@ -100,7 +100,7 @@ impl GeminiLiveClientError {
         }
     }
 
-    fn server_event(self) -> LiveTranslateServerEvent {
+    fn server_event(self) -> RealtimeServerEvent {
         let (code, message) = match self {
             Self::AuthenticationFailed => {
                 ("credential_authentication_failed", GENERIC_PROVIDER_ERROR)
@@ -112,7 +112,7 @@ impl GeminiLiveClientError {
             | Self::SessionSetupTimedOut => ("transport_error", GENERIC_TRANSPORT_ERROR),
             _ => ("gemini_live_provider_error", GENERIC_PROVIDER_ERROR),
         };
-        LiveTranslateServerEvent::Error {
+        RealtimeServerEvent::Error {
             code: code.into(),
             message: message.into(),
         }
@@ -156,7 +156,7 @@ impl GeminiTranscriptPairCommitter {
     fn elapsed_ms(&self) -> u64 {
         self.clock.elapsed().as_millis().min(u128::from(u64::MAX)) as u64
     }
-    fn settle(&mut self) -> Vec<LiveTranslateServerEvent> {
+    fn settle(&mut self) -> Vec<RealtimeServerEvent> {
         let events = self.stream.settle(self.elapsed_ms());
         self.adapt(events)
     }
@@ -164,7 +164,7 @@ impl GeminiTranscriptPairCommitter {
         &mut self,
         text: &str,
         language_code: Option<String>,
-    ) -> Vec<LiveTranslateServerEvent> {
+    ) -> Vec<RealtimeServerEvent> {
         if language_code.is_some() {
             self.source_language = language_code;
         }
@@ -174,19 +174,19 @@ impl GeminiTranscriptPairCommitter {
         self.adapt(events)
     }
 
-    fn append_translation(&mut self, text: &str) -> Vec<LiveTranslateServerEvent> {
+    fn append_translation(&mut self, text: &str) -> Vec<RealtimeServerEvent> {
         let events = self
             .stream
             .append_translation_delta(text, Some(self.elapsed_ms()));
         self.adapt(events)
     }
 
-    fn adapt(&mut self, events: Vec<LiveTranslateServerEvent>) -> Vec<LiveTranslateServerEvent> {
+    fn adapt(&mut self, events: Vec<RealtimeServerEvent>) -> Vec<RealtimeServerEvent> {
         let mut adapted = Vec::new();
         for mut event in events {
-            if matches!(event, LiveTranslateServerEvent::Error { .. }) {
+            if matches!(event, RealtimeServerEvent::Error { .. }) {
                 self.discard_current_turn = true;
-                adapted.push(LiveTranslateServerEvent::Error {
+                adapted.push(RealtimeServerEvent::Error {
                     code: "gemini_transcript_safety_limit".into(),
                     message:
                         "Gemini Live Translation transcript buffering exceeded its safety limit."
@@ -195,14 +195,14 @@ impl GeminiTranscriptPairCommitter {
                 continue;
             }
             if self.discard_current_turn {
-                if matches!(event, LiveTranslateServerEvent::SubtitleFinalPair { .. }) {
+                if matches!(event, RealtimeServerEvent::SubtitleFinalPair { .. }) {
                     self.discard_current_turn = false;
                 }
                 continue;
             }
             match &mut event {
-                LiveTranslateServerEvent::SourceDraft { language, .. }
-                | LiveTranslateServerEvent::SubtitleFinalPair { language, .. } => {
+                RealtimeServerEvent::SourceDraft { language, .. }
+                | RealtimeServerEvent::SubtitleFinalPair { language, .. } => {
                     *language = self.source_language.clone()
                 }
                 _ => {}
@@ -212,7 +212,7 @@ impl GeminiTranscriptPairCommitter {
         adapted
     }
 
-    fn finish_turn(&mut self) -> Vec<LiveTranslateServerEvent> {
+    fn finish_turn(&mut self) -> Vec<RealtimeServerEvent> {
         let events = self.stream.finish();
         let events = self.adapt(events);
         self.reset();
@@ -281,7 +281,6 @@ struct Inner {
 /// a content-free error before leaving this client.
 #[derive(Clone)]
 pub struct GeminiLiveClient {
-    network: crate::clients::transport::provider_network::ProviderNetwork,
     inner: Arc<Inner>,
     endpoint: url::Url,
     api_key: String,
@@ -290,10 +289,6 @@ pub struct GeminiLiveClient {
 }
 
 impl GeminiLiveClient {
-    pub(crate) fn network_endpoint(&self) -> url::Url {
-        self.endpoint.clone()
-    }
-
     #[cfg(test)]
     pub(crate) fn probe_transport_stop(&self) -> Option<ProbeTransportStop> {
         self.inner.probe_transport_stop.lock().unwrap().clone()
@@ -328,15 +323,6 @@ impl GeminiLiveClient {
         revision
     }
 
-    /// Applied before connect so ASR and translation share one immutable route.
-    pub fn set_network(
-        &mut self,
-        network: crate::clients::transport::provider_network::ProviderNetwork,
-    ) -> Result<(), crate::clients::transport::provider_network::ProviderNetworkError> {
-        self.network = network;
-        Ok(())
-    }
-
     pub fn new(
         api_key: &str,
         target_language: TargetLanguage,
@@ -361,7 +347,6 @@ impl GeminiLiveClient {
             return Err(GeminiLiveClientError::InvalidTargetLanguage);
         }
         Ok(Self {
-            network: crate::clients::transport::provider_network::ProviderNetwork::default(),
             inner: Arc::new(Inner {
                 content_lock: Mutex::new(()),
                 sink: Mutex::new(None),
@@ -415,7 +400,7 @@ impl GeminiLiveClient {
         let request = self.authenticated_request()?;
         let (socket, _) = tokio::time::timeout(
             Duration::from_secs(15),
-            crate::clients::transport::provider_network::websocket(request, &self.network),
+            crate::clients::transport::provider_network::websocket(request),
         )
         .await
         .map_err(|_| GeminiLiveClientError::TransportFailure)?
@@ -609,7 +594,7 @@ impl GeminiLiveClient {
                 self.inner.committer.lock().await.reset();
                 self.inner.pending_audio.lock().await.clear();
                 self.emit(
-                    LiveTranslateServerEvent::Error {
+                    RealtimeServerEvent::Error {
                         code: "gemini_session_close_failed".into(),
                         message: GENERIC_TRANSPORT_ERROR.into(),
                     },
@@ -627,13 +612,13 @@ impl GeminiLiveClient {
                 // tail is still rejected rather than promoted at the deadline.
                 self.emit(
                     if pending {
-                        LiveTranslateServerEvent::Error {
+                        RealtimeServerEvent::Error {
                             code: "gemini_close_timeout".into(),
                             message: "Gemini Live Translation did not finish closing in time."
                                 .into(),
                         }
                     } else {
-                        LiveTranslateServerEvent::SessionFinished
+                        RealtimeServerEvent::SessionFinished
                     },
                     generation,
                 );
@@ -698,7 +683,7 @@ impl GeminiLiveClient {
                         if closed_at.elapsed() >= Duration::from_millis(
                             mimi_core::openai_transcript_committer::GEMINI_TRANSCRIPT_QUIET_MS,
                         ) && !committer.has_pending() {
-                            self.emit(LiveTranslateServerEvent::SessionFinished, generation);
+                            self.emit(RealtimeServerEvent::SessionFinished, generation);
                             return Ok(());
                         }
                     }
@@ -757,7 +742,7 @@ impl GeminiLiveClient {
         .map_err(|_| GeminiLiveClientError::TransportFailure)
     }
 
-    fn emit(&self, event: LiveTranslateServerEvent, generation: u64) {
+    fn emit(&self, event: RealtimeServerEvent, generation: u64) {
         if self.is_current_generation(generation) {
             let _ = self.events.send(event);
         }
@@ -982,13 +967,13 @@ async fn handle_server_event(context: &ReceiveContext, event: GeminiLiveServerEv
             if setup_is_awaiting {
                 *context.inner.transport_health.lock().await =
                     Some(TransportHealth::connected(context.generation));
-                emit_if_current(context, LiveTranslateServerEvent::SessionCreated);
-                emit_if_current(context, LiveTranslateServerEvent::SessionUpdated);
+                emit_if_current(context, RealtimeServerEvent::SessionCreated);
+                emit_if_current(context, RealtimeServerEvent::SessionUpdated);
                 let _ = context.setup.send(SetupState::Ready);
             } else {
                 emit_if_current(
                     context,
-                    LiveTranslateServerEvent::Ignored {
+                    RealtimeServerEvent::Ignored {
                         kind: "duplicateSetupComplete".into(),
                     },
                 );
@@ -1058,7 +1043,7 @@ async fn handle_server_event(context: &ReceiveContext, event: GeminiLiveServerEv
         }
         GeminiLiveServerEvent::OutputAudio | GeminiLiveServerEvent::GenerationComplete => {}
         GeminiLiveServerEvent::Ignored { kind } => {
-            emit_if_current(context, LiveTranslateServerEvent::Ignored { kind });
+            emit_if_current(context, RealtimeServerEvent::Ignored { kind });
         }
     }
     false
@@ -1072,13 +1057,13 @@ fn note_transcript(context: &ReceiveContext) {
     context.inner.transcript_notify.notify_waiters();
 }
 
-fn emit_all_if_current(context: &ReceiveContext, events: Vec<LiveTranslateServerEvent>) {
+fn emit_all_if_current(context: &ReceiveContext, events: Vec<RealtimeServerEvent>) {
     for event in events {
         emit_if_current(context, event);
     }
 }
 
-fn emit_if_current(context: &ReceiveContext, event: LiveTranslateServerEvent) {
+fn emit_if_current(context: &ReceiveContext, event: RealtimeServerEvent) {
     if context.inner.generation.load(Ordering::SeqCst) == context.generation {
         let _ = context.events.send(event);
     }

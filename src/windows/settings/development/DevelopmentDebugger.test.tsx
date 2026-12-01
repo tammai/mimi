@@ -31,7 +31,7 @@ function snapshot(caseId = caseA): DebuggerSnapshot {
   return {
     trace: { available: true, enabled: false, entryLimit: 512, recorded: 4,
       evicted: 0, frontendDropped: 0, entries: [] },
-    route: { provider: "alibabaCloud", audioInput: "both", subtitleDisplayMode: "bilingual" },
+    route: { provider: "openAIRealtime", audioInput: "both", subtitleDisplayMode: "bilingual" },
     audio: { enabled: false, sources: [
       { source: "system", sampleRateHz: 16_000, bytes: 32_000,
         successfulChunks: 10, failedChunks: 0, cancelledChunks: 0, droppedChunks: 0 },
@@ -65,7 +65,7 @@ beforeEach(() => {
       case "development_debug_audio": return audioResult();
       case "development_debug_replay": return { elapsedMs: 20, snapshot: original.session };
       case "development_debug_cases": return [caseA, caseB].map((id, index) => ({
-        id, createdAtUnixMs: 1_700_000_000_000 + index, snapshots: 2, provider: "alibabaCloud",
+        id, createdAtUnixMs: 1_700_000_000_000 + index, snapshots: 2, provider: "openAIRealtime",
       }));
       case "development_debug_open_case": report = snapshot(String(args?.caseId)); return;
       case "development_debug_start":

@@ -1,5 +1,5 @@
 //! Desktop event adapter for shared OpenAI alignment and Gemini caption assembly.
-use crate::core::protocols::realtime::live_translate::LiveTranslateServerEvent;
+use crate::core::protocols::realtime::server_event::RealtimeServerEvent;
 use mimi_core::openai_transcript_committer::{
     OpenAITranscriptPairCommitter as SharedCommitter, TranscriptEvent,
 };
@@ -32,7 +32,7 @@ impl OpenAITranscriptPairCommitter {
             ..Self::with_stream(SharedCommitter::new_gemini())
         }
     }
-    pub fn settle(&mut self, now_ms: u64) -> Vec<LiveTranslateServerEvent> {
+    pub fn settle(&mut self, now_ms: u64) -> Vec<RealtimeServerEvent> {
         self.stream.settle(now_ms).into_iter().map(adapt).collect()
     }
     pub fn new(limit: usize, language: Option<String>) -> Self {
@@ -42,7 +42,7 @@ impl OpenAITranscriptPairCommitter {
         &mut self,
         delta: &str,
         elapsed_ms: Option<u64>,
-    ) -> Vec<LiveTranslateServerEvent> {
+    ) -> Vec<RealtimeServerEvent> {
         let events = self.stream.append_source_delta(delta, elapsed_ms);
         if !delta.trim().is_empty()
             && events
@@ -57,7 +57,7 @@ impl OpenAITranscriptPairCommitter {
         &mut self,
         delta: &str,
         elapsed_ms: Option<u64>,
-    ) -> Vec<LiveTranslateServerEvent> {
+    ) -> Vec<RealtimeServerEvent> {
         let mut events = Vec::new();
         if self.isolate_stale_source
             && !self.progress.stale()
@@ -71,7 +71,7 @@ impl OpenAITranscriptPairCommitter {
         events.into_iter().map(adapt).collect()
     }
 
-    pub fn finish(&mut self) -> Vec<LiveTranslateServerEvent> {
+    pub fn finish(&mut self) -> Vec<RealtimeServerEvent> {
         self.stream.finish().into_iter().map(adapt).collect()
     }
     pub fn has_pending(&self) -> bool {
@@ -87,24 +87,22 @@ impl Default for OpenAITranscriptPairCommitter {
         Self::new(320, None)
     }
 }
-fn adapt(event: TranscriptEvent) -> LiveTranslateServerEvent {
+fn adapt(event: TranscriptEvent) -> RealtimeServerEvent {
     match event {
         TranscriptEvent::SourceDraft { text, language } => {
-            LiveTranslateServerEvent::SourceDraft { text, language }
+            RealtimeServerEvent::SourceDraft { text, language }
         }
-        TranscriptEvent::TranslationDraft(text) => LiveTranslateServerEvent::TranslationDraft(text),
+        TranscriptEvent::TranslationDraft(text) => RealtimeServerEvent::TranslationDraft(text),
         TranscriptEvent::SubtitleFinalPair {
             source,
             language,
             translation,
-        } => LiveTranslateServerEvent::SubtitleFinalPair {
+        } => RealtimeServerEvent::SubtitleFinalPair {
             source,
             language,
             translation,
         },
-        TranscriptEvent::Error { code, message } => {
-            LiveTranslateServerEvent::Error { code, message }
-        }
+        TranscriptEvent::Error { code, message } => RealtimeServerEvent::Error { code, message },
     }
 }
 
@@ -185,7 +183,7 @@ mod tests {
     fn translation_at(
         stream: &mut OpenAITranscriptPairCommitter,
         milliseconds: u64,
-    ) -> Vec<LiveTranslateServerEvent> {
+    ) -> Vec<RealtimeServerEvent> {
         stream.clock = std::time::Instant::now() - std::time::Duration::from_millis(milliseconds);
         stream.append_translation_delta("Synthetic translated fragment ", None)
     }
@@ -197,31 +195,30 @@ mod tests {
         for time in (0..20_000).step_by(2_000) {
             assert!(translation_at(&mut stream, time)
                 .iter()
-                .all(|event| !matches!(event, LiveTranslateServerEvent::Error { .. })));
+                .all(|event| !matches!(event, RealtimeServerEvent::Error { .. })));
         }
         let isolated = translation_at(&mut stream, 20_001);
         assert!(
-            matches!(isolated.as_slice(), [LiveTranslateServerEvent::SourceDraft { text, .. }, LiveTranslateServerEvent::TranslationDraft(_)] if text.is_empty())
+            matches!(isolated.as_slice(), [RealtimeServerEvent::SourceDraft { text, .. }, RealtimeServerEvent::TranslationDraft(_)] if text.is_empty())
         );
         assert!(translation_at(&mut stream, 22_000)
             .iter()
             .all(|event| !matches!(
                 event,
-                LiveTranslateServerEvent::Error { .. }
-                    | LiveTranslateServerEvent::SubtitleFinalPair { .. }
+                RealtimeServerEvent::Error { .. } | RealtimeServerEvent::SubtitleFinalPair { .. }
             )));
         let resumed = stream.append_source_delta("New original.", None);
         assert!(
-            matches!(resumed.as_slice(), [LiveTranslateServerEvent::TranslationDraft(text), LiveTranslateServerEvent::SourceDraft { .. }] if text.is_empty())
+            matches!(resumed.as_slice(), [RealtimeServerEvent::TranslationDraft(text), RealtimeServerEvent::SourceDraft { .. }] if text.is_empty())
         );
         assert!(
-            matches!(stream.append_translation_delta("新原文。", None).last(), Some(LiveTranslateServerEvent::SubtitleFinalPair { source, translation, .. }) if source == "New original." && translation == "新原文。")
+            matches!(stream.append_translation_delta("新原文。", None).last(), Some(RealtimeServerEvent::SubtitleFinalPair { source, translation, .. }) if source == "New original." && translation == "新原文。")
         );
         stream.reset();
         stream.append_source_delta("新的完整原文。", None);
         assert!(
             matches!(stream.append_translation_delta("新的完整原文。", None).last(),
-            Some(LiveTranslateServerEvent::SubtitleFinalPair { source, translation, .. })
+            Some(RealtimeServerEvent::SubtitleFinalPair { source, translation, .. })
                 if source == "新的完整原文。" && translation == source)
         );
     }
@@ -235,11 +232,11 @@ mod tests {
         // the window. Provider elapsed_ms cannot fast-forward the watchdog.
         assert!(translation_at(&mut stream, 600_000)
             .iter()
-            .all(|event| !matches!(event, LiveTranslateServerEvent::Error { .. })));
+            .all(|event| !matches!(event, RealtimeServerEvent::Error { .. })));
         stream.append_source_delta(" Resumed", Some(u64::MAX));
         assert!(translation_at(&mut stream, 602_000)
             .iter()
-            .all(|event| !matches!(event, LiveTranslateServerEvent::Error { .. })));
+            .all(|event| !matches!(event, RealtimeServerEvent::Error { .. })));
     }
 
     #[test]
@@ -248,12 +245,12 @@ mod tests {
         for time in (0..30_000).step_by(2_000) {
             assert!(translation_at(&mut stream, time)
                 .iter()
-                .all(|event| !matches!(event, LiveTranslateServerEvent::Error { .. })));
+                .all(|event| !matches!(event, RealtimeServerEvent::Error { .. })));
         }
         stream.append_source_delta("Delayed original.", None);
         assert!(stream
             .finish()
             .iter()
-            .any(|event| matches!(event, LiveTranslateServerEvent::SubtitleFinalPair { .. })));
+            .any(|event| matches!(event, RealtimeServerEvent::SubtitleFinalPair { .. })));
     }
 }

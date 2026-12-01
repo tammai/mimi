@@ -56,13 +56,12 @@ Rules:
   `CARGO_HOME="${CARGO_HOME:-$PWD/.cargo-home}"` before `cargo test` or Clippy.
   A bare Cargo invocation can switch registry source paths and rebuild otherwise
   reusable dependencies. Keep the existing cache rather than clearing it.
-- `./scripts/package-app.sh` creates a local QA package without updater
-  artifacts, using the `local-package` profile with ThinLTO and parallel code
+- `./scripts/package-app.sh` creates a local QA package using the
+  `local-package` profile with ThinLTO and parallel code
   generation. Public builds retain the size-focused `release` profile. Set
   `CARGO_TARGET_DIR` to choose the QA output root.
   `./scripts/macos/prepare-macos-release.sh` creates public artifacts on
-  the signing Mac with the pinned certificate. CI adds the existing updater
-  signature after verifying the app. The
+  the signing Mac with the pinned certificate. The
   code-signing private key stays in that Mac's Keychain; CI verifies the
   prepared draft assets. See [release signing](macos-release-signing.md).
 - When preparing a release while the maintainer is using the Mac, run
@@ -148,12 +147,8 @@ Do not rebuild the global database or delete notification history, preferences,
 credentials, signing identities or capture grants. Cleaning registration does
 not prove macOS has forgotten past Rosetta use or that a warning cannot recur.
 
-Mimi's updater migrates a confirmed Rosetta process to `darwin-aarch64`, including
-an equal-version native replacement, and rejects older versions. Native ARM,
-real Intel and unsuccessful detection retain Tauri's normal update policy.
-This selection changes neither the updater signature requirement nor installation
-and restart consent. An already-shipped Intel build needs a release containing
-this policy or a manual installation of the existing Apple silicon DMG first.
+Mimi has no in-app updater. Move an Intel copy on Apple silicon to the native
+build by installing the Apple silicon DMG manually.
 
 ## Apple Speech build and resource boundaries
 
@@ -426,7 +421,7 @@ page must include a review of other instances of the same pattern.
 - The #132 screenshot review also missed a lone shield below the configuration
   list. It was storage help, but its detached position gave no clue what it
   described. Attach it to the configuration count, and inspect diagnostics,
-  profile headings, credential toolbars, proxy rows and confirmation previews
+  profile headings, credential toolbars and confirmation previews
   for the same pattern. Help needs a visible context, not its own empty row.
 - The same review missed the saved-key eye below the translation field. Its
   action text existed only for screen readers, so DOM text tests passed while
@@ -502,7 +497,7 @@ page must include a review of other instances of the same pattern.
   decimals, signs, percentages and word-internal connectors cannot be collapsed
   into unchanged text. Keep terminal punctuation/spacing churn suppressed and
   existing correction pacing intact. Use a real loopback request correction
-  alongside shared Rust/JNI fixtures; a hash assertion alone does not establish
+  alongside shared Rust fixtures; a hash assertion alone does not establish
   that the corrected preview reaches the subtitle event stream.
 - An identified empty ASR completion withdraws that source's preview and stop
   fallback. Keep the withdrawal identified through the shared reducer: the
@@ -599,15 +594,13 @@ guard must wait for concrete owners rather than its own global counter.
   or offline replay results distinct from live provider acceptance. Repeated
   frontend Retry cannot cancel an unfinished native authorization read.
 
-## Local network regression fixtures
+## Direct provider connections
 
-When many localhost HTTP/WebSocket fixtures fail through the system proxy while
-an explicit Direct fixture passes, compare the same test with a command-scoped
-`NO_PROXY=127.0.0.1,localhost,::1`. The macOS system matcher can omit the OS proxy
-exclusion list, so an existing loopback exclusion alone does not prove direct
-routing. This A/B check reproduced a setup `TransportFailure` and restored the
-same fixture immediately. Keep the bypass limited to that local test command;
-do not change system proxy settings or apply it to real-provider acceptance.
+Provider HTTP and WebSocket connections always go direct to the provider host
+(`shared/mimi-runtime/src/clients/transport/provider_network.rs`). Mimi has no
+proxy setting and ignores system and `HTTP(S)_PROXY`/`ALL_PROXY` proxies, so
+loopback fixtures need no `NO_PROXY` bypass. Keep every HTTP client on
+`http_client_builder()` so redirects cannot forward credentials to another host.
 
 ## Before handing off
 
@@ -619,15 +612,12 @@ compile and test the Windows adapters without launching the application.
 
 Python source guards and their mutation fixtures must read and write repository
 text with explicit UTF-8. Windows Python can default to cp1252: the shared-runtime
-guard once failed on non-ASCII Kotlin before checking the architecture. Keep the
+guard once failed on non-ASCII source before checking the architecture. Keep the
 legacy-locale regressions in `scripts/shared/check-shared-runtime-test.py` and
 `scripts/providers/sync-provider-copy-test.py` (including generation and check-only mode); setting UTF-8
-only in CI would leave direct Gradle/native build entry points broken.
+only in CI would leave direct local entry points broken.
 Format repository paths in guard diagnostics with `Path.as_posix()` as well;
 native Windows separators must not invalidate a correctly rejected mutation.
-Reviewed text inventories hash and compare the canonical LF representation:
-Windows CRLF checkout alone must not invalidate the JNI license inventory, while
-actual lockfile or notice edits must still fail the packaging gate.
 
 Use checks proportional to the changed area while iterating; use the complete
 `./scripts/check.sh` for cross-layer, build/signing, dependency changes or release
@@ -644,38 +634,10 @@ artifacts, and signing material.
   draft and inline retry; confirmed deletion cancels queued writes. Check
   StrictMode cleanup and interrupted IME composition: leaving an editor before
   composition ends must not persist its preedit text.
-- Android editor view-state saving remains disabled for credentials. Preserve
-  unsaved fields across configuration recreation in an Activity-owned plain
-  ViewModel, without Bundle/SavedStateHandle, views or network calls. Bind the
-  draft to profile/provider identity, preserve each translation route's key
-  removal intent, retain fresh storage/session guards and release on finish.
-  Process death reloads persisted configuration; it cannot restore RAM secrets.
-- Android speech drafts pass raw fields through the shared credential resolver
-  before either checks or saves. Never prefill blank secrets from saved values:
-  that bypasses Azure resource, Tencent AppID/SecretID and Baidu AppID ownership.
-  Compare legacy Azure addresses through the same shared canonical validator;
-  equivalent spelling retains the key, while a new owner needs explicit secrets.
 - Session-state refresh and asynchronous completion must preserve both editor
   availability and a pending connection check. Re-enabling an editor alone must
   not re-enable its pending check; cancellation/disposal must not enable a
   blocked editor. Check a slow local request during native state refresh.
-- For credential-free Android instrumentation, compare catalog files directly
-  when proving cancellation did not write. `SettingsStore.profiles()` can trigger
-  legacy credential migration or retirement; it is not a read-only precondition.
-  A fixture that saves synthetic profiles must restore the complete original
-  catalog, credential revisions and preferences with `ProfileSettingsSnapshot`.
-  Saving empty field values does not restore an originally empty catalog and
-  can leave a new profile or translator draft behind.
-- Android guide fixtures must reuse the guide initialized by
-  `MainActivity.onCreate`. Constructing another `FirstRunGuide` after the
-  Activity is resumed attempts late Activity Result registration and fails
-  before the intended help interaction. Keep registration checks intact.
-- Android language fixtures must drive the real picker on a live AppCompat
-  Activity and follow its recreated host. Setting framework locales before the
-  first Activity and sleeping does not prove its resources match the sample.
-  Bound the wait for the requested language, theme and focus, keep the original
-  assertions, and restore the prior locale before closing fixture-owned hosts.
-  Apply test themes locally to those hosts so process defaults remain intact.
 
 - Before replacing the canonical development app, identify the source revision
   and any unpublished provider support in the running build. A stable signature
@@ -693,7 +655,7 @@ artifacts, and signing material.
   reveal boundary.
 - macOS WebKit mouse activation may blur an input with no related target before
   an inline button gets focus. Replacing that input with a textarea can therefore
-  trigger proxy auto-save/validation during expansion. Preserve focus through
+  trigger field auto-save/validation during expansion. Preserve focus through
   the shared expansion action and verify a dirty draft by real mouse activation;
   a DOM test that focuses the button first does not reproduce this path.
 - Set UI-test and automatic-start flags explicitly on every canonical dev launch.
@@ -718,7 +680,7 @@ budget, retain its final text and PCM order, and observe a replacement caption
 before Stop so draft coalescing cannot hide a successful handoff.
 
 Keep Gemini fragment/cumulative assembly in shared Rust and assert drafts through
-actual JNI as well as Rust fixtures. Preserve raw spaces and subwords, and do
+Rust fixtures. Preserve raw spaces and subwords, and do
 not deduplicate by matching tails. Sentence breaks belong only to live display,
 never to transcript buffers or committed history. Keep preview clocks separate
 from local quiet checkpoints.
@@ -737,76 +699,3 @@ that terminal event, plus interruption, cancellation and unmatched timeout.
 Do not force drafts into history at the deadline. Native acceptance must observe
 the final snapshot notification: polling can miss a final and Stop acknowledgement
 delivered on the same UI tick.
-
-## Android current-caption visibility
-
-Growing confirmed history can push the current draft below a short landscape
-viewport even when that draft has not changed. Compute history changes before
-rendering, and follow the current pair when the reader is already at it. Preserve
-a reader's older-history scroll position. Exercise the actual JNI/native overlay
-in landscape and narrow large-font layouts, including a new draft after a final,
-immersive toggles and reopening; shared reducer tests alone cannot detect this.
-
-A compact TextView maxLines limit clips the latest lines by default even while
-the shared continuous draft keeps updating. Follow its tail after native layout,
-including same-size text relayout, and reset scrolling for short text. Preserve
-full text for accessibility and expanded reading. Assert the last line is inside
-the native viewport after growing drafts, font changes and immersive transitions;
-update counts or an early screenshot cannot prove the latest subtitle is visible.
-
-For provider comparisons, two sessions sharing a credential also share its
-remote quota. A 429 and backoff must not be labeled an ASR disconnect or native
-capture failure. Preserve the retry/final/render event chain, then run sequential
-sessions to avoid concurrent quota pressure. Counts and adapter timestamps do not
-establish semantic accuracy or cross-platform end-to-end latency.
-
-## Android emulator interruption and recovery
-
-An emulator hang/crash or offline ADB connection interrupts native acceptance,
-including its preference cleanup. Do not count an absent instrumentation result
-as a pass or label the host process failure as a Mimi crash. Record the host
-crash separately. Restart the same AVD without wiping data, uninstalling the app
-or loading an old snapshot. Before rerunning, stop the idle Dev process, restore
-the fixture's private on-device preference backup and verify its bytes; retain
-that backup until every fixture has finished. Verify the installed APK and actual
-renderer again. After a hang, finish heavy builds before native acceptance and
-rerun the same case serially. A successful recovery does not establish the
-original cause or physical-device performance.
-
-For a disposable secondary-user fixture, keep the existing Owner data separate.
-`am switch-user` returns before the switch finishes: do not immediately chain
-user removal after it. Wait with a bounded poll until `am get-current-user`
-reports the original user, then run `am stop-user -w` for only the task user.
-Check every command result and confirm that `pm list users` no longer contains
-that exact task ID before stopping the read-only emulator. A failed first
-removal is unfinished cleanup, not permission to wipe the AVD or remove Owner.
-
-Use fail-fast shell handling (`set -e` or an explicit return-code guard) around
-multi-command cleanup. A failed Python/subprocess check must stop later shell
-commands; a successful emulator shutdown must not mask that earlier failure.
-If an already-verified read-only instance is deliberately closed after a failed
-user removal, record that removal as failed. Confirm disposal of its temporary
-write layer with a fresh read-only boot of the same AVD: the original user must
-be active and the task user absent. Then close that verification instance.
-Never use this fallback to clear a writable AVD or claim the earlier removal
-succeeded.
-
-## Android service dispatch and document export
-
-Capture requests originate from a visible Activity and carry a bounded start
-token. Use the shared native dispatch helper so rejected requests can stop
-without an outstanding `startForegroundService` promise; accepted requests must
-immediately enter the foreground-service types required by their audio sources.
-Exercise rejection followed by a successful start and Stop during pending
-delivery. Never bypass visibility, permission or token checks to fix a timeout.
-Register every production control Activity with the existing own-UI lifecycle
-owner set so the subtitle overlay stays hidden while those controls are visible.
-
-An `ACTION_CREATE_DOCUMENT` result does not prove that Mimi created the returned
-document: the [Intent API contract](https://developer.android.com/reference/android/content/Intent#ACTION_CREATE_DOCUMENT)
-also permits an existing document. On export failure, clean only the exact
-app-private temporary file, never delete the selected destination. A provider
-write failure can leave partial output; report failure without claiming atomic
-replacement. Test formatter failure before opening the destination, write failure,
-and private temporary-file cleanup. Native dialog fixtures must activate the
-ListView item or clickable control, not call `performClick` on its text child.

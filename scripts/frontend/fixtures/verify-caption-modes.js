@@ -8,10 +8,10 @@ import { formatGeminiTranscriptForDisplay } from "/src/windows/overlay/timeline/
 // owns profile selection and display-mode changes through its real panel.
 export function createCaptionModeFixture(store, ControlWindow) {
   const routes = [
-    { id: "caption-doubao", name: "Doubao realtime", provider: "volcanoEngine", textTranslation: "followService", atomic: false },
-    { id: "caption-alibaba", name: "Alibaba ASR + Qwen-MT Lite", provider: "alibabaCloud", alibabaRealtimeMode: "disabled", qwenMtModel: "lite", textTranslation: "followService", atomic: true },
+    { id: "caption-openai", name: "OpenAI simultaneous", provider: "openAIRealtime", speechTranslationMode: "simultaneous", textTranslation: "followService", atomic: false },
+    { id: "caption-custom-llm", name: "Custom ASR + OpenAI-compatible", provider: "customOpenAIASR", textTranslation: "openAICompatible", customSpeechSourceLanguages: ["en"], atomic: true },
     { id: "caption-gemini", name: "Gemini simultaneous", provider: "googleGeminiLive", speechTranslationMode: "simultaneous", textTranslation: "followService", atomic: false },
-    { id: "caption-independent", name: "Independent DashScope ASR + DeepL", provider: "customDashScopeASR", textTranslation: "deepL", customSpeechSourceLanguages: ["en"], atomic: true },
+    { id: "caption-independent", name: "Independent OpenAI ASR + DeepL", provider: "customOpenAIASR", textTranslation: "deepL", customSpeechSourceLanguages: ["en"], atomic: true },
   ];
   const saved = store.getState();
   const host = document.createElement("div");

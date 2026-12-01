@@ -11,7 +11,7 @@ src/                         Desktop React UI
       services/              ServiceProfiles entry; profiles, credentials, connection,
                              languages, network and provider-specific forms
       audio/, appearance/    Input/language and subtitle appearance controls
-      history/, updates/     Saved sessions and software updates
+      history/, releases/    Saved sessions; version and releases link
       support/, development/ Diagnostics and explicitly enabled dev tools
       guide/                 Onboarding and setup guidance
   components/                Icon entry; audio, providers, inputs and feedback controls
@@ -40,25 +40,22 @@ src-tauri/
       menu.rs                Application/tray resources, labels and state listeners
       language.rs            Native UI language selection and OS language lookup
       macos/                 Dock presentation and native quit delegate
-      windows/               Startup ownership and updater cleanup
+      windows/               Startup ownership
       linux/                 X11 initialization before Tauri/GTK
     core/                    Models plus audio, services, subtitles, lifecycle, diagnostics,
                              development, UI and protocol modules
     clients/                 Shared recognition, realtime, translation, pipeline and transport
     apple/, development/     Native Apple facades and explicit development adapters/probes
   config/                    Explicit Dev/watch/CI Tauri overrides
-android/                     MainActivity/MimiApplication; captions, capture, provider,
-                             services, settings, sessions, updates, onboarding and UI adapters
 shared/
   mimi-core/                 Common subtitle state and alignment
   mimi-runtime/              Common providers, transport and session policies
-  mimi-android-jni/          Android bridge to the same Rust implementation
   *.json                     Shared copy, catalogs and behavioral contracts
 config/                      Frontend build/type/style/lint tool configuration
 scripts/                     check.sh, dev-app.sh and package-app.sh entry points;
                              purpose-specific shared, providers, development, frontend, CI,
-                             diagnostics, macos, windows, linux, Android and updater tools
-docs/plans/                  Topic navigation; desktop, Android, provider/runtime and
+                             diagnostics, macos, windows and linux tools
+docs/plans/                  Topic navigation; desktop, provider/runtime and
                              development/build/verification design records
 ```
 
@@ -67,8 +64,7 @@ Group a native adapter with the feature that owns it: audio capture belongs in
 application lifetime belongs in `platform/<os>/`. This avoids a second generic
 platform tree that would separate every feature from its OS adapters. Keep
 Tauri types out of the shared crates and the desktop `core/`/`clients/` modules.
-See [platform parity](platform-parity.md) for the shared runtime boundary and
-intentional Android differences.
+See [platform maintenance](platform-parity.md) for the shared runtime boundary.
 
 The three frontend windows remain normal product entry points. Settings feature
 folders and `lib` domains organize implementations; they do not introduce barrel
@@ -79,11 +75,10 @@ files or a second store. The product website lives in the separate
 
 Keep `scripts/check.sh`, `scripts/dev-app.sh` and `scripts/package-app.sh` as the
 stable daily entry points. Their helpers live under `scripts/development/`,
-`macos/`, `linux/`, `windows/`, `android/`, `shared/`, `providers/`, `diagnostics/`,
-`frontend/`, `ci/` and `updates/` according to the work they perform. Put a tool's
+`macos/`, `linux/`, `windows/`, `shared/`, `providers/`, `diagnostics/`,
+`frontend/` and `ci/` according to the work they perform. Put a tool's
 regression tests and fixtures beside that tool; browser fixtures and README
-image inputs belong under `scripts/frontend/`, while the independent updater
-signature verifier belongs under `scripts/updates/`. Move callers to the actual
+image inputs belong under `scripts/frontend/`. Move callers to the actual
 implementation instead of leaving forwarding scripts at the old location.
 Each helper must resolve repository inputs from its own file location rather
 than assume the caller's working directory. Preserve canonical output and cache
@@ -91,7 +86,7 @@ locations when moving the entry point.
 
 Keep accepted design records under `docs/plans/` grouped by their owning
 behavior: desktop overlay, settings, lifecycle, audio and native platform
-integration; native Android; provider contracts; shared runtime; or development
+integration; provider contracts; shared runtime; or development
 build, verification and tooling. Settings records further separate appearance,
 service configuration, credentials, history/export, updates, feedback and page
 navigation. The [design index](../plans/README.md) provides navigation across
@@ -112,7 +107,7 @@ Rust `clients` groups recognition, realtime speech translation, text translation
 pipeline orchestration and transport. Desktop facade directories mirror the
 shared source exactly and contain re-exports only. `core` groups audio, service
 configuration, subtitle assembly, session lifecycle and diagnostics. Internal
-Rust import paths follow these owners; IPC names, JNI exports, protocol strings
+Rust import paths follow these owners; IPC names, protocol strings
 and persisted schemas do not change. Native audio modules use explicit physical
 bindings where retaining an existing platform module name keeps cfg gates clear;
 portable facade module lists cannot redirect to another path or contain logic.
@@ -121,7 +116,7 @@ Tool implementations and their regression tests are grouped by purpose. The
 three public script entry points retain their established paths, and every
 auxiliary script derives the repository root from its actual location. Design
 records are organized by the problem they address and retain their original
-revision/evidence scope. Locale catalogs, Android resources, provider icons and
+revision/evidence scope. Locale catalogs, provider icons and
 public release history retain their conventional homogeneous layouts.
 
 ## Frontend state and configuration editing
@@ -135,12 +130,12 @@ and `lib/types.ts`.
 The services page coordinates profile actions. `ProviderCredentialEditor`
 owns the credential draft/form boundary, `ProviderPicker` owns add confirmation,
 and `useProfileConnectionChecks` owns the mounted page's request IDs, timeout,
-stage results and invalidation when credentials, route/proxy or session state
+stage results and invalidation when credentials, speech route or session state
 change. Rendering copy is projected by `serviceProfilePresentation`; no extra
 store, transport or business-rule implementation is introduced.
 
 Call the generic credential form at `services/credentials/SpeechAndTextCredentialEditor`
-directly; it is shared by providers rather than exported through an Alibaba alias.
+directly; it is shared by providers rather than re-exported through a provider-specific alias.
 `controls/SettingsConfirmation` is the common confirmation entry for ordinary and
 destructive actions. Preserve its explicit variant/default, modal focus restoration
 and cancel behavior instead of adding alternate names that only forward props.
@@ -219,12 +214,12 @@ order and the settings-close callback's UI-test visibility marker; it does not
 forward menu operations. Menu regressions follow the menu owner, while the
 development-identity startup regression stays at the application entry.
 
-## Shared Rust and Android adapters
+## Shared Rust runtime
 
 `core/lifecycle/mt_budget.rs` owns translation-route identity and the one retained
 request budget across client replacement. Its private state changes only through
-prepare, retirement-lease, remember and reset operations; desktop and JNI keep
-their existing lifecycle locks and decide when those operations run. Connection
+prepare, retirement-lease, remember and reset operations; the desktop session keeps
+its existing lifecycle locks and decide when those operations run. Connection
 retry timing and ownership remain in `recovery.rs`. Pure budget regressions live
 beside the shared owner, while platform lifecycle regressions exercise adapters.
 
@@ -234,26 +229,6 @@ public high-quality client and owns one `Arc<Mutex<PipelineState>>`. Its private
 implement the respective flows. Replaceable previews and durable ordered finals
 retain their separate work/ownership while sharing the existing request budget.
 The desktop facade still re-exports this exact implementation.
-
-`mimi-android-jni/src/runtime.rs` retains the operation dispatcher, session
-handles, PCM and connect/finish lifecycle. `runtime/configuration.rs` owns native
-configuration adaptation, `contracts.rs` owns offline contract views and
-`probes.rs` owns the independent bounded probe registry. `StageNetworkInput`
-resolves the same immutable speech/text network snapshot for session and probe
-creation. JNI names, operation strings, size limits and wire schemas stay stable.
-
-Android's `captions/` package owns native caption rendering, typography, layout
-and preview. The app/activity, native resources and shared runtime entry remain
-in their existing adapters. `capture/CaptureLane.kt` owns an input's recorder,
-worker, capture state and health observations; `MimiService` still owns generation
-checks and prepares all selected lanes before starting any. It stops every
-recorder before joining/releasing lanes and finishing their shared runtimes.
-`prepare()` declares its already-granted `RECORD_AUDIO` requirement; a revoked
-permission still propagates through the service's existing startup cleanup.
-
-Android `ui/HelpUi` owns both hover explanations and the readable details dialog,
-including per-window deduplication and lifecycle dismissal. Service editors call
-it directly and retain their own message/link construction.
 
 ## Desktop settings
 
@@ -294,7 +269,6 @@ synthetic keyring.
 | `src-tauri/config/{development,watch,ci}.json` | Explicit `--config` overrides; see [loading details](../../src-tauri/config/README.md) |
 | `src-tauri/capabilities/`, `permissions/` | Tauri's native security inputs, kept at their discovery locations |
 | `src-tauri/{Info,Entitlements}.plist`, icons and installer theme | Platform packaging/signing inputs; their existing paths and identities are preserved |
-| `android/` | Gradle, Android manifest, resource and native build inputs |
 | `shared/*.json` | Portable provider/copy/fixture inputs; generated platform resources follow their existing generators |
 | `.github/workflows/` | CI and release automation |
 | Private app data | Runtime preferences/profile metadata and a separate private credential file; never repository config or `.env` |

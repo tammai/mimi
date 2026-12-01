@@ -1,8 +1,7 @@
 # Apple on-device text translation
 
 Mimi offers Apple Translation as an independent text service for Apple Speech,
-custom recognition and Alibaba recognition. It requires no API key, endpoint or
-text proxy. Recognition credentials remain scoped to the recognition stage.
+custom recognition and Alibaba recognition. It requires no API key or endpoint. Recognition credentials remain scoped to the recognition stage.
 Selecting Apple does not copy, reveal or delete another translator's credentials.
 
 ## Language setup

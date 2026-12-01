@@ -1,27 +1,48 @@
+use super::*;
+
 #[test]
-fn builtin_asr_modes_use_independent_keys_and_real_recognition_routes() {
+fn builtin_asr_modes_require_independent_text_keys() {
     use super::*;
-    for (provider, endpoint, rate) in [
-        (ProviderKind::OpenAIRealtime, "wss://api.openai.com/v1/realtime", 24_000),
-        (ProviderKind::GoogleGeminiLive, "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent", 16_000),
-        (ProviderKind::AzureOpenAIRealtime, "wss://synthetic.openai.azure.com/openai/v1/realtime", 24_000),
+    for (provider, rate) in [
+        (ProviderKind::OpenAIRealtime, 24_000),
+        (ProviderKind::GoogleGeminiLive, 16_000),
+        (ProviderKind::AzureOpenAIRealtime, 24_000),
     ] {
         let speech = if provider == ProviderKind::AzureOpenAIRealtime {
-            ProviderCredentials::AzureOpenAI { endpoint: "https://synthetic.openai.azure.com".into(), deployment: String::new(), transcription_deployment: "transcribe-deployment".into(), api_key: "synthetic-speech".into() }
-        } else { ProviderCredentials::api_key("synthetic-speech") };
-        let mut config = LiveTranslationConfiguration::with_credentials(provider, speech, SourceLanguage::English, TargetLanguage::Japanese, TranslationMode::Turbo)
-            .with_speech_translation_mode(SpeechTranslationMode::AsrMt);
-        assert!(matches!(config.validated(), Err(LiveTranslationConfigurationError::Credentials(ProviderCredentialsError::MissingTextTranslation))));
-        config.text_credentials = Some(TextTranslationCredentials::OpenAICompatible { endpoint: "https://example.com/v1/chat/completions".into(), api_key: String::new(), model: "text-model".into() });
+            ProviderCredentials::AzureOpenAI {
+                endpoint: "https://synthetic.openai.azure.com".into(),
+                deployment: String::new(),
+                transcription_deployment: "transcribe-deployment".into(),
+                api_key: "synthetic-speech".into(),
+            }
+        } else {
+            ProviderCredentials::api_key("synthetic-speech")
+        };
+        let mut config = LiveTranslationConfiguration::with_credentials(
+            provider,
+            speech,
+            SourceLanguage::English,
+            TargetLanguage::Japanese,
+            TranslationMode::Turbo,
+        )
+        .with_speech_translation_mode(SpeechTranslationMode::AsrMt);
+        assert!(matches!(
+            config.validated(),
+            Err(LiveTranslationConfigurationError::Credentials(
+                ProviderCredentialsError::MissingTextTranslation
+            ))
+        ));
+        config.text_credentials = Some(TextTranslationCredentials::OpenAICompatible {
+            endpoint: "https://example.com/v1/chat/completions".into(),
+            api_key: String::new(),
+            model: "text-model".into(),
+        });
         let checked = config.validated().unwrap();
         assert_eq!(checked.capabilities().input_sample_rate_hz, rate);
-        let (actual, text) = checked.network_endpoints().unwrap();
-        assert_eq!(actual, endpoint);
-        assert_eq!(text.as_deref(), Some("https://example.com/v1/chat/completions"));
         assert_eq!(checked.model_names()[1], "text-model");
         config.target_language = TargetLanguage::Original;
         config.text_credentials = None;
-        assert!(config.validated().unwrap().network_endpoints().unwrap().1.is_none());
+        assert!(config.validated().unwrap().text_credentials.is_none());
     }
 }
 
@@ -46,34 +67,23 @@ fn xai_streaming_uses_its_profile_key_model_and_independent_text_route() {
     let streaming = streaming.validated().unwrap();
     assert_eq!(streaming.capabilities().input_sample_rate_hz, 16_000);
     assert_eq!(streaming.model_names()[1], "custom-xai-text-model");
-    let (speech, text) = streaming.network_endpoints().unwrap();
-    assert_eq!(speech, "wss://api.x.ai/v1/stt");
-    assert_eq!(
-        text.as_deref(),
-        Some(crate::core::services::provider::XAI_TEXT_ENDPOINT)
-    );
     let probe = streaming.xai_text_probe_configuration().unwrap();
-    let TextTranslationProbeCredentials::Independent(TextTranslationCredentials::XAI {
-        model,
-        api_key,
-    }) = probe.credentials
-    else {
+    let TextTranslationCredentials::XAI { model, api_key } = probe.credentials else {
         panic!("xAI must use its text endpoint");
     };
     assert_eq!(model, "custom-xai-text-model");
     assert_eq!(api_key, "synthetic-xai-text-key");
     let mut original = streaming;
     original.target_language = TargetLanguage::Original;
-    assert!(original.network_endpoints().unwrap().1.is_none());
     assert_eq!(original.model_names().len(), 1);
     assert_eq!(
         original
             .xai_text_probe_configuration()
             .unwrap()
             .target_language,
-        TargetLanguage::SimplifiedChinese
+        TargetLanguage::Vietnamese
     );
-    original.provider = ProviderKind::AlibabaCloud;
+    original.provider = ProviderKind::OpenAIRealtime;
     assert!(original.validated().is_err());
 }
 
@@ -123,13 +133,8 @@ fn xai_asr_requires_independent_text_and_original_drops_it() {
             "chosen-text-model"
         ]
     );
-    assert_eq!(
-        custom.network_endpoints().unwrap().1.as_deref(),
-        Some("http://127.0.0.1:1/v1/chat/completions")
-    );
-    let TextTranslationProbeCredentials::Independent(
-        TextTranslationCredentials::OpenAICompatible { api_key, .. },
-    ) = custom.xai_text_probe_configuration().unwrap().credentials
+    let TextTranslationCredentials::OpenAICompatible { api_key, .. } =
+        custom.xai_text_probe_configuration().unwrap().credentials
     else {
         panic!("expected selected independent probe");
     };
@@ -137,71 +142,37 @@ fn xai_asr_requires_independent_text_and_original_drops_it() {
 }
 
 #[test]
-fn experimental_realtime_configuration_requires_workspace_and_has_one_model() {
-    use super::*;
-    let config = LiveTranslationConfiguration::for_provider(
-        ProviderKind::AlibabaCloud,
-        "synthetic-key",
-        SourceLanguage::Automatic,
-        TargetLanguage::English,
-        TranslationMode::Turbo,
-    );
-    assert_eq!(config.alibaba_realtime_mode, AlibabaRealtimeMode::Disabled);
-    let mode = AlibabaRealtimeMode::LiveTranslate;
-    assert_eq!(
-        config
-            .clone()
-            .with_alibaba_realtime(mode, "")
-            .validated()
-            .unwrap_err(),
-        LiveTranslationConfigurationError::InvalidAlibabaWorkspaceId
-    );
-    let active = config.clone().with_alibaba_realtime(mode, "test-workspace");
-    assert_eq!(
-        active.model_names(),
-        vec![mode.model_name().unwrap().to_string()]
-    );
-    assert!(active.validated().is_ok());
-    let mut unsupported = active;
-    unsupported.source_language = SourceLanguage::English;
-    assert_eq!(
-        unsupported.validated().unwrap_err(),
-        LiveTranslationConfigurationError::UnsupportedSourceLanguage
-    );
-}
-
-#[test]
 fn model_names_follow_selected_route_and_never_include_secrets_or_legacy_modes() {
     use super::*;
-    let mut config = LiveTranslationConfiguration::for_provider(
-        ProviderKind::AlibabaCloud,
-        "synthetic-private-key",
+    let mut config = LiveTranslationConfiguration::with_credentials(
+        ProviderKind::CustomOpenAIASR,
+        ProviderCredentials::CustomSpeech {
+            endpoint: "wss://synthetic.invalid/v1/realtime".into(),
+            model: "synthetic-recognition-model".into(),
+            api_key: "synthetic-private-key".into(),
+        },
         SourceLanguage::Automatic,
         TargetLanguage::SimplifiedChinese,
         TranslationMode::Turbo,
-    );
-    for model in [QwenMTModel::Lite, QwenMTModel::Flash, QwenMTModel::Plus] {
-        config.qwen_mt_model = model;
-        for mode in [
-            TranslationMode::Turbo,
-            TranslationMode::LowLatency,
-            TranslationMode::HighQuality,
-        ] {
-            config.translation_mode = mode;
-            assert_eq!(
-                config.model_names(),
-                ["qwen-audio-3.0-asr-flash-streaming", model.raw_name()]
-            );
-        }
-    }
-    config.text_credentials = Some(TextTranslationCredentials::OpenAICompatible {
+    )
+    .with_text_credentials(TextTranslationCredentials::OpenAICompatible {
         endpoint: "https://synthetic.invalid/v1".into(),
         model: "selected-text-model".into(),
         api_key: "synthetic-private-text-key".into(),
     });
-    assert_eq!(config.model_names().last().unwrap(), "selected-text-model");
+    for mode in [
+        TranslationMode::Turbo,
+        TranslationMode::LowLatency,
+        TranslationMode::HighQuality,
+    ] {
+        config.translation_mode = mode;
+        assert_eq!(
+            config.model_names(),
+            ["synthetic-recognition-model", "selected-text-model"]
+        );
+    }
     config.target_language = TargetLanguage::Original;
-    assert_eq!(config.model_names(), ["qwen-audio-3.0-asr-flash-streaming"]);
+    assert_eq!(config.model_names(), ["synthetic-recognition-model"]);
     for (provider, model) in [
         (
             ProviderKind::GoogleGeminiLive,
@@ -215,55 +186,39 @@ fn model_names_follow_selected_route_and_never_include_secrets_or_legacy_modes()
     }
 }
 #[test]
-fn adapter_configuration_uses_the_actual_pipeline_and_original_has_no_text_stage() {
+fn adapter_configuration_parses_only_the_current_shape() {
     let raw = serde_json::json!({
-        "provider": "alibabaCloud", "credentials": {"kind": "apiKey", "apiKey": "synthetic"},
-        "textCredentials": null, "sourceLanguage": "auto", "targetLanguage": "zh",
-        "qwenMtModel": "lite", "translationMode": "turbo",
-        "networkProxy": {"mode": "direct", "url": null},
-        "textNetworkProxy": {"mode": "direct", "url": null}
+        "provider": "customOpenAIASR",
+        "credentials": {"kind": "customSpeech", "endpoint": "wss://speech.example/v1/realtime",
+            "model": "synthetic-model", "apiKey": "synthetic"},
+        "textCredentials": {"kind": "deepLX", "endpoint": "https://text.example/translate", "token": ""},
+        "sourceLanguage": "auto", "targetLanguage": "zh", "translationMode": "turbo"
     });
     let config: LiveTranslationConfiguration = serde_json::from_value(raw.clone()).unwrap();
-    assert_eq!(config.alibaba_realtime_mode, AlibabaRealtimeMode::Disabled);
-    assert!(config.alibaba_workspace_id.is_empty());
-    let config = config.validated().unwrap();
-    let (speech, text) = config.network_endpoints().unwrap();
-    assert!(speech.starts_with("wss://"));
-    assert!(text.unwrap().starts_with("https://"));
-    assert!(!speech.contains("synthetic"));
-    let mut original = config;
-    original.target_language = TargetLanguage::Original;
-    assert!(original.network_endpoints().unwrap().1.is_none());
+    assert!(config.validated().unwrap().text_credentials.is_some());
+    let mut retired_proxy = raw.clone();
+    retired_proxy["networkProxy"] = serde_json::json!({"mode": "direct"});
+    assert!(serde_json::from_value::<LiveTranslationConfiguration>(retired_proxy).is_err());
     let mut unknown = raw;
-    unknown["copiedAndroidSetting"] = serde_json::json!(true);
+    unknown["qwenMtModel"] = serde_json::json!("lite");
     assert!(serde_json::from_value::<LiveTranslationConfiguration>(unknown).is_err());
 }
 
 #[test]
-fn apple_text_credentials_are_local_and_keep_speech_network_independent() {
-    use crate::core::services::network_proxy::ProxyMode;
-    let speech = ProxyConfig {
-        mode: ProxyMode::Custom,
-        url: Some("http://localhost:7890".into()),
-    };
+fn apple_text_credentials_are_local() {
     let config = LiveTranslationConfiguration::with_credentials(
-        ProviderKind::AlibabaCloud,
-        ProviderCredentials::api_key("synthetic-asr"),
+        ProviderKind::CustomOpenAIASR,
+        ProviderCredentials::CustomSpeech {
+            endpoint: "wss://speech.example/v1/realtime".into(),
+            model: "synthetic-model".into(),
+            api_key: "synthetic-asr".into(),
+        },
         SourceLanguage::English,
         TargetLanguage::Japanese,
         TranslationMode::Turbo,
     )
-    .with_text_credentials(TextTranslationCredentials::Apple)
-    .with_stage_network_proxies(
-        speech.clone(),
-        ProxyConfig {
-            mode: ProxyMode::Custom,
-            url: Some("invalid".into()),
-        },
-    );
+    .with_text_credentials(TextTranslationCredentials::Apple);
     let validated = config.validated().unwrap();
-    assert_eq!(validated.network_proxy, speech.validate().unwrap());
-    assert_eq!(validated.text_network_proxy.mode, ProxyMode::Direct);
     assert_eq!(
         validated.text_credentials,
         Some(TextTranslationCredentials::Apple)
@@ -277,8 +232,7 @@ fn apple_text_credentials_are_local_and_keep_speech_network_independent() {
 }
 
 #[test]
-fn apple_configuration_has_no_speech_secret_no_auto_and_only_text_network() {
-    use crate::core::services::network_proxy::ProxyMode;
+fn apple_configuration_has_no_speech_secret_and_no_auto() {
     let mut configuration = LiveTranslationConfiguration::with_credentials(
         ProviderKind::AppleSpeech,
         ProviderCredentials::AppleSpeech,
@@ -286,15 +240,8 @@ fn apple_configuration_has_no_speech_secret_no_auto_and_only_text_network() {
         TargetLanguage::Original,
         TranslationMode::Turbo,
     );
-    configuration.network_proxy = ProxyConfig {
-        mode: ProxyMode::Custom,
-        url: Some("invalid".into()),
-    };
-    configuration.text_network_proxy = configuration.network_proxy.clone();
     let original = configuration.validated().unwrap();
     assert_eq!(original.credentials.direct_api_key(), None);
-    assert_eq!(original.network_proxy.mode, ProxyMode::Direct);
-    assert_eq!(original.text_network_proxy.mode, ProxyMode::Direct);
     assert_eq!(original.capabilities().input_sample_rate_hz, 16_000);
     configuration.source_language = SourceLanguage::Automatic;
     assert_eq!(
@@ -303,7 +250,6 @@ fn apple_configuration_has_no_speech_secret_no_auto_and_only_text_network() {
     );
     configuration.source_language = SourceLanguage::English;
     configuration.target_language = TargetLanguage::SimplifiedChinese;
-    configuration.text_network_proxy = ProxyConfig::default();
     assert_eq!(
         configuration.validated(),
         Err(LiveTranslationConfigurationError::Credentials(
@@ -326,39 +272,9 @@ fn apple_configuration_has_no_speech_secret_no_auto_and_only_text_network() {
 }
 
 #[test]
-fn independent_routes_are_validated_immutable_and_redacted() {
-    use crate::core::services::network_proxy::ProxyMode;
-    let speech = ProxyConfig {
-        mode: ProxyMode::Custom,
-        url: Some("http://private-speech.example:7890".into()),
-    };
-    let text = ProxyConfig {
-        mode: ProxyMode::Direct,
-        url: None,
-    };
-    let mut configuration = config("synthetic-key", SourceLanguage::English)
-        .with_stage_network_proxies(speech.clone(), text.clone());
-    let resolved = configuration.validated().unwrap();
-    assert_eq!(resolved.network_proxy.mode, speech.mode);
-    assert_eq!(resolved.text_network_proxy, text);
-    configuration.text_network_proxy = ProxyConfig {
-        mode: ProxyMode::Custom,
-        url: Some("http://user:private-value@localhost".into()),
-    };
-    assert!(configuration.validated().is_err());
-    assert_eq!(resolved.text_network_proxy.mode, ProxyMode::Direct);
-    assert!(!format!("{configuration:?}").contains("private-value"));
-    assert!(!format!("{resolved:?}").contains("private-speech"));
-}
-
-use super::*;
-
-#[test]
 fn custom_speech_configuration_requires_mt_only_for_translated_targets() {
-    for (provider, rate) in [
-        (ProviderKind::CustomDashScopeASR, 16_000),
-        (ProviderKind::CustomOpenAIASR, 24_000),
-    ] {
+    {
+        let (provider, rate) = (ProviderKind::CustomOpenAIASR, 24_000);
         let mut configuration = LiveTranslationConfiguration::with_credentials(
             provider,
             ProviderCredentials::CustomSpeech {
@@ -415,44 +331,21 @@ fn custom_speech_configuration_requires_mt_only_for_translated_targets() {
 }
 
 #[test]
-fn default_alibaba_validates_every_lite_target_and_the_full_original_catalog() {
-    use crate::core::protocols::{recognition::audio3, translation::qwen_mt};
-    for source in SourceLanguage::ALL {
-        let mut configuration = config("synthetic", source);
-        configuration.target_language = TargetLanguage::Original;
-        let is_audio3_source = source == SourceLanguage::Automatic
-            || audio3::LANGUAGE_CODES.contains(&source.raw_value());
-        assert_eq!(configuration.validated().is_ok(), is_audio3_source);
-        for target in TargetLanguage::ALL
-            .into_iter()
-            .filter(|target| target.translates_audio())
-        {
-            configuration.target_language = target;
-            let supported = is_audio3_source
-                && (source == SourceLanguage::Automatic
-                    || qwen_mt::QWEN_MT_LITE_LANGUAGE_CODES.contains(&source.raw_value()))
-                && qwen_mt::QWEN_MT_LITE_LANGUAGE_CODES.contains(&target.raw_value());
-            assert_eq!(
-                configuration.validated().is_ok(),
-                supported,
-                "source={source:?} target={target:?}"
-            );
-        }
-    }
-}
-
-#[test]
 fn independent_text_credentials_keep_their_language_contract() {
     let mut configuration = LiveTranslationConfiguration::with_credentials(
-        ProviderKind::AlibabaCloud,
-        ProviderCredentials::DeepL {
-            asr_api_key: "synthetic".into(),
-            api_key: "synthetic:fx".into(),
+        ProviderKind::CustomOpenAIASR,
+        ProviderCredentials::CustomSpeech {
+            endpoint: "wss://speech.example/v1/realtime".into(),
+            model: "synthetic-model".into(),
+            api_key: "synthetic".into(),
         },
         SourceLanguage::Automatic,
         TargetLanguage::French,
         TranslationMode::Turbo,
-    );
+    )
+    .with_text_credentials(TextTranslationCredentials::DeepL {
+        api_key: "synthetic:fx".into(),
+    });
     assert!(configuration.validated().is_ok());
     configuration.target_language = TargetLanguage::Khmer;
     assert_eq!(
@@ -465,12 +358,10 @@ fn independent_text_credentials_keep_their_language_contract() {
         configuration.validated().unwrap_err(),
         LiveTranslationConfigurationError::UnsupportedSourceLanguage
     );
-    configuration.provider = ProviderKind::DeepLX;
-    configuration.credentials = ProviderCredentials::DeepLX {
-        asr_api_key: "synthetic".into(),
+    configuration.text_credentials = Some(TextTranslationCredentials::DeepLX {
         endpoint: "https://example.com/translate".into(),
         token: String::new(),
-    };
+    });
     configuration.source_language = SourceLanguage::Automatic;
     configuration.target_language = TargetLanguage::French;
     assert!(configuration.validated().is_ok());
@@ -483,7 +374,7 @@ fn independent_text_credentials_keep_their_language_contract() {
 
 fn config(api_key: &str, source_language: SourceLanguage) -> LiveTranslationConfiguration {
     LiveTranslationConfiguration::for_provider(
-        ProviderKind::AlibabaCloud,
+        ProviderKind::XAIRealtime,
         api_key,
         source_language,
         TargetLanguage::SimplifiedChinese,
@@ -503,7 +394,7 @@ fn automatic_language_upgrades_legacy_high_quality_to_turbo() {
 #[test]
 fn turbo_mode_stays_turbo_even_with_automatic_source() {
     let configuration = LiveTranslationConfiguration::for_provider(
-        ProviderKind::AlibabaCloud,
+        ProviderKind::XAIRealtime,
         "sk-test",
         SourceLanguage::Automatic,
         TargetLanguage::SimplifiedChinese,
@@ -518,7 +409,7 @@ fn turbo_mode_stays_turbo_even_with_automatic_source() {
 #[test]
 fn original_subtitles_preserve_the_strongest_recognition_backend() {
     let configuration = LiveTranslationConfiguration::for_provider(
-        ProviderKind::AlibabaCloud,
+        ProviderKind::XAIRealtime,
         "secret",
         SourceLanguage::Japanese,
         TargetLanguage::Original,
@@ -538,7 +429,7 @@ fn configuration_normalizes_legacy_modes_without_changing_languages() {
         TranslationMode::Turbo,
     ] {
         let configuration = LiveTranslationConfiguration::for_provider(
-            ProviderKind::AlibabaCloud,
+            ProviderKind::XAIRealtime,
             "sk-test",
             SourceLanguage::Japanese,
             TargetLanguage::English,
@@ -557,14 +448,13 @@ fn configuration_requires_an_api_key() {
     assert!(matches!(
         configuration.validated(),
         Err(LiveTranslationConfigurationError::Credentials(
-            ProviderCredentialsError::Missing(ProviderKind::AlibabaCloud)
+            ProviderCredentialsError::Missing(ProviderKind::XAIRealtime)
         ))
     ));
 }
 
 #[test]
 fn configuration_requires_only_the_api_key() {
-    // The unified DashScope endpoints authenticate with the API key only.
     let configuration = config("sk-test", SourceLanguage::English);
     let validated = configuration.validated().unwrap();
     assert_eq!(validated.credentials.direct_api_key(), Some("sk-test"));
@@ -618,8 +508,8 @@ fn openai_configuration_accepts_only_its_capability_matrix() {
 
 #[test]
 fn provider_capabilities_define_the_session_sample_rate() {
-    let alibaba = config("sk-test", SourceLanguage::Automatic);
-    assert_eq!(alibaba.provider.capabilities().input_sample_rate_hz, 16_000);
+    let xai = config("sk-test", SourceLanguage::Automatic);
+    assert_eq!(xai.provider.capabilities().input_sample_rate_hz, 24_000);
     let openai = LiveTranslationConfiguration::for_provider(
         ProviderKind::OpenAIRealtime,
         "sk-openai",
@@ -658,22 +548,4 @@ fn debug_description_redacts_the_api_key() {
     let description = format!("{configuration:?}");
     assert!(!description.contains(secret));
     assert!(description.contains("[REDACTED]"));
-}
-
-#[test]
-fn validated_proxy_is_an_immutable_copy_and_debug_does_not_disclose_its_address() {
-    use crate::core::services::network_proxy::ProxyMode;
-    let mut original =
-        config("synthetic-key", SourceLanguage::English).with_network_proxy(ProxyConfig {
-            mode: ProxyMode::Custom,
-            url: Some("http://private-proxy.example:8888".into()),
-        });
-    let validated = original.validated().unwrap();
-    original.network_proxy = ProxyConfig {
-        mode: ProxyMode::Direct,
-        url: None,
-    };
-    assert_eq!(validated.network_proxy.mode, ProxyMode::Custom);
-    assert_eq!(original.network_proxy.mode, ProxyMode::Direct);
-    assert!(!format!("{validated:?}").contains("private-proxy.example"));
 }

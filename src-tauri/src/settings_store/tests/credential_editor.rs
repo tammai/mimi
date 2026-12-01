@@ -6,7 +6,7 @@ use super::*;
 fn credential_reveal_is_selected_profile_only_and_does_not_touch_migration() {
     let fake = FakeSecretStore::default();
     let store = settings(&fake);
-    let default = ServiceProfile::alibaba_default();
+    let default = ServiceProfile::openai_default();
     let other = store
         .create_profile(ProviderKind::OpenAIRealtime, "Other")
         .unwrap();
@@ -19,11 +19,6 @@ fn credential_reveal_is_selected_profile_only_and_does_not_touch_migration() {
         PROFILE_KEYCHAIN_SERVICE,
         &credential_account(&other),
         "synthetic-other",
-    );
-    fake.put(
-        LEGACY_KEYCHAIN_SERVICE_V3,
-        LEGACY_KEYCHAIN_ACCOUNT,
-        "synthetic-legacy",
     );
     assert_eq!(
         store
@@ -43,14 +38,6 @@ fn credential_reveal_is_selected_profile_only_and_does_not_touch_migration() {
             .as_deref(),
         Some("synthetic-default")
     );
-    assert_eq!(
-        fake.load_count(LEGACY_KEYCHAIN_SERVICE_V3, LEGACY_KEYCHAIN_ACCOUNT),
-        0
-    );
-    assert_eq!(
-        fake.load_count(PROFILE_KEYCHAIN_SERVICE, LEGACY_MIGRATION_TOMBSTONE_ACCOUNT),
-        0
-    );
     assert_eq!(store.active_profile().unwrap().id, default.id);
     let snapshot =
         serde_json::to_string(&(store.profile_catalog().unwrap(), store.preferences())).unwrap();
@@ -62,12 +49,20 @@ fn credential_editor_state_distinguishes_anonymous_text_from_saved_speech_key() 
     for route in [TextTranslation::OpenAICompatible, TextTranslation::ChatMock] {
         let fake = FakeSecretStore::default();
         let store = settings(&fake);
-        let profile = ServiceProfile::alibaba_default();
-        store
-            .save_api_key(&profile.id, "synthetic-speech-secret")
+        let profile = store
+            .create_profile(ProviderKind::CustomOpenAIASR, "Custom speech")
             .unwrap();
-        let request = ProviderCredentials::AlibabaTranslation {
-            api_key: String::new(),
+        store
+            .save_credentials(
+                &profile.id,
+                &custom_speech_request(
+                    "wss://speech.example/realtime",
+                    "speech-model",
+                    "synthetic-speech-secret",
+                ),
+            )
+            .unwrap();
+        let request = ProviderCredentials::TextTranslation {
             text_translation: route,
             endpoint: "http://127.0.0.1:8000/v1".into(),
             token: String::new(),
@@ -85,21 +80,18 @@ fn credential_editor_state_distinguishes_anonymous_text_from_saved_speech_key() 
         );
         assert_eq!(state.model.as_deref(), Some("local-model"));
         let speech = store.credential_editor_state(&profile.id, None).unwrap();
+        assert_eq!(speech.saved_fields, vec![CredentialRevealField::ApiKey]);
         assert_eq!(
-            speech.saved_fields,
-            vec![
-                CredentialRevealField::ApiKey,
-                CredentialRevealField::AsrApiKey
-            ]
+            speech.endpoint.as_deref(),
+            Some("wss://speech.example/realtime")
         );
-        assert!(speech.endpoint.is_none());
-        assert!(speech.model.is_none());
+        assert_eq!(speech.model.as_deref(), Some("speech-model"));
         assert!(!serde_json::to_string(&speech)
             .unwrap()
             .contains("synthetic-speech-secret"));
 
         let mut authenticated = request.clone();
-        let ProviderCredentials::AlibabaTranslation { token, .. } = &mut authenticated else {
+        let ProviderCredentials::TextTranslation { token, .. } = &mut authenticated else {
             unreachable!()
         };
         *token = "synthetic-text-secret".into();
@@ -113,7 +105,7 @@ fn credential_editor_state_distinguishes_anonymous_text_from_saved_speech_key() 
         assert!(!json.contains("synthetic-text-secret"));
 
         let mut anonymous = request;
-        let ProviderCredentials::AlibabaTranslation { clear_token, .. } = &mut anonymous else {
+        let ProviderCredentials::TextTranslation { clear_token, .. } = &mut anonymous else {
             unreachable!()
         };
         *clear_token = true;
@@ -142,16 +134,13 @@ fn credential_editor_state_distinguishes_anonymous_text_from_saved_speech_key() 
 fn credential_editor_state_hydrates_requested_text_metadata_without_reading_speech() {
     let fake = FakeSecretStore::default();
     let store = settings(&fake);
-    let profile = ServiceProfile::alibaba_default();
+    let profile = store
+        .create_profile(ProviderKind::CustomOpenAIASR, "Local text")
+        .unwrap();
     store
         .save_credentials(
             &profile.id,
-            &openai_compatible_request(
-                "synthetic-speech-secret",
-                "http://127.0.0.1:8000/v1",
-                "",
-                "local-model",
-            ),
+            &openai_compatible_request("http://127.0.0.1:8000/v1", "", "local-model"),
         )
         .unwrap();
     store.secret_cache.lock().unwrap().clear();
@@ -185,21 +174,24 @@ fn credential_editor_state_hydrates_requested_text_metadata_without_reading_spee
 fn credential_editor_state_ui_fixtures_never_access_real_credentials() {
     let fake = FakeSecretStore::default();
     let store = SettingsStore::in_memory(Box::new(fake.clone()), true);
-    let profile = ServiceProfile::alibaba_default();
+    let profile = ServiceProfile::openai_default();
     let speech = store.credential_editor_state(&profile.id, None).unwrap();
     assert!(speech.saved_fields.contains(&CredentialRevealField::ApiKey));
     assert_eq!(
         store.reveal_credential(&profile.id, CredentialRevealField::ApiKey, None),
         Ok(Some("sk-demo-not-a-real-key".into()))
     );
+    let custom = store
+        .create_profile(ProviderKind::CustomOpenAIASR, "Local text")
+        .unwrap();
     store
         .save_credentials(
-            &profile.id,
-            &openai_compatible_request("", "http://127.0.0.1:8000/v1", "", "local-model"),
+            &custom.id,
+            &openai_compatible_request("http://127.0.0.1:8000/v1", "", "local-model"),
         )
         .unwrap();
     let text = store
-        .credential_editor_state(&profile.id, Some(TextTranslation::OpenAICompatible))
+        .credential_editor_state(&custom.id, Some(TextTranslation::OpenAICompatible))
         .unwrap();
     assert!(text.saved_fields.is_empty());
     assert_eq!(
@@ -224,7 +216,7 @@ fn credential_editor_state_hydrates_provider_fields_without_secret_values() {
                 "speech-model",
                 "synthetic-speech-secret",
             ),
-            serde_json::json!({"savedFields": ["apiKey", "asrApiKey"], "endpoint": "wss://speech.example/realtime", "model": "speech-model"}),
+            serde_json::json!({"savedFields": ["apiKey"], "endpoint": "wss://speech.example/realtime", "model": "speech-model"}),
         ),
         (
             ProviderKind::AzureOpenAIRealtime,
@@ -236,23 +228,6 @@ fn credential_editor_state_hydrates_provider_fields_without_secret_values() {
             },
             serde_json::json!({"savedFields": ["apiKey"], "endpoint": "https://sample.openai.azure.com", "deployment": "realtime", "transcriptionDeployment": "transcribe"}),
         ),
-        (
-            ProviderKind::TencentCloud,
-            ProviderCredentials::TencentCloud {
-                app_id: "12345".into(),
-                secret_id: "synthetic-tencent-id".into(),
-                secret_key: "synthetic-tencent-secret".into(),
-            },
-            serde_json::json!({"savedFields": ["secretId", "secretKey"], "appId": "12345"}),
-        ),
-        (
-            ProviderKind::BaiduTranslate,
-            ProviderCredentials::BaiduTranslate {
-                app_id: "67890".into(),
-                app_key: "synthetic-baidu-secret".into(),
-            },
-            serde_json::json!({"savedFields": ["appKey"], "appId": "67890"}),
-        ),
     ] {
         let profile = store
             .create_profile(provider, "Saved editor fields")
@@ -261,39 +236,6 @@ fn credential_editor_state_hydrates_provider_fields_without_secret_values() {
         let state = store.credential_editor_state(&profile.id, None).unwrap();
         assert_eq!(serde_json::to_value(state).unwrap(), expected);
     }
-}
-
-#[test]
-fn credential_editor_state_supports_legacy_deeplx_and_keeps_private_paths_out_of_snapshots() {
-    let fake = FakeSecretStore::default();
-    let store = settings(&fake);
-    let profile = store
-        .create_profile(ProviderKind::DeepLX, "Legacy text destination")
-        .unwrap();
-    store
-        .save_credentials(
-            &profile.id,
-            &ProviderCredentials::DeepLX {
-                asr_api_key: "synthetic-speech-secret".into(),
-                endpoint: "https://example.com/private-path/translate".into(),
-                token: String::new(),
-            },
-        )
-        .unwrap();
-    let state = store
-        .credential_editor_state(&profile.id, Some(TextTranslation::DeepLX))
-        .unwrap();
-    assert!(state.saved_fields.is_empty());
-    assert_eq!(
-        state.endpoint.as_deref(),
-        Some("https://example.com/private-path/translate")
-    );
-    let snapshot = serde_json::to_string(
-        &crate::commands::SettingsSnapshotPayload::try_from_store(&store).unwrap(),
-    )
-    .unwrap();
-    assert!(!snapshot.contains("private-path"));
-    assert!(!snapshot.contains("synthetic-speech-secret"));
 }
 
 #[test]
@@ -338,17 +280,22 @@ fn credential_reveal_destination_is_saved_route_scoped_and_independent_of_asr() 
     let fake = FakeSecretStore::default();
     let store = settings(&fake);
     let profile = store
-        .create_profile(ProviderKind::AlibabaCloud, "Speech")
+        .create_profile(ProviderKind::CustomOpenAIASR, "Speech")
         .unwrap();
     store
         .save_credentials(
             &profile.id,
-            &translation_request(
-                TextTranslation::DeepL,
+            &custom_speech_request(
+                "wss://speech.example/realtime",
+                "speech-model",
                 "synthetic-asr",
-                "",
-                "synthetic-official:fx",
             ),
+        )
+        .unwrap();
+    store
+        .save_credentials(
+            &profile.id,
+            &translation_request(TextTranslation::DeepL, "", "synthetic-official:fx"),
         )
         .unwrap();
     let profile = store.profile(&profile.id).unwrap();

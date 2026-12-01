@@ -12,7 +12,7 @@ const subtitles: SubtitleSnapshot = {
   history: [],
 };
 
-it.each(["zh", "en", "ja"] as const)("shares actionable Apple error messages across overlay and session controls in %s", language => {
+it.each(["en", "ja"] as const)("shares actionable Apple error messages across overlay and session controls in %s", language => {
   setStoredUiLanguage(language);
   try {
     const initial = useStore.getState();
@@ -46,11 +46,11 @@ it("keeps the empty-state translation feedback tied to the pending source, not t
   expect(emptyStateText({ ...session, isPaused: true }, settings)).toBe(I18N.overlay.paused);
 });
 
-it.each(["zh", "en", "ja"] as const)("uses a neutral automatic summary for independent source languages in %s", language => {
+it.each(["en", "ja"] as const)("uses a neutral automatic summary for independent source languages in %s", language => {
   setStoredUiLanguage(language);
   try {
     const settings = { ...useStore.getState().settings, audioInput: "both" as const, sourceLanguage: "auto" as const };
-    for (const detected of [null, "zh", "en"]) {
+    for (const detected of ["en"]) {
       expect(languageStatus(settings, detected)?.source).toBe(SOURCE_LANGUAGE_DISPLAY_NAMES.auto);
     }
   } finally { setStoredUiLanguage("system"); }
@@ -76,13 +76,4 @@ it("shows the translated lane and keeps pending feedback for bilingual direction
   expect(visibleLiveSubtitles(current, settings, null, false, false)).toEqual([
     { text: current.translation.text, kind: "translation", isFinal: false },
   ]);
-});
-
-it.each(["zh", "en", "ja"] as const)("uses the same bilingual direction labels for the %s overlay as settings", language => {
-  setStoredUiLanguage(language);
-  try {
-    const settings = { ...useStore.getState().settings, activeProfileId: "volcano", sourceLanguage: "zh_en", targetLanguage: "zh_en",
-      profiles: [{ id: "volcano", name: "Volcano", provider: "volcanoEngine", credentialState: "present" }] } as const;
-    expect(languageStatus({ ...settings, profiles: [...settings.profiles] }, null)).toEqual({ source: I18N.settings.recognitionVolcanoBilingual, separator: I18N.overlay.separator, target: I18N.settings.recognitionVolcanoBilingual });
-  } finally { setStoredUiLanguage("system"); }
 });

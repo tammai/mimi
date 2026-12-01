@@ -20,7 +20,8 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
   setStoredUiLanguage("en");
   settings = { ...initial.settings, sourceLanguage: "auto", targetLanguage: "en", languageCapabilities: undefined,
-    profiles: [{ id: "test", name: "Test", provider: "alibabaCloud", credentialState: "present" }], activeProfileId: "test" };
+    profiles: [{ id: "test", name: "Test", provider: "xAIRealtime", xaiSpeechMode: "asrMt", textTranslation: "xAI",
+      credentialState: "present", speechCredentialState: "present", textCredentialState: "present" }], activeProfileId: "test" };
   save = vi.fn<typeof initial.saveSettings>().mockResolvedValue(undefined);
   switchSource = vi.fn<typeof initial.switchSourceLanguage>().mockResolvedValue(undefined); switchTarget = vi.fn<typeof initial.switchTargetLanguage>().mockResolvedValue(undefined);
   useStore.setState({ ...initial, settings, saveSettings: save, switchSourceLanguage: switchSource, switchTargetLanguage: switchTarget }, true);
@@ -60,7 +61,7 @@ it("keeps saved Apple text languages visible when the runtime catalog is unavail
 
 it("keeps one embedded target picker usable from original-only without a duplicate skip control", async () => {
   settings = { ...settings, sourceLanguage: "en", targetLanguage: "original", profiles: [{ ...settings.profiles[0], textTranslation: "apple" }],
-    languageCapabilities: { profileId: "test", provider: "alibabaCloud", textTranslation: "apple", targetLanguage: "original", sourceLanguages: ["en"], targetLanguages: ["original", "zh", "ja"] } };
+    languageCapabilities: { profileId: "test", provider: "xAIRealtime", xaiSpeechMode: "asrMt", textTranslation: "apple", targetLanguage: "original", sourceLanguages: ["en"], targetLanguages: ["original", "zh", "ja"] } };
   await act(async () => root.render(<ProfileLanguageSettings settings={settings} embedded hideSourceLanguage />));
   expect(host.querySelector("section, h3, [role=switch]")).toBeNull();
   expect(host.querySelectorAll('[role="combobox"]')).toHaveLength(1);
@@ -90,7 +91,7 @@ it("saves an explicit Chinese source without replacing the translation target", 
   expect(host.textContent).toContain(I18N.settings.languageSaved);
 });
 
-it.each(["zh", "en", "ja"] as const)("keeps Apple source choices and explicit-language help consistent in %s settings", async locale => {
+it.each(["en", "ja"] as const)("keeps Apple source choices and explicit-language help consistent in %s settings", async locale => {
   setStoredUiLanguage(locale);
   settings = { ...settings, sourceLanguage: "en", targetLanguage: "original", activeProfileId: "apple",
     profiles: [{ id: "apple", name: "Apple Speech", provider: "appleSpeech", credentialState: "missing" }],
@@ -114,7 +115,7 @@ it.each(["fr", "zh_tw"])("saves a searched %s target with its exact wire key", a
   expect(save).toHaveBeenCalledExactlyOnceWith({ targetLanguage: code });
 });
 
-it.each(["zh", "en", "ja"] as const)("preserves an unready Apple choice and lets the user select the only ready language in %s", async locale => {
+it.each(["en", "ja"] as const)("preserves an unready Apple choice and lets the user select the only ready language in %s", async locale => {
   setStoredUiLanguage(locale);
   const capabilities = { profileId: "apple", provider: "appleSpeech", textTranslation: "followService", targetLanguage: "original", targetLanguages: ["original"] } as const;
   settings = { ...settings, sourceLanguage: "fr", targetLanguage: "original", activeProfileId: "apple",
@@ -159,7 +160,7 @@ it("uses the broader recognition list only for an original-only route", async ()
 it("guards duplicate saves and reports a safe failure without pretending the choice was saved", async () => {
   let fail!: (reason: Error) => void;
   save.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
-  settings = { ...settings, sourceLanguage: "ja", profiles: [{ ...settings.profiles[0], provider: "volcanoEngine" }] };
+  settings = { ...settings, sourceLanguage: "ja", profiles: [{ ...settings.profiles[0], xaiSpeechMode: "voice" }] };
   await render();
   const targetPicker = host.querySelector<HTMLButtonElement>(`[role="combobox"][aria-label="${I18N.settings.translateTo}"]`)!;
   await act(async () => targetPicker.click());
@@ -231,7 +232,7 @@ it.each([false, true])("uses the session switch commands while active or paused 
 
 it("retains the target and reports preparation failure when an active Apple target is not ready", async () => {
   settings = { ...settings, sourceLanguage: "en", targetLanguage: "zh", profiles: [{ ...settings.profiles[0], textTranslation: "apple" }],
-    languageCapabilities: { profileId: "test", provider: "alibabaCloud", textTranslation: "apple", targetLanguage: "zh", sourceLanguages: ["en"], targetLanguages: ["original", "zh", "ja"] } };
+    languageCapabilities: { profileId: "test", provider: "xAIRealtime", xaiSpeechMode: "asrMt", textTranslation: "apple", targetLanguage: "zh", sourceLanguages: ["en"], targetLanguages: ["original", "zh", "ja"] } };
   useStore.setState({ session: { ...initial.session, isActive: true, status: { kind: "listening" } } });
   switchTarget.mockRejectedValueOnce(new Error("apple_translation_assets_missing"));
   const onBusy = vi.fn();
@@ -257,13 +258,13 @@ it("uses one target picker for Original and translation without a duplicate skip
   expect(save).toHaveBeenLastCalledWith({ targetLanguage: "en" });
 });
 
-it.each(["zh", "en", "ja"] as const)("explains unknown custom support and service-default omission in %s", async locale => {
+it.each(["en", "ja"] as const)("explains unknown custom support and service-default omission in %s", async locale => {
   setStoredUiLanguage(locale);
-  settings = { ...settings, targetLanguage: "original", profiles: [{ ...settings.profiles[0], provider: "customDashScopeASR" }] };
+  settings = { ...settings, targetLanguage: "original", profiles: [{ ...settings.profiles[0], provider: "customOpenAIASR" }] };
   await render();
   expect(host.querySelector(".recognition-language-notice")?.textContent).toBe(I18N.settings.recognitionCustomNotice);
   expect(host.querySelector('[aria-label="' + I18N.settings.sourceLanguage + '"]')?.textContent).toContain(I18N.settings.recognitionServiceDefault);
-  expect(host.querySelector('.settings-row .settings-help-control__description')?.textContent).toContain(I18N.settings.recognitionDashScopeParameter);
+  expect(host.querySelector('.settings-row .settings-help-control__description')?.textContent).toContain(I18N.settings.recognitionOpenAIParameter);
   await choose(I18N.settings.sourceLanguage, "fr");
   expect(save).toHaveBeenCalledExactlyOnceWith({ sourceLanguage: "fr" });
 });
@@ -275,7 +276,7 @@ it("saves a newly supported official output language through the searchable pick
 });
 
 it("explains when enabling text translation actually resets a custom source", async () => {
-  settings = { ...settings, sourceLanguage: "ak", targetLanguage: "original", profiles: [{ ...settings.profiles[0], provider: "customDashScopeASR", textTranslation: "deepL" }] };
+  settings = { ...settings, sourceLanguage: "ak", targetLanguage: "original", profiles: [{ ...settings.profiles[0], provider: "customOpenAIASR", textTranslation: "deepL" }] };
   save.mockImplementation(async draft => { settings = { ...settings, sourceLanguage: "auto", targetLanguage: draft.targetLanguage ?? settings.targetLanguage }; });
   await render();
   await choose(I18N.settings.translateTo, "en");
@@ -293,7 +294,7 @@ it("shows the configured services in compact help and filters declared custom la
 });
 
 it("shows the actual saved target in the aligned picker", async () => {
-  settings = { ...settings, sourceLanguage: "ja", profiles: [{ ...settings.profiles[0], provider: "volcanoEngine" }] };
+  settings = { ...settings, sourceLanguage: "ja", profiles: [{ ...settings.profiles[0], xaiSpeechMode: "voice" }] };
   await render();
   const picker = () => host.querySelector<HTMLButtonElement>(`[role="combobox"][aria-label="${I18N.settings.translateTo}"]`)!;
   expect(picker().textContent).toBe(TARGET_LANGUAGE_DISPLAY_NAMES.en);
@@ -338,7 +339,7 @@ it("omits a duplicate Apple source control while retaining independently configu
 });
 
 
-it.each(["zh", "en", "ja"] as const)("shows every Gemini target and saves the exact regional code in %s", async locale => {
+it.each(["en", "ja"] as const)("shows every Gemini target and saves the exact regional code in %s", async locale => {
   setStoredUiLanguage(locale);
   settings = { ...settings, profiles: [{ ...settings.profiles[0], provider: "googleGeminiLive" }] };
   await render();
@@ -351,14 +352,4 @@ it.each(["zh", "en", "ja"] as const)("shows every Gemini target and saves the ex
   await act(async () => host.querySelector<HTMLButtonElement>(`[aria-label="${I18N.settings.translateTo}"]`)!.click());
   await choose(I18N.settings.translateTo, "pt-BR");
   expect(save).toHaveBeenCalledExactlyOnceWith({ targetLanguage: "pt-BR" });
-});
-
-it("keeps Tencent targets valid for the current source and labels mixed input explicitly", async () => {
-  settings = { ...settings, sourceLanguage: "ru", targetLanguage: "en", profiles: [{ ...settings.profiles[0], provider: "tencentCloud" }] };
-  await render();
-  await act(async () => host.querySelector<HTMLButtonElement>(`[role="combobox"][aria-label="${I18N.settings.translateTo}"]`)!.click());
-  expect([...document.querySelectorAll('[role="option"]')].map(node => node.textContent)).toEqual([TARGET_LANGUAGE_DISPLAY_NAMES.zh, TARGET_LANGUAGE_DISPLAY_NAMES.en, TARGET_LANGUAGE_DISPLAY_NAMES.ru]);
-  await act(async () => host.querySelector<HTMLButtonElement>(`[role="combobox"][aria-label="${I18N.settings.translateTo}"]`)!.click());
-  await choose(I18N.settings.sourceLanguage, "zh_en");
-  expect(save).toHaveBeenCalledExactlyOnceWith({ sourceLanguage: "zh_en" });
 });

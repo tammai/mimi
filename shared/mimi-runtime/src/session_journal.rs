@@ -200,7 +200,7 @@ mod tests {
         use crate::clients::transport::provider_events::ProviderEvent;
         use crate::core::{
             audio::audio_input::AudioInput, lifecycle::session::TranslationSessionController,
-            protocols::realtime::live_translate::LiveTranslateServerEvent,
+            protocols::realtime::server_event::RealtimeServerEvent,
         };
         let directory = tempfile::tempdir().unwrap();
         let history = SessionHistory::new(directory.path().join("history"), false);
@@ -211,7 +211,7 @@ mod tests {
         controller.begin_session();
         controller.did_connect();
         for index in 1..=40 {
-            let event = LiveTranslateServerEvent::SubtitleConfirmedPair {
+            let event = RealtimeServerEvent::SubtitleConfirmedPair {
                 utterance_id: index,
                 source_utterance_id: None,
                 source: format!("source {index}"),

@@ -2,10 +2,8 @@ import { afterEach, expect, it } from "vitest";
 import nativeModels from "../../../../shared/mimi-runtime/src/core/models.rs?raw";
 import { setStoredUiLanguage } from "../../i18n";
 import {
-  AUDIO3_RECOGNITION_LANGUAGE_CODES,
   SOURCE_LANGUAGE_CODES,
   TARGET_LANGUAGE_CODES,
-  QWEN_MT_LITE_TRANSLATION_LANGUAGE_CODES,
   SOURCE_LANGUAGE_DISPLAY_NAMES,
   TARGET_LANGUAGE_DISPLAY_NAMES,
   sourceLanguageStatusDisplayName,
@@ -13,7 +11,7 @@ import {
 
 afterEach(() => setStoredUiLanguage("en"));
 
-it.each(["zh", "zh-TW", "en", "ja", "de", "fr", "ko", "th", "ru"] as const)("localizes every selectable wire code in %s", (locale) => {
+it.each(["vi", "en", "ja", "de", "fr", "ko", "th", "ru"] as const)("localizes every selectable wire code in %s", (locale) => {
   setStoredUiLanguage(locale);
   expect(Object.keys(SOURCE_LANGUAGE_DISPLAY_NAMES)).toEqual(["auto", ...SOURCE_LANGUAGE_CODES]);
   expect(Object.keys(TARGET_LANGUAGE_DISPLAY_NAMES)).toEqual(["original", ...TARGET_LANGUAGE_CODES]);
@@ -28,14 +26,14 @@ it.each(["zh", "zh-TW", "en", "ja", "de", "fr", "ko", "th", "ru"] as const)("loc
 });
 
 it("updates expanded language labels in place and preserves stage/script distinctions", () => {
-  setStoredUiLanguage("zh");
-  expect(SOURCE_LANGUAGE_DISPLAY_NAMES.fr).toBe("法语");
-  expect(TARGET_LANGUAGE_DISPLAY_NAMES.fa).toBe("波斯语");
-  expect(SOURCE_LANGUAGE_DISPLAY_NAMES.zh).toBe("中文");
-  expect(TARGET_LANGUAGE_DISPLAY_NAMES.zh).toBe("简体中文");
-  expect(TARGET_LANGUAGE_DISPLAY_NAMES.zh_tw).toBe("繁体中文");
-  expect(SOURCE_LANGUAGE_DISPLAY_NAMES.tl).toBe("菲律宾语");
-  expect(TARGET_LANGUAGE_DISPLAY_NAMES.tl).toBe("塔加洛语");
+  setStoredUiLanguage("vi");
+  expect(SOURCE_LANGUAGE_DISPLAY_NAMES.fr).toBe("Tiếng Pháp");
+  expect(TARGET_LANGUAGE_DISPLAY_NAMES.fa).toBe("Tiếng Ba Tư");
+  expect(SOURCE_LANGUAGE_DISPLAY_NAMES.zh).toBe("Tiếng Trung");
+  expect(TARGET_LANGUAGE_DISPLAY_NAMES.zh).toBe("Tiếng Trung (giản thể)");
+  expect(TARGET_LANGUAGE_DISPLAY_NAMES.zh_tw).toBe("Tiếng Trung (Phồn thể)");
+  expect(SOURCE_LANGUAGE_DISPLAY_NAMES.tl).toBe("Tiếng Philippines");
+  expect(TARGET_LANGUAGE_DISPLAY_NAMES.tl).toBe("Tiếng Tagalog");
   setStoredUiLanguage("en");
   expect(SOURCE_LANGUAGE_DISPLAY_NAMES.fr).toBe("French");
   expect(TARGET_LANGUAGE_DISPLAY_NAMES.zh_tw).toBe("Traditional Chinese");
@@ -48,15 +46,11 @@ it("updates expanded language labels in place and preserves stage/script distinc
 });
 
 
-it("keeps the complete serializable registry separate from Audio3 and Qwen model support", () => {
+it("keeps the complete serializable registry in sync with the native models", () => {
   expect(SOURCE_LANGUAGE_CODES).toContain("uk");
   expect(SOURCE_LANGUAGE_CODES).toContain("yue");
   expect(TARGET_LANGUAGE_CODES).toContain("pt-BR");
   expect(TARGET_LANGUAGE_CODES).toContain("ast");
-  expect(AUDIO3_RECOGNITION_LANGUAGE_CODES).toHaveLength(30);
-  expect(QWEN_MT_LITE_TRANSLATION_LANGUAGE_CODES).toHaveLength(31);
-  expect(AUDIO3_RECOGNITION_LANGUAGE_CODES).not.toContain("uk");
-  expect(QWEN_MT_LITE_TRANSLATION_LANGUAGE_CODES).not.toContain("pt-BR");
   for (const [type, codes, sentinel] of [
     ["SourceLanguage", SOURCE_LANGUAGE_CODES, "auto"],
     ["TargetLanguage", TARGET_LANGUAGE_CODES, "original"],
@@ -69,10 +63,9 @@ it("keeps the complete serializable registry separate from Audio3 and Qwen model
 });
 
 it("distinguishes regional variants and mixed Chinese-English from automatic recognition", () => {
-  setStoredUiLanguage("zh");
-  expect(SOURCE_LANGUAGE_DISPLAY_NAMES.zh_en).toBe("中英混合");
+  setStoredUiLanguage("vi");
+  expect(SOURCE_LANGUAGE_DISPLAY_NAMES.zh_en).toBe("Tiếng Trung + Tiếng Anh");
   expect(SOURCE_LANGUAGE_DISPLAY_NAMES.zh_en).not.toBe(SOURCE_LANGUAGE_DISPLAY_NAMES.auto);
-  expect(TARGET_LANGUAGE_DISPLAY_NAMES["pt-BR"]).toBe("巴西葡萄牙语");
-  expect(TARGET_LANGUAGE_DISPLAY_NAMES["pt-PT"]).toBe("欧洲葡萄牙语");
-  expect(SOURCE_LANGUAGE_DISPLAY_NAMES.zh_tw).toBe("繁体中文");
+  expect(TARGET_LANGUAGE_DISPLAY_NAMES["pt-BR"]).not.toBe(TARGET_LANGUAGE_DISPLAY_NAMES["pt-PT"]);
+  expect(SOURCE_LANGUAGE_DISPLAY_NAMES.zh_tw).toBe("Tiếng Trung (Phồn thể)");
 });

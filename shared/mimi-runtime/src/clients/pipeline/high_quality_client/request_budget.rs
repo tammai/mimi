@@ -5,11 +5,11 @@
 //! the translation deadline remains the original caller's deadline.
 
 use super::{
-    pipeline_log, source_draft_event, translation_policy, Arc, HighQualityTranslationClient,
-    LiveTranslateServerEvent, MTCooldown, MTRequestBudget, MeasuredTranslation, Ordering,
-    PartialHandler, PipelineState, PreviewCandidate, QwenMTClientError, SourceLanguage,
-    TextTranslationClient, TranslationEvidenceIdentity, TranslationRecovery,
-    TranslationRecoveryReason, TranslationWorkOwner,
+    pipeline_log, source_draft_event, translation_policy, HighQualityTranslationClient, MTCooldown,
+    MTRequestBudget, MeasuredTranslation, Ordering, PipelineState, PreviewCandidate,
+    RealtimeServerEvent, SourceLanguage, TextTranslationClient, TextTranslationError,
+    TranslationEvidenceIdentity, TranslationRecovery, TranslationRecoveryReason,
+    TranslationWorkOwner,
 };
 
 impl HighQualityTranslationClient {
@@ -73,22 +73,22 @@ impl HighQualityTranslationClient {
         language: Option<&str>,
         first_request: bool,
         candidate: PreviewCandidate,
-    ) -> Result<bool, QwenMTClientError> {
+    ) -> Result<bool, TextTranslationError> {
         let mut waited = false;
         loop {
             let wait_until = {
                 let mut inner = self.state.lock().await;
                 if !self.translation_work_is_current(&inner, owner) {
-                    return Err(QwenMTClientError::RequestTimedOut);
+                    return Err(TextTranslationError::RequestTimedOut);
                 }
                 let now = tokio::time::Instant::now();
                 if now >= deadline {
-                    return Err(QwenMTClientError::RequestTimedOut);
+                    return Err(TextTranslationError::RequestTimedOut);
                 }
                 let cooldown_until = match inner.mt_cooldown {
                     Some(cooldown) if cooldown.until > now => {
                         waited = true;
-                        self.emit(LiveTranslateServerEvent::TranslationDeferred(
+                        self.emit(RealtimeServerEvent::TranslationDeferred(
                             TranslationRecovery {
                                 reason: cooldown.reason,
                                 retry_after_ms: cooldown
@@ -112,7 +112,7 @@ impl HighQualityTranslationClient {
                             inner
                                 .preview_request_pacer
                                 .next_candidate_start_at(now.into_std(), candidate)
-                                .ok_or(QwenMTClientError::RequestTimedOut)?
+                                .ok_or(TextTranslationError::RequestTimedOut)?
                         } else {
                             inner.preview_request_pacer.next_start_at(now.into_std())
                         };
@@ -145,13 +145,13 @@ impl HighQualityTranslationClient {
                             );
                             self.emit_preview(
                                 id,
-                                LiveTranslateServerEvent::TranslationDraft(String::new()),
+                                RealtimeServerEvent::TranslationDraft(String::new()),
                             );
                         }
                         inner.preview_http_pending = Some(id);
                         self.emit_preview(
                             id,
-                            LiveTranslateServerEvent::PreviewTranslationStarted { request_id: id },
+                            RealtimeServerEvent::PreviewTranslationStarted { request_id: id },
                         );
                     } else {
                         inner
@@ -159,7 +159,7 @@ impl HighQualityTranslationClient {
                             .record_final_start(now.into_std(), candidate);
                     }
                     if waited && matches!(owner, TranslationWorkOwner::Final(_)) {
-                        self.emit(LiveTranslateServerEvent::TranslationStarted);
+                        self.emit(RealtimeServerEvent::TranslationStarted);
                     }
                     None
                 }
@@ -168,7 +168,7 @@ impl HighQualityTranslationClient {
                 return Ok(waited);
             };
             if until >= deadline {
-                return Err(QwenMTClientError::RequestTimedOut);
+                return Err(TextTranslationError::RequestTimedOut);
             }
             tokio::time::sleep_until(until).await;
         }
@@ -179,12 +179,11 @@ impl HighQualityTranslationClient {
         text: &str,
         language: Option<&str>,
         deadline: tokio::time::Instant,
-        on_partial: PartialHandler,
         owner: TranslationWorkOwner,
         _identity: TranslationEvidenceIdentity,
-    ) -> Result<MeasuredTranslation, QwenMTClientError> {
+    ) -> Result<MeasuredTranslation, TextTranslationError> {
         if !self.mt.supports_reported_source(language) {
-            return Err(QwenMTClientError::UnsupportedSource);
+            return Err(TextTranslationError::UnsupportedSource);
         }
         // tm_list is a set of translation style examples, not conversation
         // history. Feeding a previous full document to a new cumulative
@@ -216,10 +215,9 @@ impl HighQualityTranslationClient {
             .await?;
             let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
             if remaining.is_zero() {
-                return Err(QwenMTClientError::RequestTimedOut);
+                return Err(TextTranslationError::RequestTimedOut);
             }
 
-            let handler = Arc::clone(&on_partial);
             let first_request_at = *first_request_at.get_or_insert_with(tokio::time::Instant::now);
             pipeline_log!(
                 "mt request started lane={} attempt={} sourceLength={} memoryEntries=0",
@@ -253,19 +251,11 @@ impl HighQualityTranslationClient {
             let result = tokio::time::timeout(
                 remaining,
                 crate::development_content::scope_attempt(&evidence, async {
-                    if self.streams_finals {
-                        self.mt
-                            .translate_streaming(text, source_override, move |partial| {
-                                (handler)(partial)
-                            })
-                            .await
-                    } else {
-                        self.mt.translate(text, source_override).await
-                    }
+                    self.mt.translate(text, source_override).await
                 }),
             )
             .await
-            .unwrap_or(Err(QwenMTClientError::RequestTimedOut));
+            .unwrap_or(Err(TextTranslationError::RequestTimedOut));
             // Persist the decoded attempt outcome before owner filtering. A
             // successful reply discarded by Clear/replacement is still evidence.
             evidence.complete(&result);
@@ -274,7 +264,7 @@ impl HighQualityTranslationClient {
                 Ok(translation) => {
                     let mut inner = self.state.lock().await;
                     if !self.translation_work_is_current(&inner, owner) {
-                        return Err(QwenMTClientError::RequestTimedOut);
+                        return Err(TextTranslationError::RequestTimedOut);
                     }
                     inner.mt_cooldown = None;
                     inner.mt_failure_streak = 0;
@@ -309,11 +299,8 @@ impl HighQualityTranslationClient {
                         }
                         inner.mt_failure_streak = inner.mt_failure_streak.saturating_add(1);
                         let failure_streak = inner.mt_failure_streak.max(attempt);
-                        let delay =
-                            crate::core::protocols::translation::qwen_mt::QwenMTRetryPolicy::delay(
-                                &error,
-                                failure_streak,
-                            )
+                        let delay = error
+                            .retry_delay(failure_streak)
                             .expect("classified transient error has a retry delay");
                         let until = tokio::time::Instant::now() + delay;
                         inner.mt_cooldown = Some(MTCooldown { until, reason });
@@ -328,7 +315,7 @@ impl HighQualityTranslationClient {
                         let pauses_preview = matches!(owner, TranslationWorkOwner::Preview(_))
                             && reason == TranslationRecoveryReason::RateLimited;
                         *self.translation_latency.lock().unwrap() = None;
-                        self.emit(LiveTranslateServerEvent::TranslationDeferred(
+                        self.emit(RealtimeServerEvent::TranslationDeferred(
                             TranslationRecovery {
                                 reason,
                                 retry_after_ms: if pauses_preview {
@@ -369,7 +356,7 @@ impl HighQualityTranslationClient {
                         return Err(error);
                     }
                     if !decision.retry || tokio::time::Instant::now() + delay >= deadline {
-                        return Err(QwenMTClientError::RequestTimedOut);
+                        return Err(TextTranslationError::RequestTimedOut);
                     }
                     pipeline_log!(
                         "mt retrying attempt={} delayMs={} error={}",

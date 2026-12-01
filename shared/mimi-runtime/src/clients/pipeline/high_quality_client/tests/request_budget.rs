@@ -3,48 +3,6 @@
 use super::*;
 
 #[tokio::test]
-async fn lite_rejects_known_unsupported_source_before_http_or_request_accounting() {
-    let (sender, _events) = provider_event_channel();
-    let client = HighQualityTranslationClient::new(
-        "synthetic-key",
-        SourceLanguage::Automatic,
-        TargetLanguage::Japanese,
-        crate::core::protocols::translation::qwen_mt::REALTIME_MT_MODEL,
-        Duration::from_secs(60),
-        Duration::from_secs(60),
-        12,
-        sender,
-    )
-    .unwrap();
-    assert!(!client.mt.supports_reported_source(Some("no")));
-    assert!(client.mt.supports_reported_source(None));
-    assert!(client.mt.supports_reported_source(Some("unknown-report")));
-    let error = client
-        .translate_with_retry(
-            "Synthetic unsupported source",
-            Some("no"),
-            tokio::time::Instant::now() + Duration::from_secs(1),
-            Arc::new(|_| {}),
-            TranslationWorkOwner::Preview(999),
-            TranslationEvidenceIdentity::default(),
-        )
-        .await
-        .err()
-        .unwrap();
-    assert_eq!(error, QwenMTClientError::UnsupportedSource);
-    let now = std::time::Instant::now();
-    assert_eq!(
-        client
-            .state
-            .lock()
-            .await
-            .preview_request_pacer
-            .next_shared_start_at(now),
-        now
-    );
-}
-
-#[tokio::test]
 async fn rejected_inflight_preview_discards_queued_work_without_automatic_retry() {
     for status in [401, 429] {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -76,7 +34,7 @@ async fn rejected_inflight_preview_discards_queued_work_without_automatic_retry(
         client.stable_draft_delay = Duration::from_secs(60);
         client.maximum_wait_delay = Duration::from_secs(60);
         client
-            .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+            .handle_asr_event(RealtimeServerEvent::SourceDraft {
                 text: "Rejected synthetic preview".into(),
                 language: Some("en".into()),
             })
@@ -94,7 +52,7 @@ async fn rejected_inflight_preview_discards_queued_work_without_automatic_retry(
             .unwrap()
             .unwrap();
         client
-            .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+            .handle_asr_event(RealtimeServerEvent::SourceDraft {
                 text: "Queued synthetic successor".into(),
                 language: Some("en".into()),
             })
@@ -115,17 +73,17 @@ async fn rejected_inflight_preview_discards_queued_work_without_automatic_retry(
         tokio::time::timeout(Duration::from_secs(2), async {
             loop {
                 match events.recv().await.unwrap() {
-                    LiveTranslateServerEvent::Error { code, .. } if status == 401 => {
+                    RealtimeServerEvent::Error { code, .. } if status == 401 => {
                         assert_eq!(code, "translation_authentication_failed");
                         break;
                     }
-                    LiveTranslateServerEvent::TranslationDeferred(recovery)
+                    RealtimeServerEvent::TranslationDeferred(recovery)
                         if status == 429 && !recovery.retry_scheduled =>
                     {
                         assert_eq!(recovery.reason, TranslationRecoveryReason::RateLimited);
                         break;
                     }
-                    LiveTranslateServerEvent::SubtitlePreviewPair { .. } => {
+                    RealtimeServerEvent::SubtitlePreviewPair { .. } => {
                         panic!("rejected request has no completed pair")
                     }
                     _ => {}
@@ -149,7 +107,7 @@ async fn rejected_inflight_preview_discards_queued_work_without_automatic_retry(
             }
         }
         client
-            .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+            .handle_asr_event(RealtimeServerEvent::SourceDraft {
                 text: "New speech after rejected preview".into(),
                 language: Some("en".into()),
             })
@@ -215,7 +173,7 @@ async fn final_preempts_preview_but_keeps_the_shared_http_budget_and_order() {
         .preview_request_pacer
         .record_start(std::time::Instant::now());
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceDraft {
             text: "Unstarted preview".into(),
             language: Some("en".into()),
         })
@@ -228,7 +186,7 @@ async fn final_preempts_preview_but_keeps_the_shared_http_budget_and_order() {
     let started = tokio::time::Instant::now();
     for text in ["First final", "Second final"] {
         client
-            .handle_asr_event(LiveTranslateServerEvent::SourceFinal {
+            .handle_asr_event(RealtimeServerEvent::SourceFinal {
                 text: text.into(),
                 language: Some("en".into()),
             })
@@ -237,7 +195,7 @@ async fn final_preempts_preview_but_keeps_the_shared_http_budget_and_order() {
     let mut sources = Vec::new();
     tokio::time::timeout(Duration::from_secs(3), async {
         while sources.len() < 2 {
-            if let LiveTranslateServerEvent::SubtitleConfirmedPair { source, .. } =
+            if let RealtimeServerEvent::SubtitleConfirmedPair { source, .. } =
                 events.recv().await.unwrap()
             {
                 sources.push(source);
@@ -281,7 +239,7 @@ async fn exhausted_preview_reports_no_scheduled_retry_and_new_speech_keeps_coold
     client.stable_draft_delay = Duration::from_secs(60);
     client.maximum_wait_delay = Duration::from_secs(60);
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceDraft {
             text: "Bounded failed preview".into(),
             language: Some("en".into()),
         })
@@ -293,9 +251,7 @@ async fn exhausted_preview_reports_no_scheduled_retry_and_new_speech_keeps_coold
     tokio::time::timeout(Duration::from_secs(4), async {
         loop {
             match events.recv().await.unwrap() {
-                LiveTranslateServerEvent::TranslationDeferred(recovery)
-                    if !recovery.retry_scheduled =>
-                {
+                RealtimeServerEvent::TranslationDeferred(recovery) if !recovery.retry_scheduled => {
                     assert_eq!(
                         recovery.reason,
                         TranslationRecoveryReason::TemporarilyUnavailable
@@ -303,7 +259,7 @@ async fn exhausted_preview_reports_no_scheduled_retry_and_new_speech_keeps_coold
                     assert!(recovery.retry_after_ms > 0);
                     break;
                 }
-                LiveTranslateServerEvent::Error { .. } => {
+                RealtimeServerEvent::Error { .. } => {
                     panic!("preview failure must preserve capture")
                 }
                 _ => {}
@@ -325,7 +281,7 @@ async fn exhausted_preview_reports_no_scheduled_retry_and_new_speech_keeps_coold
         "silence must not start infinite retry timers"
     );
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceDraft {
             text: "New speech during cooldown".into(),
             language: Some("en".into()),
         })
@@ -340,8 +296,7 @@ async fn exhausted_preview_reports_no_scheduled_retry_and_new_speech_keeps_coold
         .await;
     tokio::time::timeout(Duration::from_millis(100), async {
         loop {
-            if let LiveTranslateServerEvent::TranslationDeferred(recovery) =
-                events.recv().await.unwrap()
+            if let RealtimeServerEvent::TranslationDeferred(recovery) = events.recv().await.unwrap()
             {
                 assert!(recovery.retry_scheduled);
                 assert!(recovery.retry_after_ms > 0);
@@ -390,7 +345,7 @@ async fn a_preview_rate_limit_survives_cancellation_and_defers_ordered_finals() 
     client.stable_draft_delay = Duration::from_secs(60);
     client.maximum_wait_delay = Duration::from_secs(60);
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceDraft {
             text: "Replaceable preview.".into(),
             language: Some("en".into()),
         })
@@ -407,8 +362,7 @@ async fn a_preview_rate_limit_survives_cancellation_and_defers_ordered_finals() 
         .await;
     tokio::time::timeout(Duration::from_secs(1), async {
         loop {
-            if let LiveTranslateServerEvent::TranslationDeferred(recovery) =
-                events.recv().await.unwrap()
+            if let RealtimeServerEvent::TranslationDeferred(recovery) = events.recv().await.unwrap()
             {
                 assert_eq!(recovery.reason, TranslationRecoveryReason::RateLimited);
                 assert!(recovery.retry_after_ms >= 29_000);
@@ -422,7 +376,7 @@ async fn a_preview_rate_limit_survives_cancellation_and_defers_ordered_finals() 
     // Additional ASR changes must not start replacement MT while the
     // thirty-second preview pause reserves capacity for server finals.
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceDraft {
             text: "New cumulative speech during rate limit".into(),
             language: Some("en".into()),
         })
@@ -438,7 +392,7 @@ async fn a_preview_rate_limit_survives_cancellation_and_defers_ordered_finals() 
     assert!(client.state.lock().await.preview_task.is_none());
     for text in ["First authoritative line.", "Second authoritative line."] {
         client
-            .handle_asr_event(LiveTranslateServerEvent::SourceFinal {
+            .handle_asr_event(RealtimeServerEvent::SourceFinal {
                 text: text.into(),
                 language: Some("en".into()),
             })
@@ -454,12 +408,12 @@ async fn a_preview_rate_limit_survives_cancellation_and_defers_ordered_finals() 
     tokio::time::timeout(Duration::from_secs(8), async {
         while pairs.len() < 2 {
             match events.recv().await.unwrap() {
-                LiveTranslateServerEvent::SubtitleConfirmedPair {
+                RealtimeServerEvent::SubtitleConfirmedPair {
                     source,
                     translation,
                     ..
                 } => pairs.push((source, translation)),
-                LiveTranslateServerEvent::Error { code, .. } => {
+                RealtimeServerEvent::Error { code, .. } => {
                     panic!("temporary cooldown must preserve finals: {code}")
                 }
                 _ => {}
@@ -527,7 +481,7 @@ async fn transient_finals_exhaust_bounded_retries_with_a_recoverable_error() {
     )
     .unwrap();
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceFinal {
+        .handle_asr_event(RealtimeServerEvent::SourceFinal {
             text: "Synthetic transient final.".into(),
             language: Some("en".into()),
         })
@@ -535,12 +489,12 @@ async fn transient_finals_exhaust_bounded_retries_with_a_recoverable_error() {
     tokio::time::timeout(Duration::from_secs(4), async {
         loop {
             match events.recv().await.unwrap() {
-                LiveTranslateServerEvent::Error { code, message } => {
+                RealtimeServerEvent::Error { code, message } => {
                     assert_eq!(code, "translation_temporarily_unavailable");
                     assert_eq!(message, "translation_temporarily_unavailable");
                     break;
                 }
-                LiveTranslateServerEvent::SubtitleConfirmedPair { .. } => {
+                RealtimeServerEvent::SubtitleConfirmedPair { .. } => {
                     panic!("a rejected request cannot commit a final")
                 }
                 _ => {}
@@ -579,7 +533,7 @@ async fn authentication_failure_is_permanent_and_never_enters_cooldown() {
     )
     .unwrap();
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceFinal {
+        .handle_asr_event(RealtimeServerEvent::SourceFinal {
             text: "Synthetic authentication check.".into(),
             language: Some("en".into()),
         })
@@ -587,12 +541,12 @@ async fn authentication_failure_is_permanent_and_never_enters_cooldown() {
     tokio::time::timeout(Duration::from_secs(1), async {
         loop {
             match events.recv().await.unwrap() {
-                LiveTranslateServerEvent::Error { code, message } => {
+                RealtimeServerEvent::Error { code, message } => {
                     assert_eq!(code, "translation_authentication_failed");
                     assert_eq!(message, "credential_authentication_failed");
                     break;
                 }
-                LiveTranslateServerEvent::TranslationDeferred(_) => {
+                RealtimeServerEvent::TranslationDeferred(_) => {
                     panic!("authentication cannot recover by waiting")
                 }
                 _ => {}

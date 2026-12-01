@@ -15,7 +15,7 @@ async (page) => {
     const root = createRoot(host);
     const failures = [];
     let checked = 0;
-    for (const language of ['en', 'zh', 'zh-TW', 'ja', 'de', 'fr', 'ko', 'th', 'ru']) {
+    for (const language of ['en', 'vi', 'ja', 'de', 'fr', 'ko', 'th', 'ru']) {
       setStoredUiLanguage(language);
       const fixtures = [];
       const addFixture = (id, settings, phase, zoom, width = 280, audioRecording = 'off') => {

@@ -1,155 +1,6 @@
 use super::*;
 
 #[test]
-fn signed_provider_status_diagnostics_retain_only_canonical_numeric_codes() {
-    let marker = "synthetic-secret https://private.invalid /private/caption";
-    for (prefix, code) in [
-        ("baidu_provider_", "BAIDU_PROVIDER_ERROR"),
-        ("tencent_provider_", "TENCENT_PROVIDER_ERROR"),
-    ] {
-        for status in [i64::MIN, -1, 0, 9_999, 31_003, i64::MAX] {
-            let label = format!("{prefix}{status}");
-            let failure = SafeFailure::from_provider_error(&label, marker);
-            assert_eq!(failure, SafeFailure::from_error(&label));
-            assert_eq!(failure.phase, "websocket_connection");
-            assert_eq!(failure.category, "request_rejected");
-            assert_eq!(failure.code, code);
-            let mut journal = DiagnosticJournal::default();
-            journal.record(
-                DiagnosticEvent::Failure {
-                    audio_source: None,
-                    classification: failure,
-                },
-                20,
-            );
-            let report = render(DiagnosticFacts {
-                last_error: Some((failure, 0)),
-                journal: journal.snapshot(),
-                ..Default::default()
-            });
-            let value: serde_json::Value = serde_json::from_str(&report).unwrap();
-            assert_eq!(
-                value["last_error"]["classification"]["provider_status_code"],
-                status
-            );
-            assert_eq!(
-                value["journal"]["recent_events"][0]["classification"]["provider_status_code"],
-                status
-            );
-            for excluded in [
-                "synthetic-secret",
-                "private.invalid",
-                "/private/caption",
-                prefix,
-            ] {
-                assert!(!report.contains(excluded));
-            }
-        }
-    }
-}
-
-#[test]
-fn signed_provider_status_diagnostics_reject_noncanonical_and_overflow_values() {
-    for prefix in ["baidu_provider_", "tencent_provider_"] {
-        for suffix in [
-            "",
-            "+1",
-            "01",
-            "-01",
-            "-0",
-            "9223372036854775808",
-            "-9223372036854775809",
-            "6004.private",
-            "6004\n",
-            " 6004",
-            "６００４",
-            "private-token",
-        ] {
-            let label = format!("{prefix}{suffix}");
-            for failure in [
-                SafeFailure::from_error(&label),
-                SafeFailure::from_provider_error(&label, "private-message"),
-            ] {
-                assert_eq!(failure.code, "OTHER", "{label:?}");
-                assert_eq!(failure.provider_status_code, None);
-                assert!(!serde_json::to_string(&failure).unwrap().contains("private"));
-            }
-        }
-    }
-}
-
-#[test]
-fn baidu_protocol_diagnostics_recognize_only_client_owned_labels() {
-    let label = "baidu_protocol_error";
-    let message = "Baidu realtime translation returned an invalid response.";
-    let failure = SafeFailure::from_provider_error(label, "synthetic-private-detail");
-    assert_eq!(failure, SafeFailure::from_error(label));
-    assert_eq!(failure, SafeFailure::from_error(message));
-    assert_eq!(
-        failure,
-        SafeFailure::from_provider_error("unknown", message)
-    );
-    assert_eq!(failure.phase, "websocket_connection");
-    assert_eq!(failure.category, "service_error");
-    assert_eq!(failure.code, "BAIDU_PROTOCOL_ERROR");
-    assert_eq!(failure.provider_status_code, None);
-    for unsafe_value in [format!("{label}.private"), format!("{message} private")] {
-        assert_eq!(SafeFailure::from_error(&unsafe_value).code, "OTHER");
-    }
-}
-
-#[test]
-fn tencent_rejection_display_diagnostics_never_invent_ambiguous_status() {
-    use crate::clients::realtime::tencent_cloud_client::TencentCloudClientError;
-    for (status, category, code) in [
-        (6001, "configuration", "TENCENT_CONFIGURATION_REJECTED"),
-        (6003, "configuration", "TENCENT_SERVICE_ACTIVATION_REQUIRED"),
-        (6004, "configuration", "TENCENT_QUOTA_EXHAUSTED"),
-        (6005, "configuration", "TENCENT_QUOTA_EXHAUSTED"),
-        (6006, "rate_limit", "TENCENT_CAPACITY_EXCEEDED"),
-        (9999, "request_rejected", "TENCENT_PROVIDER_REJECTED"),
-    ] {
-        let message = TencentCloudClientError::ProviderRejected { code: status }.to_string();
-        let failure = SafeFailure::from_error(&message);
-        assert_eq!(
-            failure,
-            SafeFailure::from_provider_error(&message, "private detail")
-        );
-        assert_eq!(failure.category, category);
-        assert_eq!(failure.code, code);
-        assert_eq!(failure.provider_status_code, None);
-        assert_eq!(
-            SafeFailure::from_error(&format!("{message} private")).code,
-            "OTHER"
-        );
-    }
-}
-
-#[test]
-fn tencent_typed_status_diagnostics_match_fixed_display_categories() {
-    for (status, category, code) in [
-        (6001, "configuration", "TENCENT_CONFIGURATION_REJECTED"),
-        (6002, "authentication", "AUTHENTICATION_FAILED"),
-        (6003, "configuration", "TENCENT_SERVICE_ACTIVATION_REQUIRED"),
-        (6004, "configuration", "TENCENT_QUOTA_EXHAUSTED"),
-        (6005, "configuration", "TENCENT_QUOTA_EXHAUSTED"),
-        (6006, "rate_limit", "TENCENT_CAPACITY_EXCEEDED"),
-        (9999, "request_rejected", "TENCENT_PROVIDER_ERROR"),
-    ] {
-        let label = format!("tencent_provider_{status}");
-        let failure = SafeFailure::from_provider_error(&label, "synthetic-private-detail");
-        assert_eq!(failure, SafeFailure::from_error(&label));
-        assert_eq!(failure.phase, "websocket_connection");
-        assert_eq!(failure.category, category, "{label}");
-        assert_eq!(failure.code, code, "{label}");
-        assert_eq!(failure.provider_status_code, Some(status), "{label}");
-        assert!(!serde_json::to_string(&failure)
-            .unwrap()
-            .contains("synthetic-private-detail"));
-    }
-}
-
-#[test]
 fn deeplx_diagnostics_keep_fixed_display_categories_and_typed_rejection_status() {
     use crate::core::protocols::translation::deeplx::DeepLXError;
     for (error, category, code) in [
@@ -224,8 +75,6 @@ fn built_in_setup_failures_keep_only_fixed_diagnostic_labels() {
         "openai_realtime_provider_error",
         "xai_realtime_provider_error",
         "gemini_live_provider_error",
-        "baidu_realtime_provider_error",
-        "audio3_provider_error",
         "gemini_live_service_unavailable",
     ] {
         let failure = SafeFailure::from_provider_error(label, "synthetic-private-detail");
@@ -239,16 +88,6 @@ fn built_in_setup_failures_keep_only_fixed_diagnostic_labels() {
             .unwrap()
             .contains("synthetic-private-detail"));
     }
-}
-
-#[test]
-fn unsupported_recognition_language_is_safe_configuration_diagnostic() {
-    let failure =
-        SafeFailure::from_error("audio3_error.setup.unsupported_language.UNSUPPORTED_LANGUAGE");
-    let value = serde_json::to_value(failure).unwrap();
-    assert_eq!(value["phase"], "asr_setup");
-    assert_eq!(value["category"], "configuration");
-    assert_eq!(value["code"], "UNSUPPORTED_LANGUAGE");
 }
 
 #[test]
@@ -323,7 +162,7 @@ fn issue_link_has_a_fixed_public_destination_and_only_safe_facts() {
     });
     let url = url::Url::parse(&issue.url).unwrap();
     assert_eq!(url.host_str(), Some("github.com"));
-    assert_eq!(url.path(), "/yuxino/mimi/issues/new");
+    assert_eq!(url.path(), "/tammai/mimi/issues/new");
     assert!(issue.url.len() <= 6000);
     let body = url.query_pairs().find(|(key, _)| key == "body").unwrap().1;
     assert!(body.contains(&issue.report));
@@ -361,8 +200,8 @@ fn unknown_and_oversized_errors_cannot_leak_into_reports() {
     for error in [
         marker.to_string(),
         marker.repeat(10000),
-        "audio3_error.recognition.timeout.private-token".into(),
-        "audio3_error.recognition.timeout.CLIENT_ERROR.private-text".into(),
+        "transport_error.private-token".into(),
+        "credential_authentication_failed.private-text".into(),
     ] {
         let report = render(DiagnosticFacts {
             last_error: Some((SafeFailure::from_error(&error), 0)),
@@ -392,8 +231,7 @@ fn missing_state_is_unknown_and_timeout_does_not_assert_wrong_output() {
     // mistake a saved credential/healthy transport for authentication.
     assert_eq!(json["credentials"]["state"], "unknown");
     assert_eq!(json["credentials"]["authentication"], "unknown");
-    let error = SafeFailure::from_error("audio3_error.recognition.timeout.CLIENT_ERROR");
-    assert_eq!(error.phase, "asr_recognition");
+    let error = SafeFailure::from_error("openai_realtime_session_expired");
     assert_eq!(error.category, "timeout");
     assert_ne!(error.category, "device_unavailable");
 }
@@ -434,9 +272,7 @@ fn concurrent_reports_keep_schema_bounded_and_independent() {
                     let report = render(DiagnosticFacts {
                         elapsed_ms: index,
                         last_error: Some((
-                            SafeFailure::from_error(
-                                "audio3_error.setup.authentication.INVALID_API_KEY",
-                            ),
+                            SafeFailure::from_error("credential_authentication_failed"),
                             1,
                         )),
                         ..Default::default()
@@ -599,196 +435,6 @@ fn apple_speech_failures_preserve_phase_without_guessing_or_exposing_native_erro
 }
 
 #[test]
-fn baidu_unexpected_end_preserves_only_the_exact_safe_label() {
-    let label = "baidu_unexpected_session_end";
-    let message = "Baidu realtime translation ended the session unexpectedly.";
-    let marker = "private-provider-detail";
-    let failure = SafeFailure::from_provider_error(label, marker);
-    assert_eq!(failure.phase, "websocket_connection");
-    assert_eq!(failure.category, "service_error");
-    assert_eq!(failure.code, "BAIDU_UNEXPECTED_SESSION_END");
-    assert_eq!(SafeFailure::from_error(label), failure);
-    assert_eq!(SafeFailure::from_error(message), failure);
-    assert_eq!(
-        SafeFailure::from_provider_error("unknown", message),
-        failure
-    );
-    for unknown in [format!("{label}:{marker}"), format!("{message} {marker}")] {
-        assert_eq!(SafeFailure::from_error(&unknown).code, "OTHER");
-        assert_eq!(
-            SafeFailure::from_provider_error(&unknown, marker).code,
-            "OTHER"
-        );
-    }
-    let mut journal = DiagnosticJournal::default();
-    journal.record(
-        DiagnosticEvent::Failure {
-            audio_source: None,
-            classification: failure,
-        },
-        20,
-    );
-    let report = render(DiagnosticFacts {
-        last_error: Some((failure, 0)),
-        journal: journal.snapshot(),
-        ..Default::default()
-    });
-    assert!(report.contains("BAIDU_UNEXPECTED_SESSION_END"));
-    assert!(!report.contains(marker));
-}
-
-#[test]
-fn volcano_provider_status_survives_last_error_and_journal_without_raw_message() {
-    let marker = "synthetic-secret /Users/private caption-words https://private.invalid";
-    // Published AST error codes, plus numeric boundaries and an undocumented code.
-    for status in [
-        0,
-        45000001,
-        45000002,
-        45000081,
-        45000151,
-        55000031,
-        55000999,
-        i32::MAX,
-    ] {
-        let label = format!("volcano_provider_error.{status}");
-        let failure = SafeFailure::from_provider_error(&label, marker);
-        assert_eq!(failure.phase, "websocket_connection");
-        assert_eq!(failure.category, "service_error");
-        assert_eq!(failure.code, "VOLCANO_PROVIDER_ERROR");
-        assert_eq!(failure.provider_status_code, Some(i64::from(status)));
-        assert_eq!(SafeFailure::from_error(&label), failure);
-        let mut journal = DiagnosticJournal::default();
-        journal.record(
-            DiagnosticEvent::Failure {
-                audio_source: None,
-                classification: failure,
-            },
-            20,
-        );
-        let report = render(DiagnosticFacts {
-            last_error: Some((failure, 0)),
-            journal: journal.snapshot(),
-            ..Default::default()
-        });
-        let value: serde_json::Value = serde_json::from_str(&report).unwrap();
-        let last = &value["last_error"]["classification"];
-        let recent = &value["journal"]["recent_events"][0]["classification"];
-        assert_eq!(last["provider_status_code"], status);
-        assert_eq!(recent["provider_status_code"], status);
-        assert_eq!(last["code"], "VOLCANO_PROVIDER_ERROR");
-        for excluded in [
-            "synthetic-secret",
-            "/Users/private",
-            "caption-words",
-            "private.invalid",
-        ] {
-            assert!(!report.contains(excluded));
-        }
-    }
-}
-
-#[test]
-fn volcano_terminal_labels_are_exact_and_distinct_from_normal_finish() {
-    for (label, message, phase, category, code) in [
-        (
-            "volcano_provider_error",
-            "Volcano Engine rejected the translation session.",
-            "websocket_connection",
-            "service_error",
-            "VOLCANO_PROVIDER_ERROR",
-        ),
-        (
-            "volcano_unexpected_session_finished",
-            "Volcano Engine ended the translation session unexpectedly.",
-            "websocket_connection",
-            "service_error",
-            "VOLCANO_UNEXPECTED_SESSION_FINISHED",
-        ),
-        (
-            "volcano_protocol_error",
-            "Volcano Engine returned an invalid response.",
-            "websocket_connection",
-            "service_error",
-            "VOLCANO_PROTOCOL_ERROR",
-        ),
-        (
-            "volcano_close_timeout",
-            "Volcano Engine did not finish closing in time.",
-            "session_close",
-            "timeout",
-            "VOLCANO_CLOSE_TIMEOUT",
-        ),
-    ] {
-        let failure = SafeFailure::from_provider_error(label, "private response body");
-        assert_eq!(
-            (failure.phase, failure.category, failure.code),
-            (phase, category, code)
-        );
-        assert_eq!(SafeFailure::from_error(label), failure);
-        assert_eq!(SafeFailure::from_error(message), failure);
-        assert_eq!(
-            SafeFailure::from_provider_error("unknown", message),
-            failure
-        );
-        // Existing reports keep their old shape when no numeric code was observed.
-        assert!(serde_json::to_value(failure)
-            .unwrap()
-            .get("provider_status_code")
-            .is_none());
-        for unknown in [format!("{label}: private"), format!("{message} private")] {
-            assert_eq!(
-                SafeFailure::from_provider_error(&unknown, "private").code,
-                "OTHER"
-            );
-        }
-    }
-    assert_eq!(SafeFailure::from_error("session_finished").code, "OTHER");
-    assert_eq!(
-        SafeFailure::from_provider_error("volcano_session_close_failed", "private").code,
-        "VOLCANO_SESSION_CLOSE_FAILED"
-    );
-    // Prefer the close-specific code even though its fixed message is shared with transport errors.
-    assert_eq!(
-        SafeFailure::from_provider_error(
-            "volcano_session_close_failed",
-            "The Volcano Engine connection failed."
-        )
-        .code,
-        "VOLCANO_SESSION_CLOSE_FAILED"
-    );
-}
-
-#[test]
-fn volcano_malformed_status_codes_do_not_become_diagnostic_content() {
-    for suffix in [
-        "",
-        "-1",
-        "+1",
-        "01",
-        "2147483648",
-        "99999999999999999999",
-        "45000081.private",
-        "45000081\n",
-        " 45000081",
-        "４５００００８１",
-        "private-token",
-    ] {
-        let label = format!("volcano_provider_error.{suffix}");
-        for failure in [
-            SafeFailure::from_error(&label),
-            SafeFailure::from_provider_error(&label, "private-message"),
-        ] {
-            assert_eq!(failure.code, "OTHER", "{suffix:?}");
-            assert_eq!(failure.provider_status_code, None);
-            let json = serde_json::to_string(&failure).unwrap();
-            assert!(!json.contains("private"));
-            assert!(!json.contains("provider_status_code"));
-        }
-    }
-}
-
-#[test]
 fn openai_expiry_and_quota_diagnostics_keep_safe_reasons() {
     for (label, category, code) in [
         (
@@ -817,138 +463,13 @@ fn openai_expiry_and_quota_diagnostics_keep_safe_reasons() {
 }
 
 #[test]
-fn alibaba_recovery_codes_preserve_safe_reasons_without_provider_messages() {
-    for (label, code) in [
-        (
-            "alibaba_realtime_idle_timeout",
-            "ALIBABA_REALTIME_IDLE_TIMEOUT",
-        ),
-        (
-            "live_translate_unexpected_session_end",
-            "LIVE_TRANSLATE_UNEXPECTED_SESSION_END",
-        ),
-        (
-            "alibaba_realtime_service_unavailable",
-            "ALIBABA_REALTIME_SERVICE_UNAVAILABLE",
-        ),
-        (
-            "alibaba_realtime_provider_error",
-            "ALIBABA_REALTIME_PROVIDER_ERROR",
-        ),
-        (
-            "alibaba_realtime_response_failed",
-            "ALIBABA_REALTIME_RESPONSE_FAILED",
-        ),
-    ] {
-        let failure = SafeFailure::from_provider_error(label, "private response body");
-        assert_eq!(failure.code, code);
-        assert_eq!(SafeFailure::from_error(label), failure);
-        assert!(!serde_json::to_string(&failure).unwrap().contains("private"));
-        assert_eq!(
-            SafeFailure::from_provider_error(&format!("{label}.private"), "private").code,
-            "OTHER"
-        );
-    }
-}
-
-#[test]
-fn alibaba_connection_errors_keep_the_observed_boundary_without_private_details() {
-    use mimi_runtime::clients::realtime::live_translate_client::LiveTranslateClientError as Live;
-    use mimi_runtime::clients::recognition::audio3_client::Audio3ASRClientError as Asr;
-
-    let cases = [
-        (
-            Live::NotConnected.to_string(),
-            "websocket_connection",
-            "transport",
-            "LIVE_TRANSLATE_NOT_CONNECTED",
-        ),
-        (
-            Live::HealthCheckTimedOut.to_string(),
-            "websocket_connection",
-            "timeout",
-            "LIVE_TRANSLATE_HEALTH_TIMEOUT",
-        ),
-        (
-            Live::ConnectionTimedOut.to_string(),
-            "websocket_connection",
-            "timeout",
-            "LIVE_TRANSLATE_CONNECTION_TIMEOUT",
-        ),
-        (
-            Live::SessionSetupTimedOut.to_string(),
-            "setup",
-            "timeout",
-            "LIVE_TRANSLATE_SETUP_TIMEOUT",
-        ),
-        (
-            Live::SessionSetupRejected.to_string(),
-            "setup",
-            "request_rejected",
-            "LIVE_TRANSLATE_SETUP_REJECTED",
-        ),
-        (
-            Live::TransportFailure.to_string(),
-            "websocket_connection",
-            "transport",
-            "LIVE_TRANSLATE_TRANSPORT_ERROR",
-        ),
-        (
-            Asr::NotConnected.to_string(),
-            "websocket_connection",
-            "transport",
-            "ASR_NOT_CONNECTED",
-        ),
-        (
-            Asr::HealthCheckTimedOut.to_string(),
-            "websocket_connection",
-            "timeout",
-            "ASR_HEALTH_TIMEOUT",
-        ),
-        (
-            Asr::ConnectionTimedOut.to_string(),
-            "websocket_connection",
-            "timeout",
-            "ASR_CONNECTION_TIMEOUT",
-        ),
-        (
-            Asr::TransportFailure.to_string(),
-            "websocket_connection",
-            "transport",
-            "ASR_TRANSPORT_ERROR",
-        ),
-    ];
-    for (message, phase, category, code) in cases {
-        let failure = SafeFailure::from_error(&message);
-        assert_eq!(
-            (failure.phase, failure.category, failure.code),
-            (phase, category, code)
-        );
-        assert_eq!(
-            SafeFailure::from_provider_error("unknown", &message),
-            failure
-        );
-        assert_eq!(failure.provider_status_code, None);
-        for unsafe_message in [
-            format!("{message} private-detail"),
-            format!("private {message}"),
-            format!("{message}\n"),
-        ] {
-            assert_eq!(SafeFailure::from_error(&unsafe_message).code, "OTHER");
-        }
-    }
-}
-
-#[test]
 fn recovered_health_failure_remains_in_the_bounded_support_report() {
-    use mimi_runtime::clients::realtime::live_translate_client::LiveTranslateClientError;
     for audio_source in [
         None,
         Some(crate::core::audio::audio_input::AudioSource::System),
         Some(crate::core::audio::audio_input::AudioSource::Microphone),
     ] {
-        let failure =
-            SafeFailure::from_error(&LiveTranslateClientError::HealthCheckTimedOut.to_string());
+        let failure = SafeFailure::from_error("transport_error");
         let mut journal = DiagnosticJournal::default();
         journal.record(
             DiagnosticEvent::Failure {
@@ -978,11 +499,11 @@ fn recovered_health_failure_remains_in_the_bounded_support_report() {
         .unwrap();
         assert_eq!(
             report["journal"]["recent_events"][0]["classification"]["code"],
-            "LIVE_TRANSLATE_HEALTH_TIMEOUT"
+            "TRANSPORT_ERROR"
         );
         assert_eq!(
             report["last_error"]["classification"]["code"],
-            "LIVE_TRANSLATE_HEALTH_TIMEOUT"
+            "TRANSPORT_ERROR"
         );
         assert_eq!(report["recent_recovery"]["action"], "recovered");
         assert_eq!(
@@ -998,73 +519,6 @@ fn recovered_health_failure_remains_in_the_bounded_support_report() {
             .as_array()
             .unwrap()
             .contains(&serde_json::json!("root_cause")));
-    }
-}
-
-#[test]
-fn alibaba_route_is_distinct_from_the_legacy_translation_mode() {
-    for (route, expected) in [
-        (
-            Some(AlibabaRealtimeMode::LiveTranslate),
-            serde_json::json!("liveTranslate"),
-        ),
-        (
-            Some(AlibabaRealtimeMode::Disabled),
-            serde_json::json!("disabled"),
-        ),
-        (None, serde_json::Value::Null),
-    ] {
-        let report: serde_json::Value = serde_json::from_str(&render(DiagnosticFacts {
-            provider: Some(ProviderKind::AlibabaCloud),
-            mode: TranslationMode::Turbo,
-            alibaba_realtime_mode: route,
-            ..Default::default()
-        }))
-        .unwrap();
-        assert_eq!(report["mode"], "turbo");
-        assert_eq!(report["alibaba_realtime_mode"], expected);
-    }
-}
-
-#[test]
-fn volcano_fixed_connection_errors_separate_setup_health_and_transport() {
-    for (message, code) in [
-        (
-            "The Volcano Engine connection failed.",
-            "VOLCANO_TRANSPORT_ERROR",
-        ),
-        (
-            "The Volcano Engine transport failed.",
-            "VOLCANO_TRANSPORT_ERROR",
-        ),
-        (
-            "The Volcano Engine translation session is not connected.",
-            "VOLCANO_NOT_CONNECTED",
-        ),
-        (
-            "The Volcano Engine connection stopped responding.",
-            "VOLCANO_HEALTH_TIMEOUT",
-        ),
-        (
-            "The Volcano Engine connection could not be established in time.",
-            "VOLCANO_CONNECTION_TIMEOUT",
-        ),
-        (
-            "Volcano Engine did not confirm the session configuration in time.",
-            "VOLCANO_SETUP_TIMEOUT",
-        ),
-        (
-            "Volcano Engine rejected the session configuration.",
-            "VOLCANO_SETUP_REJECTED",
-        ),
-    ] {
-        let failure = SafeFailure::from_error(message);
-        assert_eq!(failure.code, code);
-        assert_eq!(failure.provider_status_code, None);
-        assert_eq!(
-            SafeFailure::from_error(&format!("{message} private-detail")).code,
-            "OTHER"
-        );
     }
 }
 
@@ -1141,7 +595,7 @@ fn full_journal_report_fits_the_byte_bound_and_uses_the_fixed_paste_fallback() {
     assert!(issue.url.len() <= 6000);
     let url = url::Url::parse(&issue.url).unwrap();
     assert_eq!(url.host_str(), Some("github.com"));
-    assert_eq!(url.path(), "/yuxino/mimi/issues/new");
+    assert_eq!(url.path(), "/tammai/mimi/issues/new");
     let body = url.query_pairs().find(|(key, _)| key == "body").unwrap().1;
     assert!(body.contains("Paste the diagnostic snapshot"));
     assert!(!body.contains("translation_backoff"));

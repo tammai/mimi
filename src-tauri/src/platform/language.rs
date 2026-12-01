@@ -2,8 +2,7 @@
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum NativeUiLanguage {
-    Chinese,
-    TraditionalChinese,
+    Vietnamese,
     English,
     Japanese,
     German,
@@ -18,8 +17,8 @@ pub(crate) fn effective_native_ui_language(
     system_language: Option<&str>,
 ) -> NativeUiLanguage {
     let language = match override_language {
-        Some("zh") | Some("zh-TW") | Some("en") | Some("ja") | Some("de") | Some("fr")
-        | Some("ko") | Some("th") | Some("ru") => override_language,
+        Some("vi") | Some("en") | Some("ja") | Some("de") | Some("fr") | Some("ko")
+        | Some("th") | Some("ru") => override_language,
         _ => system_language,
     }
     .unwrap_or("en")
@@ -28,22 +27,9 @@ pub(crate) fn effective_native_ui_language(
     .unwrap_or("en")
     .to_ascii_lowercase()
     .replace('_', "-");
-    if language.starts_with("zh") {
-        let subtags: Vec<_> = language.split('-').skip(1).collect();
-        let traditional = if subtags.contains(&"hant") {
-            true
-        } else if subtags.contains(&"hans") {
-            false
-        } else {
-            subtags
-                .iter()
-                .any(|subtag| matches!(*subtag, "tw" | "hk" | "mo"))
-        };
-        if traditional {
-            NativeUiLanguage::TraditionalChinese
-        } else {
-            NativeUiLanguage::Chinese
-        }
+    // Chinese is no longer an interface language; zh* locales use English.
+    if language.starts_with("vi") {
+        NativeUiLanguage::Vietnamese
     } else if language.starts_with("ja") {
         NativeUiLanguage::Japanese
     } else if language.starts_with("de") {
@@ -112,30 +98,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn posix_locales_strip_charset_and_modifier_before_chinese_script_detection() {
+    fn posix_locales_strip_charset_and_modifier_before_language_detection() {
+        assert_eq!(
+            effective_native_ui_language(None, Some("vi_VN.UTF-8")),
+            NativeUiLanguage::Vietnamese
+        );
+        assert_eq!(
+            effective_native_ui_language(None, Some("vi_VN.UTF-8@euro")),
+            NativeUiLanguage::Vietnamese
+        );
         assert_eq!(
             effective_native_ui_language(None, Some("zh_TW.UTF-8")),
-            NativeUiLanguage::TraditionalChinese
-        );
-        assert_eq!(
-            effective_native_ui_language(None, Some("zh_HK.UTF-8@euro")),
-            NativeUiLanguage::TraditionalChinese
-        );
-        assert_eq!(
-            effective_native_ui_language(None, Some("zh-Hant-TW")),
-            NativeUiLanguage::TraditionalChinese
-        );
-        assert_eq!(
-            effective_native_ui_language(None, Some("zh_CN.UTF-8")),
-            NativeUiLanguage::Chinese
+            NativeUiLanguage::English
         );
         assert_eq!(
             effective_native_ui_language(None, Some("zh-Hans-CN")),
-            NativeUiLanguage::Chinese
+            NativeUiLanguage::English
         );
         assert_eq!(
-            effective_native_ui_language(Some("zh-TW"), Some("zh_CN.UTF-8")),
-            NativeUiLanguage::TraditionalChinese
+            effective_native_ui_language(Some("vi"), Some("zh_CN.UTF-8")),
+            NativeUiLanguage::Vietnamese
         );
     }
 
@@ -146,7 +128,7 @@ mod tests {
         use objc2_foundation::{NSArray, NSString};
 
         // Read the OS UI preference rather than its region-formatting locale.
-        // The language code alone loses Chinese scripts and regional variants.
+        // The language code alone loses scripts and regional variants.
         let class = AnyClass::get(c"NSLocale").unwrap();
         let languages: *mut NSArray<NSString> = unsafe { msg_send![class, preferredLanguages] };
         let expected = unsafe { languages.as_ref() }

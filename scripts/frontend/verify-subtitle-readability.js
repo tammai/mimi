@@ -1,7 +1,7 @@
 // Real browser geometry for the desktop subtitle range and settings preview.
 // Pass an Ego Lite managed Page; all text and IPC responses are synthetic.
 export async function verifySubtitlePreviewLayout(page, baseUrl = "http://127.0.0.1:1420", {
-  languages = ["zh", "zh-TW", "en", "ja", "de", "fr", "ko", "th", "ru"],
+  languages = ["vi", "en", "ja", "de", "fr", "ko", "th", "ru"],
   widths = [520, 952], fontSizes = [16, 20, 24, 32, 40, 48],
 } = {}) {
   await page.goto(`${baseUrl}/scripts/frontend/fixtures/settings-layout.html`);
@@ -95,15 +95,15 @@ export async function verifySubtitleOverlayLayout(page, baseUrl = "http://127.0.
               showSubtitleDividers: next.showSubtitleDividers, showIntermediateSubtitles: true,
               sourceLanguage: "auto", targetLanguage: "zh",
               subtitleAlignment: "center", activeProfileId: "readability-fixture",
-              profiles: [{ id: "readability-fixture", name: "Synthetic configuration", provider: "alibabaCloud",
-                alibabaRealtimeMode: "disabled", textTranslation: "deepL", credentialState: "present" }] };
+              profiles: [{ id: "readability-fixture", name: "Synthetic configuration", provider: "customOpenAIASR",
+                textTranslation: "deepL", credentialState: "present", speechCredentialState: "present", textCredentialState: "present" }] };
             const pairs = [
               { audioSource: next.audioInput === "microphone" ? "microphone" : "system",
-                source: next.language === "ja" ? "休憩" : next.language === "zh" ? "今天" : "Hello", translation: "你好", createdAt: 1700000000000 },
+                source: next.language === "ja" ? "休憩" : "Hello", translation: "你好", createdAt: 1700000000000 },
               ...(next.audioInput === "both" ? [{ audioSource: "microphone", source: "Mic", translation: "收到", createdAt: 1700000001000 }] : []),
             ];
             const confirmed = next.subtitleState === "confirmed";
-            // Alibaba ASR + text MT publishes a complete replaceable preview.
+            // Custom ASR + text MT publishes a complete replaceable preview.
             // The pair's owner and confirmation flag are independent of whether
             // both lanes already contain text. Keep live pairs out of history.
             const snapshots = pairs.map(pair => {

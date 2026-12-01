@@ -425,7 +425,7 @@ fn windows_credential_manager_imports_enterprise_into_file_then_retires_native_i
         native_entries.push(observed);
     }
 
-    let store = file_credentials::FileCredentialStore::for_app(directory.path(), &service, false);
+    let store = file_credentials::FileCredentialStore::for_app(directory.path(), &service);
     // Integrated mode still retains its independently configured text destination.
     assert_eq!(store.pending_imports().unwrap(), 2);
     let credential_path = directory.path().join("credentials/credentials.json");
@@ -455,8 +455,7 @@ fn windows_credential_manager_imports_enterprise_into_file_then_retires_native_i
     }
     drop(store);
 
-    let restarted =
-        file_credentials::FileCredentialStore::for_app(directory.path(), &service, false);
+    let restarted = file_credentials::FileCredentialStore::for_app(directory.path(), &service);
     restarted.migrate_legacy().unwrap();
     assert_eq!(restarted.pending_imports().unwrap(), 0);
     for (account, value) in accounts.iter().zip(values) {

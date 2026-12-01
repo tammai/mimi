@@ -12,7 +12,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   Element.prototype.scrollIntoView = vi.fn();
   setStoredUiLanguage("en");
-  profile = { id: "custom", name: "Any model", provider: "customDashScopeASR", credentialState: "missing" };
+  profile = { id: "custom", name: "Any model", provider: "customOpenAIASR", credentialState: "missing" };
   save = vi.fn<ComponentProps<typeof CustomSpeechLanguageSettings>["onSave"]>().mockResolvedValue(undefined);
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
@@ -29,7 +29,7 @@ async function search(value: string) {
   const input = host.querySelector<HTMLInputElement>('input[type="search"]')!;
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); });
 }
-it.each(["zh", "en", "ja"] as const)("keeps choices collapsed until editing and saves declared codes in %s", async locale => {
+it.each(["en", "ja"] as const)("keeps choices collapsed until editing and saves declared codes in %s", async locale => {
   setStoredUiLanguage(locale);
   await render();
   expect(host.querySelector(".custom-speech-languages__choices")).toBeNull();
@@ -94,7 +94,7 @@ it("disables editing while a session is active", async () => {
   expect(save).not.toHaveBeenCalled();
 });
 
-it("retains explicitly declared non-Alibaba languages and regional variants", async () => {
+it("retains explicitly declared regional variants and less common languages", async () => {
   profile.customSpeechSourceLanguages = ["uk"];
   await render(); await click(I18N.settings.customSpeechLanguagesEdit);
   expect(language("uk").getAttribute("aria-pressed")).toBe("true");

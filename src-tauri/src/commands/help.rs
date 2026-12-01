@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
 
-const RELEASES_LATEST_URL: &str = "https://github.com/yuxino/mimi/releases/latest";
+const RELEASES_LATEST_URL: &str = "https://github.com/tammai/mimi/releases/latest";
 
 /// Opens a single hard-coded release destination. The frontend cannot supply
 /// or widen the URL, and no generic opener permission is exposed to WebViews.
@@ -17,40 +17,6 @@ pub fn app_open_releases(app: AppHandle) -> Result<(), String> {
         .map_err(|_| {
             tracing::warn!(label = "system_opener_failed", "release page open failed");
             "Could not open the release page.".to_string()
-        })
-}
-
-#[derive(Debug, Clone, Copy, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum AlibabaSetupPage {
-    Guide,
-    ApiKey,
-    Workspace,
-}
-
-impl AlibabaSetupPage {
-    fn url(self) -> &'static str {
-        match self {
-            Self::Guide => {
-                "https://help.aliyun.com/zh/model-studio/qwen3-5-livetranslate-flash-realtime"
-            }
-            Self::ApiKey => "https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key",
-            Self::Workspace => "https://bailian.console.aliyun.com/cn-beijing/settings/workspace",
-        }
-    }
-}
-
-/// Only explicit user actions open one of the fixed official setup pages.
-#[tauri::command]
-pub fn open_alibaba_setup_page(app: AppHandle, page: AlibabaSetupPage) -> Result<(), String> {
-    app.opener()
-        .open_url(page.url(), None::<&str>)
-        .map_err(|_| {
-            tracing::warn!(
-                label = "system_opener_failed",
-                "Alibaba setup page open failed"
-            );
-            "Could not open the Alibaba Cloud setup page.".to_string()
         })
 }
 
@@ -102,7 +68,7 @@ fn catalog_setup_url(
     .then_some(value)
 }
 
-/// Built-in speech and dedicated text services use the same fixed catalog on both platforms.
+/// Built-in speech and dedicated text services use the same fixed catalog.
 #[tauri::command]
 pub fn open_service_setup_page(
     app: AppHandle,
@@ -138,24 +104,6 @@ pub fn open_text_translation_setup_page(
     })
 }
 
-#[derive(Debug, Clone, Copy, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum TencentSetupPage {
-    Account,
-    ApiKey,
-    Asr,
-}
-
-impl TencentSetupPage {
-    fn url(self) -> &'static str {
-        match self {
-            Self::Account => "https://console.cloud.tencent.com/developer",
-            Self::ApiKey => "https://console.cloud.tencent.com/cam/capi",
-            Self::Asr => "https://console.cloud.tencent.com/asr",
-        }
-    }
-}
-
 /// Explicit navigation only: one fixed privacy page, no grant mutation.
 #[tauri::command]
 pub fn app_open_audio_privacy_settings(app: AppHandle) -> Result<(), String> {
@@ -173,20 +121,6 @@ pub fn app_open_audio_privacy_settings(app: AppHandle) -> Result<(), String> {
         let _ = app;
         Err("audio_privacy_settings_unsupported".into())
     }
-}
-
-/// Settings can open these public setup pages without supplying an arbitrary URL.
-#[tauri::command]
-pub fn open_tencent_setup_page(app: AppHandle, page: TencentSetupPage) -> Result<(), String> {
-    app.opener()
-        .open_url(page.url(), None::<&str>)
-        .map_err(|_| {
-            tracing::warn!(
-                label = "system_opener_failed",
-                "Tencent setup page open failed"
-            );
-            "Could not open the Tencent Cloud setup page.".to_string()
-        })
 }
 
 #[tauri::command]

@@ -1,32 +1,21 @@
 //! Immutable, provider-resolved live-translation configuration.
 
 use crate::core::models::{SourceLanguage, TargetLanguage, TranslationMode};
-use crate::core::protocols::translation::qwen_mt::QwenMTModel;
 use crate::core::services::credentials::{
     ProviderCredentials, ProviderCredentialsError, TextTranslationCredentials,
 };
-use crate::core::services::network_proxy::{ProxyConfig, ProxyConfigError};
 use crate::core::services::provider::{
-    alibaba_workspace_id_is_valid, AlibabaRealtimeMode, ProviderCapabilities, ProviderKind,
-    SpeechTranslationMode, TextTranslation, XAISpeechMode,
+    ProviderCapabilities, ProviderKind, SpeechTranslationMode, TextTranslation, XAISpeechMode,
 };
 use std::fmt;
 use thiserror::Error;
 
 /// A text-only readiness request never needs a speech key or opens an audio session.
 #[derive(Clone)]
-pub enum TextTranslationProbeCredentials {
-    Qwen { api_key: String },
-    Independent(TextTranslationCredentials),
-}
-
-#[derive(Clone)]
 pub struct TextTranslationProbeConfiguration {
-    pub credentials: TextTranslationProbeCredentials,
-    pub qwen_mt_model: QwenMTModel,
+    pub credentials: TextTranslationCredentials,
     pub source_language: SourceLanguage,
     pub target_language: TargetLanguage,
-    pub network_proxy: ProxyConfig,
 }
 
 impl fmt::Debug for TextTranslationProbeConfiguration {
@@ -35,7 +24,6 @@ impl fmt::Debug for TextTranslationProbeConfiguration {
             .debug_struct("TextTranslationProbeConfiguration")
             .field("credentials", &"[REDACTED]")
             .field("target_language", &self.target_language)
-            .field("network_proxy", &self.network_proxy)
             .finish()
     }
 }
@@ -54,23 +42,12 @@ pub enum LiveTranslationConfigurationError {
     UnsupportedTargetLanguage,
     #[error("The selected service does not support this translation mode.")]
     UnsupportedTranslationMode,
-    #[error("The Alibaba realtime workspace ID is missing or invalid.")]
-    InvalidAlibabaWorkspaceId,
-    #[error("Experimental realtime routes require an Alibaba Cloud profile.")]
-    UnsupportedAlibabaRealtime,
-    #[error("{0}")]
-    NetworkProxy(#[from] ProxyConfigError),
 }
 
 #[derive(Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LiveTranslationConfiguration {
     pub provider: ProviderKind,
-    pub qwen_mt_model: QwenMTModel,
-    #[serde(default)]
-    pub alibaba_realtime_mode: AlibabaRealtimeMode,
-    #[serde(default)]
-    pub alibaba_workspace_id: String,
     #[serde(default)]
     pub xai_speech_mode: XAISpeechMode,
     #[serde(default)]
@@ -82,9 +59,6 @@ pub struct LiveTranslationConfiguration {
     pub source_language: SourceLanguage,
     pub target_language: TargetLanguage,
     pub translation_mode: TranslationMode,
-    /// Recognition (or the shared integrated realtime connection).
-    pub network_proxy: ProxyConfig,
-    pub text_network_proxy: ProxyConfig,
 }
 
 impl fmt::Debug for LiveTranslationConfiguration {
@@ -92,8 +66,6 @@ impl fmt::Debug for LiveTranslationConfiguration {
         formatter
             .debug_struct("LiveTranslationConfiguration")
             .field("provider", &self.provider)
-            .field("qwen_mt_model", &self.qwen_mt_model)
-            .field("alibaba_realtime_mode", &self.alibaba_realtime_mode)
             .field("xai_speech_mode", &self.xai_speech_mode)
             .field("speech_translation_mode", &self.speech_translation_mode)
             .field("xai_text_model", &self.xai_text_model)
@@ -101,9 +73,7 @@ impl fmt::Debug for LiveTranslationConfiguration {
             .field("text_credentials", &"[REDACTED]")
             .field("source_language", &self.source_language)
             .field("target_language", &self.target_language)
-            .field("text_network_proxy", &self.text_network_proxy)
             .field("translation_mode", &self.translation_mode)
-            .field("network_proxy", &self.network_proxy)
             .finish()
     }
 }
@@ -115,15 +85,9 @@ impl LiveTranslationConfiguration {
         use crate::core::protocols::{
             realtime::gemini_live::GeminiLiveEndpoint,
             realtime::openai_realtime::OpenAIRealtimeEndpoint,
-            realtime::xai_realtime::XAIRealtimeEndpoint, recognition::audio3::Audio3ASREndpoint,
+            realtime::xai_realtime::XAIRealtimeEndpoint,
         };
-        if self.provider == ProviderKind::AlibabaCloud {
-            if let Some(model) = self.alibaba_realtime_mode.model_name() {
-                return vec![model.to_owned()];
-            }
-        }
         let speech = match self.provider {
-            ProviderKind::AlibabaCloud | ProviderKind::DeepLX => Audio3ASREndpoint::MODEL,
             ProviderKind::OpenAIRealtime if self.uses_realtime_asr() => "gpt-live-transcribe",
             ProviderKind::OpenAIRealtime => OpenAIRealtimeEndpoint::MODEL,
             ProviderKind::GoogleGeminiLive if self.uses_realtime_asr() => {
@@ -134,12 +98,10 @@ impl LiveTranslationConfiguration {
                 crate::core::protocols::recognition::xai_stt::MODEL
             }
             ProviderKind::XAIRealtime => XAIRealtimeEndpoint::MODEL,
-            ProviderKind::CustomDashScopeASR | ProviderKind::CustomOpenAIASR => {
-                match &self.credentials {
-                    ProviderCredentials::CustomSpeech { model, .. } => model,
-                    _ => "",
-                }
-            }
+            ProviderKind::CustomOpenAIASR => match &self.credentials {
+                ProviderCredentials::CustomSpeech { model, .. } => model,
+                _ => "",
+            },
             ProviderKind::AzureOpenAIRealtime => match &self.credentials {
                 ProviderCredentials::AzureOpenAI {
                     transcription_deployment,
@@ -148,23 +110,13 @@ impl LiveTranslationConfiguration {
                 ProviderCredentials::AzureOpenAI { deployment, .. } => deployment,
                 _ => "",
             },
-            _ => "",
+            ProviderKind::AppleSpeech => "",
         };
         let mut names = Vec::new();
         if !speech.is_empty() {
             names.push(speech.to_owned());
         }
-        if self.target_language.translates_audio()
-            && (self.uses_independent_asr()
-                || matches!(
-                    self.provider,
-                    ProviderKind::AlibabaCloud
-                        | ProviderKind::DeepLX
-                        | ProviderKind::AppleSpeech
-                        | ProviderKind::CustomDashScopeASR
-                        | ProviderKind::CustomOpenAIASR
-                ))
-        {
+        if self.target_language.translates_audio() && self.is_standalone_asr() {
             let text = match &self.text_credentials {
                 Some(
                     TextTranslationCredentials::OpenAICompatible { model, .. }
@@ -174,14 +126,7 @@ impl LiveTranslationConfiguration {
                 Some(TextTranslationCredentials::DeepL { .. }) => "DeepL",
                 Some(TextTranslationCredentials::DeepLX { .. }) => "DeepLX",
                 Some(TextTranslationCredentials::Apple) => "Apple Translation",
-                None if self.is_standalone_asr() => "",
-                None => match &self.credentials {
-                    ProviderCredentials::OpenAICompatible { model, .. }
-                    | ProviderCredentials::ChatMock { model, .. } => model,
-                    ProviderCredentials::DeepL { .. } => "DeepL",
-                    ProviderCredentials::DeepLX { .. } => "DeepLX",
-                    _ => self.qwen_mt_model.raw_name(),
-                },
+                None => "",
             };
             if !text.is_empty() {
                 names.push(text.to_owned());
@@ -189,33 +134,6 @@ impl LiveTranslationConfiguration {
         }
         names
     }
-    /// Resolve the actual factory's endpoints before platform proxy selection.
-    /// Constructors do not connect. Credentials in signed/query URLs are removed
-    /// from this adapter-facing route snapshot; provider requests keep originals.
-    pub fn network_endpoints(
-        &self,
-    ) -> Result<
-        (String, Option<String>),
-        crate::clients::translation::translation_client::TranslationClientError,
-    > {
-        let (events, _) = crate::clients::transport::provider_events::provider_event_channel();
-        let client = crate::clients::translation::translation_client::TranslationClient::new_without_network(
-            self, events,
-        )?;
-        let (speech, text) = client.network_endpoints()?;
-        let route = |mut endpoint: url::Url| {
-            endpoint.set_query(None);
-            endpoint.set_fragment(None);
-            endpoint.into()
-        };
-        let text = self
-            .target_language
-            .translates_audio()
-            .then_some(text)
-            .flatten();
-        Ok((speech.map(route).unwrap_or_default(), text.map(route)))
-    }
-
     pub fn for_provider(
         provider: ProviderKind,
         api_key: impl Into<String>,
@@ -225,9 +143,6 @@ impl LiveTranslationConfiguration {
     ) -> Self {
         Self {
             provider,
-            qwen_mt_model: Default::default(),
-            alibaba_realtime_mode: Default::default(),
-            alibaba_workspace_id: String::new(),
             xai_speech_mode: Default::default(),
             speech_translation_mode: Default::default(),
             xai_text_model: crate::core::services::provider::default_xai_text_model(),
@@ -236,8 +151,6 @@ impl LiveTranslationConfiguration {
             source_language,
             target_language,
             translation_mode,
-            network_proxy: ProxyConfig::default(),
-            text_network_proxy: ProxyConfig::default(),
         }
     }
 
@@ -250,9 +163,6 @@ impl LiveTranslationConfiguration {
     ) -> Self {
         Self {
             provider,
-            qwen_mt_model: Default::default(),
-            alibaba_realtime_mode: Default::default(),
-            alibaba_workspace_id: String::new(),
             xai_speech_mode: Default::default(),
             speech_translation_mode: Default::default(),
             xai_text_model: crate::core::services::provider::default_xai_text_model(),
@@ -261,36 +171,7 @@ impl LiveTranslationConfiguration {
             source_language,
             target_language,
             translation_mode,
-            network_proxy: ProxyConfig::default(),
-            text_network_proxy: ProxyConfig::default(),
         }
-    }
-
-    pub fn with_network_proxy(mut self, network_proxy: ProxyConfig) -> Self {
-        self.text_network_proxy = network_proxy.clone();
-        self.network_proxy = network_proxy;
-        self
-    }
-
-    pub fn with_stage_network_proxies(mut self, speech: ProxyConfig, text: ProxyConfig) -> Self {
-        self.network_proxy = speech;
-        self.text_network_proxy = text;
-        self
-    }
-
-    pub fn with_qwen_mt_model(mut self, model: QwenMTModel) -> Self {
-        self.qwen_mt_model = model;
-        self
-    }
-
-    pub fn with_alibaba_realtime(
-        mut self,
-        mode: AlibabaRealtimeMode,
-        workspace_id: impl Into<String>,
-    ) -> Self {
-        self.alibaba_realtime_mode = mode;
-        self.alibaba_workspace_id = workspace_id.into();
-        self
     }
 
     pub fn with_text_credentials(mut self, credentials: TextTranslationCredentials) -> Self {
@@ -340,15 +221,13 @@ impl LiveTranslationConfiguration {
             .ok_or(ProviderCredentialsError::MissingTextTranslation)?
             .validated()?;
         Ok(TextTranslationProbeConfiguration {
-            credentials: TextTranslationProbeCredentials::Independent(credentials),
-            qwen_mt_model: self.qwen_mt_model,
+            credentials,
             source_language: self.source_language,
             target_language: if self.target_language.translates_audio() {
                 self.target_language
             } else {
-                TargetLanguage::SimplifiedChinese
+                TargetLanguage::Vietnamese
             },
-            network_proxy: self.text_network_proxy.clone(),
         })
     }
 
@@ -360,19 +239,8 @@ impl LiveTranslationConfiguration {
     }
 
     pub fn capabilities(&self) -> ProviderCapabilities {
-        if self.provider == ProviderKind::AlibabaCloud
-            && self.alibaba_realtime_mode != AlibabaRealtimeMode::Disabled
-        {
-            return self.alibaba_realtime_mode.capabilities();
-        }
-        let route = self.text_credentials.as_ref().map_or_else(
-            || match self.credentials {
-                ProviderCredentials::DeepL { .. } => TextTranslation::DeepL,
-                ProviderCredentials::DeepLX { .. } => TextTranslation::DeepLX,
-                ProviderCredentials::OpenAICompatible { .. } => TextTranslation::OpenAICompatible,
-                ProviderCredentials::ChatMock { .. } => TextTranslation::ChatMock,
-                _ => TextTranslation::FollowService,
-            },
+        let route = self.text_credentials.as_ref().map_or(
+            TextTranslation::FollowService,
             TextTranslationCredentials::translation,
         );
         if self.uses_realtime_asr() {
@@ -391,7 +259,7 @@ impl LiveTranslationConfiguration {
             .for_source(self.source_language);
         }
         self.provider
-            .capabilities_for_route_with_model(route, self.target_language, self.qwen_mt_model)
+            .capabilities_for_route(route, self.target_language)
             .for_source(self.source_language)
     }
 
@@ -413,36 +281,6 @@ impl LiveTranslationConfiguration {
                 &self.xai_text_model,
             )
             .map_err(|_| LiveTranslationConfigurationError::InvalidXAISpeech)?;
-        if self.alibaba_realtime_mode != AlibabaRealtimeMode::Disabled {
-            if self.provider != ProviderKind::AlibabaCloud {
-                return Err(LiveTranslationConfigurationError::UnsupportedAlibabaRealtime);
-            }
-            let workspace = self.alibaba_workspace_id.trim();
-            if !alibaba_workspace_id_is_valid(workspace) {
-                return Err(LiveTranslationConfigurationError::InvalidAlibabaWorkspaceId);
-            }
-        }
-        let network_proxy = if self.provider == ProviderKind::AppleSpeech {
-            ProxyConfig {
-                mode: crate::core::services::network_proxy::ProxyMode::Direct,
-                url: None,
-            }
-        } else {
-            self.network_proxy.validate()?
-        };
-        let text_network_proxy = if matches!(
-            self.text_credentials,
-            Some(TextTranslationCredentials::Apple)
-        ) || (self.provider == ProviderKind::AppleSpeech
-            && !self.target_language.translates_audio())
-        {
-            ProxyConfig {
-                mode: crate::core::services::network_proxy::ProxyMode::Direct,
-                url: None,
-            }
-        } else {
-            self.text_network_proxy.validate()?
-        };
         let credentials = self
             .credentials
             .validated_for_speech_mode(self.provider, self.speech_translation_mode)?;
@@ -484,9 +322,6 @@ impl LiveTranslationConfiguration {
 
         Ok(Self {
             provider: self.provider,
-            qwen_mt_model: self.qwen_mt_model,
-            alibaba_realtime_mode: self.alibaba_realtime_mode,
-            alibaba_workspace_id: self.alibaba_workspace_id.trim().to_string(),
             xai_speech_mode: self.xai_speech_mode,
             speech_translation_mode: self.speech_translation_mode,
             xai_text_model,
@@ -495,8 +330,6 @@ impl LiveTranslationConfiguration {
             source_language: self.source_language,
             target_language: self.target_language,
             translation_mode,
-            network_proxy,
-            text_network_proxy,
         })
     }
 }

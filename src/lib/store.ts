@@ -1,5 +1,4 @@
 import { createPreviewProfile, duplicatePreviewProfile, updatePreviewProfile, selectPreviewProfile, deletePreviewProfile, savePreviewCredentials, deletePreviewCredentials } from "./profiles/browserProfilePreview";
-import { audio3ErrorMessage, audio3ErrorSummary } from "./providers/audio3Errors";
 import { localizedSessionErrorSummary } from "./session/sessionErrorPresentation";
 import { audioSourceErrorMessage } from "./audio/windowsAudioSource";
 import { applicationAudioError } from "./audio/applicationAudio";
@@ -7,7 +6,6 @@ import { audioInputErrorMessage } from "./audio/audioInput";
 import { credentialErrorMessage } from "./providers/connectionDiagnostics";
 import { shareUnchangedSubtitleHistory } from "./session/sessionSnapshot";
 import { observeSessionStoreApplied } from "./development/developmentTrace";
-import { DEFAULT_NETWORK_PROXY, validateNetworkProxy } from "./providers/networkProxy";
 /**
  * Global zustand store. In Tauri it forwards every action to the Rust backend
  * and applies `session-state` / `settings-changed` events as they arrive. In a
@@ -96,15 +94,15 @@ const INITIAL_SETTINGS: SettingsSnapshot = {
   // for the real catalog and never suggests a provider before the user adds one.
   profiles: isTauri ? [] : [
     {
-      id: "alibaba-default",
-      name: "Alibaba Cloud",
-      provider: "alibabaCloud",
+      id: "openai-default",
+      name: "OpenAI",
+      provider: "openAIRealtime",
       credentialState: "present",
     },
   ],
-  activeProfileId: isTauri ? "" : "alibaba-default",
+  activeProfileId: isTauri ? "" : "openai-default",
   sourceLanguage: "auto",
-  targetLanguage: "zh",
+  targetLanguage: "vi",
   translationMode: "turbo",
   fontSize: 16,
   subtitleFontFamily: "",
@@ -132,7 +130,6 @@ const INITIAL_SETTINGS: SettingsSnapshot = {
   windowsAudioSource: "",
   systemAudioTarget: { kind: "system" },
   showInDock: true,
-  networkProxy: DEFAULT_NETWORK_PROXY,
 };
 
 interface StoreState {
@@ -189,14 +186,14 @@ export function selectSessionStatusKind(state: SessionStoreSlice) {
 
 export function selectSessionErrorMessage(state: SessionStoreSlice) {
   return state.session.status.kind === "error"
-    ? credentialErrorMessage(state.session.status.message) ?? applicationAudioError(state.session.status.message) ?? audioInputErrorMessage(state.session.status.message) ?? audioSourceErrorMessage(state.session.status.message) ?? audio3ErrorMessage(state.session.status.message) ?? I18N.settings.sessionError
+    ? credentialErrorMessage(state.session.status.message) ?? applicationAudioError(state.session.status.message) ?? audioInputErrorMessage(state.session.status.message) ?? audioSourceErrorMessage(state.session.status.message) ?? I18N.settings.sessionError
     : null;
 }
 
 export function selectSessionErrorSummary(state: SessionStoreSlice) {
   const message = selectSessionErrorMessage(state);
   if (message === null || state.session.status.kind !== "error") return null;
-  return audio3ErrorSummary(state.session.status.message) ?? localizedSessionErrorSummary(message);
+  return localizedSessionErrorSummary(message);
 }
 
 export function selectHasRecognizingSourceDraft(state: SessionStoreSlice) {
@@ -442,16 +439,6 @@ export const useStore = create<StoreState>()((set, get) => ({
       throw new Error("audio_input_change_requires_stop");
     }
     if (!isTauri) {
-      if (draft.networkProxy !== undefined && (get().session.isActive || get().session.isPaused || sessionSettingsAreChanging(get().session))) {
-        throw new Error("network_proxy_change_requires_stop");
-      }
-      if (draft.networkProxy !== undefined) {
-        const validated = validateNetworkProxy(draft.networkProxy.mode, draft.networkProxy.url);
-        if ("error" in validated) {
-          const label = { invalidUrl: "network_proxy_invalid_url", unsupportedScheme: "network_proxy_unsupported_scheme", authenticationUnsupported: "network_proxy_authentication_unsupported" }[validated.error];
-          throw new Error(label);
-        }
-      }
       const settings = mergeSettingsSnapshot(previous, draft);
       if (draft.targetLanguage !== undefined) {
         const sources = sourceLanguagesForSettings(settings);
@@ -646,7 +633,7 @@ function sessionSettingsAreChanging(session: SessionStateEvent): boolean {
   );
 }
 
-/** Settings events update each window in place, preserving updater resources. */
+/** Settings events update each window in place instead of reloading it. */
 function syncUiLanguageFromSettings(settings: SettingsSnapshot): void {
   setStoredUiLanguage(settings.uiLanguage ?? "system");
 }

@@ -11,7 +11,7 @@ vi.mock("../../ipc", async (original) => ({ ...await original<typeof import("../
 }));
 
 const initial = useStore.getState();
-const settings: SettingsSnapshot = { ...initial.settings, activeProfileId: "existing", profiles: [{ id: "existing", provider: "alibabaCloud", name: "Current service", credentialState: "present" }] };
+const settings: SettingsSnapshot = { ...initial.settings, activeProfileId: "existing", profiles: [{ id: "existing", provider: "openAIRealtime", name: "Current service", credentialState: "present" }] };
 const session: SessionStateEvent = { ...initial.session, status: { kind: "listening" }, isActive: true };
 beforeEach(() => {
   disposeStoreSnapshotStreams();
@@ -81,8 +81,7 @@ it("keeps overlay session events alive after overnight settings timeout and acce
   expect(useStore.getState().session.isActive).toBe(true);
   expect(useStore.getState().session.subtitles.previewPair).toEqual(listening.subtitles.previewPair);
   expect(sources.getSettings).toHaveBeenCalledOnce();
-  const persisted = { ...settings, fontSize: 24, subtitleDisplayMode: "bilingual" as const,
-    networkProxy: { mode: "direct" as const, url: null } };
+  const persisted = { ...settings, fontSize: 24, subtitleDisplayMode: "bilingual" as const };
   complete(persisted); await vi.advanceTimersByTimeAsync(0);
   expect(useStore.getState().settings).toEqual(persisted);
   expect(useStore.getState()).toMatchObject({ initialized: true, initializationStatus: "ready", initializationError: null, hasSettingsSnapshot: true });

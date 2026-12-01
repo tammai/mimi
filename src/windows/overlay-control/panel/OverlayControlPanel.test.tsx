@@ -12,7 +12,7 @@ import { overlayControlPanelModel } from "./overlayControlModel";
 import { sourceLanguagesForSettings } from "../../../lib/providers/providerCapabilities";
 import { profileLanguagePresetLabel } from "../../../lib/profiles/profileLanguagePreset";
 import { SUBTITLE_DISPLAY_OPTIONS } from "../../../lib/subtitles/subtitleDisplay";
-import { AUDIO3_RECOGNITION_LANGUAGE_CODES, SOURCE_LANGUAGE_DISPLAY_NAMES, TARGET_LANGUAGE_DISPLAY_NAMES, type SettingsSnapshot } from "../../../lib/types";
+import { SOURCE_LANGUAGE_DISPLAY_NAMES, TARGET_LANGUAGE_DISPLAY_NAMES, type SettingsSnapshot } from "../../../lib/types";
 
 const native = vi.hoisted(() => ({ active: false, move: vi.fn() }));
 vi.mock("../../../lib/ipc", async original => ({
@@ -40,7 +40,8 @@ beforeEach(() => {
   setStoredUiLanguage("en");
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   const settings: SettingsSnapshot = { ...useStore.getState().settings, sourceLanguage: "auto", targetLanguage: "zh", languageCapabilities: undefined,
-    profiles: [{ id: "ali", name: "Alibaba Cloud", provider: "alibabaCloud", credentialState: "present" }], activeProfileId: "ali" };
+    profiles: [{ id: "ali", name: "Speech service", provider: "xAIRealtime", xaiSpeechMode: "asrMt", textTranslation: "xAI",
+      credentialState: "present", speechCredentialState: "present", textCredentialState: "present" }], activeProfileId: "ali" };
   props = {
     settings, model: overlayControlPanelModel(settings), phase: "listening",
     status: { source: "Automatic", separator: "→", target: "Chinese" },
@@ -182,7 +183,7 @@ it("leaves the chevron usable while movement is unavailable or a display choice 
   expect(props.onDismiss).toHaveBeenCalledOnce();
 });
 
-it.each(["zh", "zh-TW", "en", "ja", "ko", "fr", "de", "ru", "th"] as const)("groups %s language, audio and subtitle controls in reading order", async (language) => {
+it.each(["vi", "en", "ja", "ko", "fr", "de", "ru", "th"] as const)("groups %s language, audio and subtitle controls in reading order", async (language) => {
   setStoredUiLanguage(language);
   await mount();
   const [languageSection, audioSection, subtitleSection] = host.querySelectorAll("section.overlay-control-section");
@@ -289,12 +290,12 @@ it("keeps recognition locked during transitions while independent display remain
   expect(host.querySelector(".overlay-control-session-action")).toBeNull();
 });
 
-it.each(["zh", "en", "ja"] as const)("offers the same full source list as settings and searches French in %s", async locale => {
+it.each(["en", "ja"] as const)("offers the same full source list as settings and searches French in %s", async locale => {
   setStoredUiLanguage(locale);
   await mount();
   await act(async () => picker(I18N.overlay.sourceLanguage).click());
   const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
-  expect(options).toHaveLength(25);
+  expect(options).toHaveLength(sourceLanguagesForSettings(props.settings).length);
   expect(options.map(option => option.textContent)).toEqual(sourceLanguagesForSettings(props.settings)
     .map(language => SOURCE_LANGUAGE_DISPLAY_NAMES[language]));
   expect(document.querySelector("input.mimi-select__search")).not.toBeNull();
@@ -309,7 +310,7 @@ it.each(["zh", "en", "ja"] as const)("offers the same full source list as settin
   expect(document.querySelector('[role="listbox"]')).toBeNull();
 });
 
-it.each(["zh", "en", "ja"] as const)("keeps Apple source choices and explicit-language help consistent in %s", async locale => {
+it.each(["en", "ja"] as const)("keeps Apple source choices and explicit-language help consistent in %s", async locale => {
   setStoredUiLanguage(locale);
   configure({ sourceLanguage: "en", targetLanguage: "original", activeProfileId: "apple",
     profiles: [{ id: "apple", name: "Apple Speech", provider: "appleSpeech", credentialState: "missing" }],
@@ -331,7 +332,7 @@ it("offers all Original-mode recognition hints including searchable Norwegian", 
   configure({ targetLanguage: "original" });
   await mount();
   await act(async () => picker(I18N.overlay.sourceLanguage).click());
-  expect(document.querySelectorAll('[role="option"]')).toHaveLength(31);
+  expect(document.querySelectorAll('[role="option"]')).toHaveLength(languageCatalogs.xAIStt.sourceLanguages.length);
   const search = document.querySelector<HTMLInputElement>("input.mimi-select__search")!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "Norwegian");
@@ -362,9 +363,9 @@ it.each(["openAICompatible", "chatMock"] as const)("searches all 31 sources with
   await mount();
   await act(async () => picker(I18N.overlay.sourceLanguage).click());
   const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
-  expect(options).toHaveLength(31);
-  expect(options.map(option => option.textContent)).toEqual(["auto" as const, ...AUDIO3_RECOGNITION_LANGUAGE_CODES]
-    .map(language => SOURCE_LANGUAGE_DISPLAY_NAMES[language]));
+  const sources = languageCatalogs.xAIStt.sourceLanguages as (keyof typeof SOURCE_LANGUAGE_DISPLAY_NAMES)[];
+  expect(options).toHaveLength(sources.length);
+  expect(options.map(option => option.textContent)).toEqual(sources.map(language => SOURCE_LANGUAGE_DISPLAY_NAMES[language]));
   const search = document.querySelector<HTMLInputElement>("input.mimi-select__search")!;
   expect(search.getAttribute("aria-label")).toBe(I18N.settings.searchLanguages);
   await act(async () => {
@@ -380,7 +381,7 @@ it.each(["openAICompatible", "chatMock"] as const)("searches all 31 sources with
 });
 
 it("uses native source choices without search for six options and ignores a stale route stamp", async () => {
-  const native = { profileId: "ali", provider: "alibabaCloud", textTranslation: "followService", targetLanguage: "zh",
+  const native = { profileId: "ali", provider: "xAIRealtime", xaiSpeechMode: "asrMt", textTranslation: "xAI", targetLanguage: "zh",
     sourceLanguages: ["auto", "ja", "en", "ko", "zh", "fr"], targetLanguages: ["original", "zh", "fr"] } as const;
   configure({ sourceLanguage: "fr", languageCapabilities: native });
   await mount();
@@ -394,7 +395,7 @@ it("uses native source choices without search for six options and ignores a stal
   configure({ languageCapabilities: { ...native, profileId: "removed" } });
   await mount();
   await act(async () => picker(I18N.overlay.sourceLanguage).click());
-  expect(document.querySelectorAll('[role="option"]')).toHaveLength(25);
+  expect(document.querySelectorAll('[role="option"]')).toHaveLength(languageCatalogs.xAIStt.sourceLanguages.length);
   expect(document.querySelector("input.mimi-select__search")).not.toBeNull();
 });
 
@@ -442,11 +443,11 @@ it("locks language changes during reconnect and offers Original only on supporte
 });
 
 it("keeps custom service-default semantics and scope visible in overlay controls", async () => {
-  configure({ targetLanguage: "original", sourceLanguage: "auto", profiles: [{ ...props.settings.profiles[0], provider: "customDashScopeASR" }] });
+  configure({ targetLanguage: "original", sourceLanguage: "auto", profiles: [{ ...props.settings.profiles[0], provider: "customOpenAIASR" }] });
   await mount();
   expect(picker(I18N.overlay.sourceLanguage).textContent).toContain(I18N.settings.recognitionServiceDefault);
   expect(host.querySelector('.recognition-language-notice')?.textContent).toBe(I18N.settings.recognitionCustomNotice);
-  expect(host.textContent).toContain(I18N.settings.recognitionDashScopeParameter);
+  expect(host.textContent).toContain(I18N.settings.recognitionOpenAIParameter);
 });
 
 
@@ -463,7 +464,7 @@ it("keeps the panel and current language after a rejected source switch and show
 
 function configureProfiles() {
   configure({ profiles: [
-    { id: "ali", name: "Alibaba Cloud", provider: "alibabaCloud", credentialState: "present" },
+    { id: "ali", name: "Speech service", provider: "xAIRealtime", xaiSpeechMode: "asrMt", textTranslation: "xAI", credentialState: "present", speechCredentialState: "present", textCredentialState: "present" },
     { id: "custom", name: "My recognition model", provider: "openAIRealtime", credentialState: "present" },
   ], activeProfileId: "ali" });
 }
@@ -478,26 +479,20 @@ function profileOption(name: string) {
   return [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(node => node.querySelector(".mimi-select__label")?.textContent === name)!;
 }
 
-it.each([
-  { credentialState: "missing", workspace: false },
-  { credentialState: "unavailable", workspace: false },
-  { credentialState: "present", workspace: true },
-] as const)("explains and blocks an unavailable profile: $credentialState, workspace=$workspace", async ({ credentialState, workspace }) => {
-  const unavailable = { id: "incomplete", name: "Incomplete service", provider: "alibabaCloud" as const, credentialState,
-    alibabaRealtimeMode: workspace ? "liveTranslate" as const : "disabled" as const, alibabaWorkspaceId: "  " };
+it.each(["missing", "unavailable"] as const)("explains and blocks an unavailable profile: %s", async credentialState => {
+  const unavailable = { id: "incomplete", name: "Incomplete service", provider: "openAIRealtime" as const, credentialState };
   configure({ profiles: [...props.settings.profiles, unavailable] });
   await mount();
   await act(async () => picker(I18N.settings.currentProfile).click());
   const option = profileOption(unavailable.name);
   expect(option.getAttribute("aria-disabled")).toBe("true");
-  expect(option.querySelector(".mimi-select__description")?.textContent).toContain(workspace ? I18N.settings.appleSpeechNeedsSetup
-    : credentialState === "missing" ? I18N.settings.credentialMissing : I18N.settings.credentialUnavailable);
+  expect(option.querySelector(".mimi-select__description")?.textContent).toContain(credentialState === "missing" ? I18N.settings.credentialMissing : I18N.settings.credentialUnavailable);
   await act(async () => option.click());
   expect(document.querySelector('[role="listbox"]')).not.toBeNull();
   await key(picker(I18N.settings.currentProfile), "End");
   await key(picker(I18N.settings.currentProfile), "Enter");
   expect(props.onSelectProfile).not.toHaveBeenCalled();
-  expect(picker(I18N.settings.currentProfile).textContent).toBe("Alibaba Cloud");
+  expect(picker(I18N.settings.currentProfile).textContent).toBe("Speech service");
 });
 
 it("keeps an invalid current profile selected and explained, then restores it after setup", async () => {
@@ -505,7 +500,7 @@ it("keeps an invalid current profile selected and explained, then restores it af
   configure({ profiles: props.settings.profiles.map(profile => profile.id === "ali" ? { ...profile, credentialState: "missing" } : profile) });
   await mount();
   await act(async () => picker(I18N.settings.currentProfile).click());
-  const current = profileOption("Alibaba Cloud");
+  const current = profileOption("Speech service");
   expect(current.getAttribute("aria-selected")).toBe("true");
   expect(current.getAttribute("aria-disabled")).toBe("true");
   expect(current.querySelector(".mimi-select__description")?.textContent).toBe(I18N.settings.credentialMissing);
@@ -516,13 +511,13 @@ it("keeps an invalid current profile selected and explained, then restores it af
   configure({ activeProfileId: "custom", profiles: props.settings.profiles.map(profile => ({ ...profile, credentialState: "present" })) });
   await mount();
   await act(async () => picker(I18N.settings.currentProfile).click());
-  expect(profileOption("Alibaba Cloud").getAttribute("aria-disabled")).not.toBe("true");
-  expect(profileOption("Alibaba Cloud").querySelector(".mimi-select__description")).toBeNull();
-  await act(async () => profileOption("Alibaba Cloud").click());
+  expect(profileOption("Speech service").getAttribute("aria-disabled")).not.toBe("true");
+  expect(profileOption("Speech service").querySelector(".mimi-select__description")).toBeNull();
+  await act(async () => profileOption("Speech service").click());
   expect(props.onSelectProfile).toHaveBeenLastCalledWith("ali");
 });
 
-it.each(["appleSpeech", "customDashScopeASR", "customOpenAIASR"] as const)(
+it.each(["appleSpeech", "customOpenAIASR"] as const)(
   "allows a %s Original preset but blocks its incomplete translated preset", async provider => {
     const original = { id: "original", name: "Recognition only", provider, credentialState: "missing" as const,
       speechCredentialState: "present" as const, textCredentialState: "missing" as const,
@@ -550,8 +545,8 @@ it.each([false, true])("switches saved profiles in the floating panel with pause
   props.isPaused = isPaused;
   await mount();
   expect(picker(I18N.settings.currentProfile).disabled).toBe(false);
-  expect(picker(I18N.settings.currentProfile).querySelector(".provider-icon")?.getAttribute("data-provider")).toBe("alibabaCloud");
-  await chooseProfile("Alibaba Cloud");
+  expect(picker(I18N.settings.currentProfile).querySelector(".provider-icon")?.getAttribute("data-provider")).toBe("xAIRealtime");
+  await chooseProfile("Speech service");
   expect(props.onSelectProfile).not.toHaveBeenCalled();
   await chooseProfile("My recognition model");
   expect(props.onSelectProfile).toHaveBeenCalledExactlyOnceWith("custom");
@@ -581,7 +576,7 @@ it("blocks profile changes during transitions, retains the saved profile on fail
   expect(displayChoices().every(choice => choice.disabled)).toBe(true);
   expect(host.querySelector('.overlay-control-picker--profile')?.getAttribute("aria-busy")).toBe("true");
   await act(async () => reject(new Error("private-profile-switch-failure")));
-  expect(picker(I18N.settings.currentProfile).textContent).toBe("Alibaba Cloud");
+  expect(picker(I18N.settings.currentProfile).textContent).toBe("Speech service");
   expect(picker(I18N.settings.currentProfile).disabled).toBe(false);
   expect(host.querySelector('[role="alert"]')?.textContent).toBe(profileErrorMessage("private-profile-switch-failure"));
   expect(host.textContent).not.toContain("private-profile-switch-failure");
@@ -607,7 +602,7 @@ it.each(["language_switch_superseded", "custom_speech_unreachable"])("keeps Orig
 
 it("keeps the persisted profile visible when its reconnect fails", async () => {
   configureProfiles();
-  const error = "audio3_error.setup.unsupported_language.UNSUPPORTED_LANGUAGE";
+  const error = "gemini_transcribe_language_unsupported";
   let reject!: (reason: string) => void;
   props.onSelectProfile = vi.fn(() => new Promise<void>((_resolve, failure) => { reject = failure; }));
   await mount();
@@ -624,9 +619,9 @@ it("keeps the persisted profile visible when its reconnect fails", async () => {
 });
 
 
-it.each(["zh", "en", "ja"] as const)("uses the expanded xAI sources and current target label in the %s floating controller", async locale => {
+it.each(["en", "ja"] as const)("uses the expanded xAI sources and current target label in the %s floating controller", async locale => {
   setStoredUiLanguage(locale);
-  configure({ sourceLanguage: "auto", targetLanguage: "pt-PT", profiles: [{ ...props.settings.profiles[0], provider: "xAIRealtime" }] });
+  configure({ sourceLanguage: "auto", targetLanguage: "pt-PT", profiles: [{ ...props.settings.profiles[0], provider: "xAIRealtime", xaiSpeechMode: "voice" }] });
   props.status = languageStatus(props.settings, null)!;
   await mount();
   expect(host.textContent).toContain(TARGET_LANGUAGE_DISPLAY_NAMES["pt-PT"]);
@@ -648,7 +643,7 @@ it("shows Gemini automatic source and an expanded target without inventing manua
   expect(host.querySelector(".overlay-control-header__collapse")?.getAttribute("aria-label")).toContain(I18N.overlay.autoDetecting);
 });
 
-it.each(["zh", "en", "ja"] as const)("offers every Gemini target beside the disabled automatic source in %s", async locale => {
+it.each(["en", "ja"] as const)("offers every Gemini target beside the disabled automatic source in %s", async locale => {
   setStoredUiLanguage(locale);
   configure({ sourceLanguage: "auto", targetLanguage: "zh", profiles: [{ ...props.settings.profiles[0], provider: "googleGeminiLive" }] });
   await mount();
@@ -686,7 +681,7 @@ it("keeps the saved target after a failed switch and permits retry without dismi
   expect(host.querySelector('[role="alert"]')).toBeNull();
 });
 
-it.each(["zh", "en", "ja"] as const)("keeps duplicate toolbar actions out of the %s configuration panel", async language => {
+it.each(["en", "ja"] as const)("keeps duplicate toolbar actions out of the %s configuration panel", async language => {
   setStoredUiLanguage(language);
   await mount();
   expect(host.querySelector(".overlay-control-session-action")).toBeNull();

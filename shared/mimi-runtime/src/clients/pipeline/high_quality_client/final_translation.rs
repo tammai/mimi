@@ -5,11 +5,11 @@
 
 use super::{
     abort_task, clear_task_if_id, next_nonzero, pipeline_log, source_draft_event,
-    translation_policy, Arc, Duration, EnqueueOutcome, FinalBoundary, HighQualityTranslationClient,
-    LiveTranslateServerEvent, MeasuredTranslation, PartialHandler, PreviewCancellationReason,
-    QwenMTClientError, TaskSlot, TranslationEvidenceIdentity, TranslationLatency,
-    TranslationLatencyKind, TranslationRecoveryReason, TranslationRequest, TranslationWorkOwner,
-    MAX_FINAL_QUEUE_DEPTH, MAX_FINAL_REQUEST_AGE, OVERLOAD_ERROR_CODE, OVERLOAD_ERROR_MESSAGE,
+    translation_policy, Duration, EnqueueOutcome, FinalBoundary, HighQualityTranslationClient,
+    MeasuredTranslation, PreviewCancellationReason, RealtimeServerEvent, TaskSlot,
+    TextTranslationError, TranslationEvidenceIdentity, TranslationLatency, TranslationLatencyKind,
+    TranslationRecoveryReason, TranslationRequest, TranslationWorkOwner, MAX_FINAL_QUEUE_DEPTH,
+    MAX_FINAL_REQUEST_AGE, OVERLOAD_ERROR_CODE, OVERLOAD_ERROR_MESSAGE,
 };
 
 impl HighQualityTranslationClient {
@@ -22,11 +22,11 @@ impl HighQualityTranslationClient {
         source_utterance_id: Option<u64>,
     ) {
         if !crate::core::models::subtitle_text_within_limit(&text) {
-            self.emit(LiveTranslateServerEvent::text_limit_error());
+            self.emit(RealtimeServerEvent::text_limit_error());
             return;
         }
         if !self.translates_audio {
-            self.emit(LiveTranslateServerEvent::SubtitleConfirmedPair {
+            self.emit(RealtimeServerEvent::SubtitleConfirmedPair {
                 utterance_id: utterance_revision,
                 source_utterance_id,
                 source: text.clone(),
@@ -173,7 +173,7 @@ impl HighQualityTranslationClient {
                 );
                 self.emit_content(
                     request.content_revision,
-                    LiveTranslateServerEvent::TranslationStarted,
+                    RealtimeServerEvent::TranslationStarted,
                 );
             }
             {
@@ -199,20 +199,12 @@ impl HighQualityTranslationClient {
             }
             // A server final can revise the preview's source. Its prior
             // translation must not remain beside the new request's source
-            // while the first streamed partial is still pending.
+            // while the final translation is still pending.
             self.emit_content(
                 request.content_revision,
-                LiveTranslateServerEvent::TranslationDraft(String::new()),
+                RealtimeServerEvent::TranslationDraft(String::new()),
             );
 
-            let events = self.events.clone();
-            let content_revision = request.content_revision;
-            let partial_handler: PartialHandler = Arc::new(move |partial| {
-                let _ = events.send_content(
-                    content_revision,
-                    LiveTranslateServerEvent::TranslationDraft(partial),
-                );
-            });
             let deadline = request.enqueued_at + MAX_FINAL_REQUEST_AGE;
             let result = if same_language {
                 Ok(MeasuredTranslation {
@@ -224,7 +216,6 @@ impl HighQualityTranslationClient {
                     &request.text,
                     request.language.as_deref(),
                     deadline,
-                    partial_handler,
                     TranslationWorkOwner::Final(worker_id),
                     TranslationEvidenceIdentity {
                         #[cfg(any(test, feature = "development-debugger"))]
@@ -275,7 +266,7 @@ impl HighQualityTranslationClient {
 
                     self.emit_content(
                         request.content_revision,
-                        LiveTranslateServerEvent::SubtitleConfirmedPair {
+                        RealtimeServerEvent::SubtitleConfirmedPair {
                             utterance_id: request.utterance_revision,
                             source_utterance_id: request.source_utterance_id,
                             source: request.text.clone(),
@@ -392,13 +383,13 @@ impl HighQualityTranslationClient {
     }
 
     pub(super) fn emit_overload_error(&self) {
-        self.emit(LiveTranslateServerEvent::Error {
+        self.emit(RealtimeServerEvent::Error {
             code: OVERLOAD_ERROR_CODE.into(),
             message: OVERLOAD_ERROR_MESSAGE.into(),
         });
     }
 
-    pub(super) fn handle_translation_failure(&self, error: &QwenMTClientError) {
+    pub(super) fn handle_translation_failure(&self, error: &TextTranslationError) {
         let code = if error.is_authentication_failure() {
             "translation_authentication_failed"
         } else if let Some(reason) = error.recovery_reason() {
@@ -408,20 +399,20 @@ impl HighQualityTranslationClient {
                     "translation_temporarily_unavailable"
                 }
             }
-        } else if matches!(error, QwenMTClientError::UnsupportedSource) {
+        } else if matches!(error, TextTranslationError::UnsupportedSource) {
             "translation_source_unsupported"
-        } else if let QwenMTClientError::Apple(label) = error {
+        } else if let TextTranslationError::Apple(label) = error {
             label
-        } else if matches!(error, QwenMTClientError::DeepL(_)) {
+        } else if matches!(error, TextTranslationError::DeepL(_)) {
             "deepl_translation_failed"
-        } else if matches!(error, QwenMTClientError::DeepLX(_)) {
+        } else if matches!(error, TextTranslationError::DeepLX(_)) {
             "deeplx_translation_failed"
-        } else if matches!(error, QwenMTClientError::OpenAICompatible(_)) {
+        } else if matches!(error, TextTranslationError::OpenAICompatible(_)) {
             "openai_compatible_translation_failed"
         } else {
             "translation_failed"
         };
-        self.emit(LiveTranslateServerEvent::Error {
+        self.emit(RealtimeServerEvent::Error {
             code: code.into(),
             message: match code {
                 "translation_rate_limited" => "translation_rate_limited".into(),
@@ -430,8 +421,10 @@ impl HighQualityTranslationClient {
                 }
                 "translation_authentication_failed" => "credential_authentication_failed".into(),
                 _ => match error {
-                    QwenMTClientError::RequestFailed { status_code, .. } if *status_code != 0 => {
-                        format!("Qwen-MT request failed with HTTP {status_code}.")
+                    TextTranslationError::RequestFailed { status_code, .. }
+                        if *status_code != 0 =>
+                    {
+                        format!("The translation request failed with HTTP {status_code}.")
                     }
                     _ => error.to_string(),
                 },
@@ -461,7 +454,7 @@ impl HighQualityTranslationClient {
                 .map(|(text, revision)| (text, language, revision, source_utterance_id))
         };
         if let Some((text, language, revision, source_utterance_id)) = pending {
-            pipeline_log!("audio3 asr fallback final length={}", text.chars().count());
+            pipeline_log!("asr fallback final length={}", text.chars().count());
             self.enqueue_final(
                 text,
                 language,

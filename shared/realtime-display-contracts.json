@@ -752,7 +752,7 @@
       ]
     },
     {
-      "id": "volcano-proven-order-keeps-newer-source-through-first-late-end",
+      "id": "ordered-source-proven-order-keeps-newer-source-through-first-late-end",
       "historyLimit": 6,
       "steps": [
         {
@@ -760,7 +760,7 @@
             "type": "apply",
             "event": {
               "type": "source_boundary",
-              "utterance_id": "volcano:B",
+              "utterance_id": "ordered:B",
               "source_order": 300
             }
           },
@@ -776,7 +776,7 @@
             "type": "apply",
             "event": {
               "type": "utterance_text",
-              "utterance_id": "volcano:B",
+              "utterance_id": "ordered:B",
               "role": "source",
               "text": "Synthetic B",
               "is_final": false
@@ -794,7 +794,7 @@
             "type": "apply",
             "event": {
               "type": "source_boundary",
-              "utterance_id": "volcano:A",
+              "utterance_id": "ordered:A",
               "source_order": 400
             }
           },
@@ -810,7 +810,7 @@
             "type": "apply",
             "event": {
               "type": "source_boundary",
-              "utterance_id": "volcano:A",
+              "utterance_id": "ordered:A",
               "source_order": 100
             }
           },
@@ -826,7 +826,7 @@
             "type": "apply",
             "event": {
               "type": "utterance_text",
-              "utterance_id": "volcano:A",
+              "utterance_id": "ordered:A",
               "role": "source",
               "text": "Synthetic A.",
               "is_final": true
@@ -844,7 +844,7 @@
             "type": "apply",
             "event": {
               "type": "identified_final_pair",
-              "utterance_id": "volcano:A",
+              "utterance_id": "ordered:A",
               "source": "Synthetic A.",
               "translation": "合成 A。"
             }
@@ -861,7 +861,7 @@
             "type": "apply",
             "event": {
               "type": "utterance_text",
-              "utterance_id": "volcano:B",
+              "utterance_id": "ordered:B",
               "role": "translation",
               "text": "合成 B",
               "is_final": false
@@ -879,7 +879,7 @@
             "type": "apply",
             "event": {
               "type": "identified_final_pair",
-              "utterance_id": "volcano:B",
+              "utterance_id": "ordered:B",
               "source": "Synthetic B.",
               "translation": "合成 B。"
             }
@@ -894,7 +894,7 @@
       ]
     },
     {
-      "id": "volcano-empty-boundary-keeps-completed-owner-without-history",
+      "id": "ordered-source-empty-boundary-keeps-completed-owner-without-history",
       "historyLimit": 0,
       "steps": [
         {
@@ -902,7 +902,7 @@
             "type": "apply",
             "event": {
               "type": "source_boundary",
-              "utterance_id": "volcano:A",
+              "utterance_id": "ordered:A",
               "source_order": 100
             }
           },
@@ -918,7 +918,7 @@
             "type": "apply",
             "event": {
               "type": "utterance_text",
-              "utterance_id": "volcano:A",
+              "utterance_id": "ordered:A",
               "role": "source",
               "text": "Synthetic A",
               "is_final": false
@@ -936,7 +936,7 @@
             "type": "apply",
             "event": {
               "type": "source_boundary",
-              "utterance_id": "volcano:B",
+              "utterance_id": "ordered:B",
               "source_order": 300
             }
           },
@@ -952,7 +952,7 @@
             "type": "apply",
             "event": {
               "type": "utterance_text",
-              "utterance_id": "volcano:A",
+              "utterance_id": "ordered:A",
               "role": "source",
               "text": "Synthetic A.",
               "is_final": true
@@ -970,7 +970,7 @@
             "type": "apply",
             "event": {
               "type": "identified_final_pair",
-              "utterance_id": "volcano:A",
+              "utterance_id": "ordered:A",
               "source": "Synthetic A.",
               "translation": "合成 A。"
             }
@@ -987,7 +987,7 @@
             "type": "apply",
             "event": {
               "type": "source_boundary",
-              "utterance_id": "volcano:C",
+              "utterance_id": "ordered:C",
               "source_order": 500
             }
           },
@@ -1003,7 +1003,7 @@
             "type": "apply",
             "event": {
               "type": "utterance_text",
-              "utterance_id": "volcano:B",
+              "utterance_id": "ordered:B",
               "role": "source",
               "text": "Synthetic B",
               "is_final": false
@@ -1021,7 +1021,7 @@
             "type": "apply",
             "event": {
               "type": "utterance_text",
-              "utterance_id": "volcano:B",
+              "utterance_id": "ordered:B",
               "role": "translation",
               "text": "合成 B",
               "is_final": false
@@ -1039,7 +1039,7 @@
             "type": "apply",
             "event": {
               "type": "identified_final_pair",
-              "utterance_id": "volcano:B",
+              "utterance_id": "ordered:B",
               "source": "Synthetic B.",
               "translation": "合成 B。"
             }
@@ -1054,7 +1054,7 @@
       ]
     },
     {
-      "id": "volcano-invalid-order-metadata-remains-restorable",
+      "id": "ordered-source-invalid-order-metadata-remains-restorable",
       "historyLimit": 0,
       "steps": [
         {
@@ -1062,7 +1062,7 @@
             "type": "apply",
             "event": {
               "type": "source_boundary",
-              "utterance_id": "volcano:zero",
+              "utterance_id": "ordered:zero",
               "source_order": 0
             }
           },
@@ -1078,7 +1078,7 @@
             "type": "apply",
             "event": {
               "type": "source_boundary",
-              "utterance_id": "volcano:A",
+              "utterance_id": "ordered:A",
               "source_order": 100
             }
           },
@@ -1094,7 +1094,7 @@
             "type": "apply",
             "event": {
               "type": "source_boundary",
-              "utterance_id": "volcano:collision",
+              "utterance_id": "ordered:collision",
               "source_order": 100
             }
           },
@@ -1110,7 +1110,7 @@
             "type": "apply",
             "event": {
               "type": "utterance_text",
-              "utterance_id": "volcano:A",
+              "utterance_id": "ordered:A",
               "role": "source",
               "text": "Synthetic A",
               "is_final": false
@@ -1128,7 +1128,7 @@
             "type": "apply",
             "event": {
               "type": "identified_final_pair",
-              "utterance_id": "volcano:A",
+              "utterance_id": "ordered:A",
               "source": "Synthetic A.",
               "translation": "合成 A。"
             }

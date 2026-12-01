@@ -612,7 +612,6 @@ def configuration(route, request, metrics, clip, private_rows=None, utterances=N
                          else "auto" if not hints else "unknown")
     actual_model = safe_label(payload.get("model"))
     case_language = language_code(route.get("sourceLanguage"))
-    model_inferred = route.get("provider") == "alibabaCloud"
     observed = []
     identities = {(item.get("source"), item.get("generation")) for item in (utterances or [])}
     for index, row in enumerate(private_rows or []):
@@ -646,8 +645,7 @@ def configuration(route, request, metrics, clip, private_rows=None, utterances=N
         language_match = ("unknown" if any(item["bodyLimited"] or item["language"] == "unknown" for item in observed)
                           else "match" if all(item["language"] == baseline_language for item in observed) else "different")
     else:
-        model_match = (("inferred_match" if actual_model == "qwen-audio-3.0-asr-flash-streaming"
-                        else "different") if model_inferred else "unknown")
+        model_match = "unknown"
         language_match = ("unknown" if "unknown" in (case_language, baseline_language)
                           else "match" if case_language == baseline_language else "different")
     return {"baseline": {"model": actual_model, "language": baseline_language,
@@ -660,7 +658,7 @@ def configuration(route, request, metrics, clip, private_rows=None, utterances=N
                      ("provider", "sourceLanguage", "targetLanguage", "translationMode", "audioInput")},
             "languageMatch": language_match, "modelMatch": model_match,
             "modelMatchBasis": ("Observed private production-encoded ASR prepared requests; server receipt is not proven."
-                                if observed else "Legacy case: Alibaba route default ASR model inferred from repository; actual ASR request unavailable."),
+                                if observed else "Actual ASR request unavailable; the route's model cannot be inferred."),
             "observedAsrRequests": observed,
             "referenceLanguage": language_code(clip.get("language")),
             "requestContextRecorded": isinstance(payload.get("input"), dict),

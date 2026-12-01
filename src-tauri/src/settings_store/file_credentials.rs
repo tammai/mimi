@@ -1,9 +1,8 @@
 //! Production credentials. Native stores are used only by one-time upgrade import.
+use super::profiles::RETIRED_PROVIDER_WIRE_VALUES;
 use super::{
     credential_account, ProfileCatalog, SecretStore, SecretStoreError, SettingsStore,
-    LEGACY_KEYCHAIN_ACCOUNT, LEGACY_KEYCHAIN_SERVICE, LEGACY_KEYCHAIN_SERVICE_V2,
-    LEGACY_KEYCHAIN_SERVICE_V3, LEGACY_MIGRATION_TOMBSTONE_ACCOUNT,
-    LEGACY_MIGRATION_TOMBSTONE_VALUE, PROFILE_CATALOG_FILE,
+    PROFILE_CATALOG_FILE,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -20,7 +19,10 @@ const MAX_BYTES: u64 = 4 * 1024 * 1024;
 struct Slot {
     service: String,
     account: String,
-    legacy_alibaba: bool,
+    /// Retired pre-catalog import marker, accepted only so documents written
+    /// by older versions remain readable. It is never acted upon.
+    #[serde(default, rename = "legacyAlibaba", skip_serializing)]
+    retired_legacy_import: bool,
 }
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -65,7 +67,7 @@ impl FileCredentialStore {
         directory: &Path,
         service: &str,
     ) -> Result<Self, SecretStoreError> {
-        let mut store = Self::for_app(directory, service, false);
+        let mut store = Self::for_app(directory, service);
         store.read_only = true;
         // Validate the existing document without creating files, repairing
         // permissions, or entering a native-store migration path.
@@ -73,23 +75,13 @@ impl FileCredentialStore {
         Ok(store)
     }
 
-    pub(super) fn for_app(directory: &Path, service: &str, import_alibaba: bool) -> Self {
+    pub(super) fn for_app(directory: &Path, service: &str) -> Self {
         let (profiles, initial_unavailable) = match fs::read(directory.join(PROFILE_CATALOG_FILE)) {
-            Ok(bytes) => match serde_json::from_slice::<ProfileCatalog>(&bytes)
-                .ok()
-                .and_then(|catalog| catalog.validated().ok())
-            {
-                Some(catalog) => (catalog.profiles, false),
-                None => (Vec::new(), true),
+            Ok(bytes) => match ProfileCatalog::from_stored(&bytes) {
+                Ok((catalog, _)) => (catalog.profiles, false),
+                Err(()) => (Vec::new(), true),
             },
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => (
-                if directory.join("preferences.json").is_file() {
-                    ProfileCatalog::legacy_alibaba().profiles
-                } else {
-                    Vec::new()
-                },
-                false,
-            ),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => (Vec::new(), false),
             Err(_) => (Vec::new(), true),
         };
         let mut slots = Vec::new();
@@ -101,16 +93,14 @@ impl FileCredentialStore {
                 slots.push(Slot {
                     service: service.into(),
                     account: credential_account(&profile),
-                    legacy_alibaba: import_alibaba && super::is_default_alibaba(&profile),
+                    retired_legacy_import: false,
                 });
             }
-            if profile.supports_text_translation_configuration() {
-                slots.push(Slot {
-                    service: service.into(),
-                    account: SettingsStore::destination_account(&profile),
-                    legacy_alibaba: false,
-                });
-            }
+            slots.push(Slot {
+                service: service.into(),
+                account: SettingsStore::destination_account(&profile),
+                retired_legacy_import: false,
+            });
         }
         let mut store = Self::new(
             directory,
@@ -237,6 +227,7 @@ impl FileCredentialStore {
         }
         let mut document: Document =
             serde_json::from_slice(&bytes).map_err(|_| SecretStoreError::Unavailable)?;
+        self.prune_retired(&mut document);
         if import_complete {
             document.pending_import.clear();
             document.pending_cleanup.clear();
@@ -297,21 +288,36 @@ impl FileCredentialStore {
             && !parts[0].is_empty()
             && !parts[1].is_empty()
             && matches!(parts[2], "api-key" | "text-translation")
-            && (!slot.legacy_alibaba || self.alibaba_destination(&slot.account))
     }
-    fn alibaba_destination(&self, account: &str) -> bool {
-        #[cfg(test)]
-        if self.legacy_service == "test.service" && account == "key" {
-            return true;
+    /// Credentials of retired providers are unusable; drop them, and any import
+    /// or cleanup work that older versions queued for them or for the retired
+    /// pre-catalog import, so the rest of the document stays readable.
+    fn prune_retired(&self, document: &mut Document) {
+        let retired_account = |account: &str| {
+            account
+                .strip_prefix("provider-profile:")
+                .and_then(|rest| rest.split(':').nth(1))
+                .is_some_and(|wire| RETIRED_PROVIDER_WIRE_VALUES.contains(&wire))
+        };
+        for entries in document.entries.values_mut() {
+            entries.retain(|account, _| !retired_account(account));
         }
-        self.legacy_service == super::PROFILE_KEYCHAIN_SERVICE
-            && account == credential_account(&super::ServiceProfile::alibaba_default())
+        document.entries.retain(|_, entries| !entries.is_empty());
+        document
+            .pending_import
+            .retain(|slot| !slot.retired_legacy_import && !retired_account(&slot.account));
+        // Unrelated cleanup entries stay so validation still fails closed;
+        // only work whose destination belonged to a retired provider (including
+        // the old pre-catalog keychain import) is discarded.
+        document
+            .pending_cleanup
+            .retain(|slot| !retired_account(&slot.destination_account));
     }
     fn valid_cleanup(&self, slot: &Cleanup, document: &Document) -> bool {
         let destination = Slot {
             service: slot.destination_service.clone(),
             account: slot.destination_account.clone(),
-            legacy_alibaba: false,
+            retired_legacy_import: false,
         };
         if !self.valid_slot(&destination)
             || !document
@@ -321,16 +327,7 @@ impl FileCredentialStore {
         {
             return false;
         }
-        (slot.service == destination.service && slot.account == destination.account)
-            || (self.alibaba_destination(&destination.account)
-                && ((slot.service == self.legacy_service
-                    && slot.account == LEGACY_MIGRATION_TOMBSTONE_ACCOUNT)
-                    || (matches!(
-                        slot.service.as_str(),
-                        LEGACY_KEYCHAIN_SERVICE
-                            | LEGACY_KEYCHAIN_SERVICE_V2
-                            | LEGACY_KEYCHAIN_SERVICE_V3
-                    ) && slot.account == LEGACY_KEYCHAIN_ACCOUNT)))
+        slot.service == destination.service && slot.account == destination.account
     }
     fn mark_complete(&self) -> Result<(), SecretStoreError> {
         #[cfg(all(test, feature = "development-debugger", target_os = "macos"))]
@@ -418,28 +415,6 @@ impl FileCredentialStore {
                 Ok(Some(value))
             };
         }
-        if !slot.legacy_alibaba {
-            return Ok(None);
-        }
-        match self
-            .legacy
-            .load(&slot.service, LEGACY_MIGRATION_TOMBSTONE_ACCOUNT)?
-        {
-            Some(value) if value == LEGACY_MIGRATION_TOMBSTONE_VALUE => return Ok(None),
-            Some(_) => return Err(SecretStoreError::Unavailable),
-            None => {}
-        }
-        for service in [
-            LEGACY_KEYCHAIN_SERVICE_V3,
-            LEGACY_KEYCHAIN_SERVICE_V2,
-            LEGACY_KEYCHAIN_SERVICE,
-        ] {
-            if let Some(value) = self.legacy.load(service, LEGACY_KEYCHAIN_ACCOUNT)? {
-                if !value.trim().is_empty() {
-                    return Ok(Some(value));
-                }
-            }
-        }
         Ok(None)
     }
 }
@@ -496,26 +471,6 @@ impl SecretStore for FileCredentialStore {
                             destination_service: slot.service.clone(),
                             destination_account: slot.account.clone(),
                         });
-                        if slot.legacy_alibaba {
-                            for service in [
-                                LEGACY_KEYCHAIN_SERVICE_V3,
-                                LEGACY_KEYCHAIN_SERVICE_V2,
-                                LEGACY_KEYCHAIN_SERVICE,
-                            ] {
-                                document.pending_cleanup.push(Cleanup {
-                                    service: service.into(),
-                                    account: LEGACY_KEYCHAIN_ACCOUNT.into(),
-                                    destination_service: slot.service.clone(),
-                                    destination_account: slot.account.clone(),
-                                });
-                            }
-                            document.pending_cleanup.push(Cleanup {
-                                service: slot.service.clone(),
-                                account: LEGACY_MIGRATION_TOMBSTONE_ACCOUNT.into(),
-                                destination_service: slot.service.clone(),
-                                destination_account: slot.account.clone(),
-                            });
-                        }
                     }
                     self.write(&document)?;
                     // Verify the durable destination before retiring OS items.

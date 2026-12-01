@@ -18,14 +18,13 @@ body:
         - macOS
         - Windows
         - Linux
-        - Android
     validations:
       required: true
   - type: input
     id: os_version
     attributes:
       label: 系统版本 / OS version
-      placeholder: 例如 macOS 15.5、Windows 11 24H2、Ubuntu 24.04 或 Android 14 / e.g. macOS 15.5, Windows 11 24H2, Ubuntu 24.04, or Android 14
+      placeholder: 例如 macOS 15.5、Windows 11 24H2 或 Ubuntu 24.04 / e.g. macOS 15.5, Windows 11 24H2, or Ubuntu 24.04
     validations:
       required: true
   - type: textarea

@@ -40,20 +40,6 @@ export function sameCaptureStatus(before: CaptureStatus | null, after: CaptureSt
 
 const copy = {
   en: SUPPLEMENTAL_EN.captureStatus_copy,
-  zh: {
-    title: "音频输入", system: "系统声音", microphone: "麦克风", output: "系统输出", device: "采集设备",
-    idle: "尚未采音", paused: "已暂停", connecting: "连接中", stopping: "停止中", error: "出错",
-    unobserved: "等待音频", sound: "收到声音", silent: "暂无声音", noData: "未收到音频",
-    systemHelp: "采集应用播放的系统声音。", microphoneHelp: "使用系统默认麦克风。",
-    silentHelp: "已收到音频数据，但暂未检测到明显声音。",
-    systemNoData: "请播放声音，并检查应用的音频输出。", microphoneNoData: "请检查系统默认麦克风及其输入音量。",
-    errorHelp: "请查看字幕窗口中的错误，然后重试。",
-    autoOutput: "跟随系统默认输出。", manualOutput: "采集手动选择的输出。", linuxOutput: "使用开始字幕时选定的输出监听。",
-    off: "已关闭", minimum: "至少保留一路开启。要更换来源，请先开启另一路。",
-    switchFailed: "音频输入未能切换，请查看字幕状态后重试。",
-    switchHelp: "切换后录音关闭，暂停状态保留。",
-    dualHelp: "双路分别识别，用量分别计算，同时开启时自动降低外放回声。仍有重复收音时可佩戴耳机。",
-  },
   ja: {
     title: "音声入力", system: "システム音声", microphone: "マイク", output: "システム出力", device: "取得デバイス",
     idle: "取得前", paused: "一時停止中", connecting: "接続中", stopping: "終了中", error: "エラー",

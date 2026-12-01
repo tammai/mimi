@@ -2,10 +2,9 @@
 //! supplied by the existing bounded pipeline, never requested on this socket.
 
 use crate::clients::transport::provider_events::ProviderEventSender;
-use crate::clients::transport::provider_network::{ProviderNetwork, ProviderNetworkError};
 use crate::core::audio::pending_pcm::PendingPcmGate;
 use crate::core::models::SourceLanguage;
-use crate::core::protocols::realtime::live_translate::LiveTranslateServerEvent;
+use crate::core::protocols::realtime::server_event::RealtimeServerEvent;
 use crate::core::protocols::recognition::custom_speech::{
     self, AudioTurnAction, PcmTurnGate, ServerEvent, TranscriptOutput, TurnSequencer,
 };
@@ -96,7 +95,6 @@ struct Inner {
 
 #[derive(Clone)]
 pub struct CustomSpeechClient {
-    network: ProviderNetwork,
     endpoint: url::Url,
     model: String,
     api_key: String,
@@ -145,17 +143,13 @@ impl Drop for ConnectAttempt {
 }
 
 impl CustomSpeechClient {
-    pub(crate) fn network_endpoint(&self) -> url::Url {
-        self.endpoint.clone()
-    }
-
     pub fn new(
         endpoint: &str,
         model: &str,
         api_key: &str,
         source: SourceLanguage,
     ) -> Result<Self, CustomSpeechClientError> {
-        let mut endpoint = custom_speech::endpoint(endpoint, ProviderKind::CustomOpenAIASR)
+        let mut endpoint = custom_speech::endpoint(endpoint)
             .map_err(|_| CustomSpeechClientError::InvalidEndpoint)?;
         endpoint
             .query_pairs_mut()
@@ -167,7 +161,6 @@ impl CustomSpeechClient {
             return Err(CustomSpeechClientError::MissingAPIKey);
         }
         Ok(Self {
-            network: ProviderNetwork::default(),
             endpoint,
             model,
             api_key: api_key.to_owned(),
@@ -246,11 +239,7 @@ impl CustomSpeechClient {
         Ok(client)
     }
 
-    pub fn set_network(&mut self, network: ProviderNetwork) -> Result<(), ProviderNetworkError> {
-        self.network = network;
-        Ok(())
-    }
-    pub fn set_audio_pending_gate(&self, _gate: PendingPcmGate) { /* Only Audio3 synthesizes idle PCM. */
+    pub fn set_audio_pending_gate(&self, _gate: PendingPcmGate) { /* This transport never synthesizes idle PCM. */
     }
 
     pub async fn set_event_sender(&self, events: ProviderEventSender) {
@@ -311,7 +300,6 @@ impl CustomSpeechClient {
             Duration::from_secs(15),
             crate::clients::transport::provider_network::websocket_with_message_limit(
                 request,
-                &self.network,
                 custom_speech::MAX_CUSTOM_SPEECH_MESSAGE_BYTES,
             ),
         )
@@ -544,7 +532,7 @@ impl CustomSpeechClient {
         };
         let _ = tokio::time::timeout(timeout, operation).await;
         let generation = self.inner.generation.load(Ordering::SeqCst);
-        self.emit(LiveTranslateServerEvent::SessionFinished, None, generation);
+        self.emit(RealtimeServerEvent::SessionFinished, None, generation);
         self.disconnect_locked().await;
     }
 
@@ -673,7 +661,7 @@ impl CustomSpeechClient {
                         let _ = setup.send(SetupState::Rejected);
                         return;
                     }
-                    self.emit(LiveTranslateServerEvent::SessionCreated, None, generation);
+                    self.emit(RealtimeServerEvent::SessionCreated, None, generation);
                     let _ = setup.send(SetupState::Ready);
                 }
                 ServerEvent::Cleared => {
@@ -796,13 +784,13 @@ impl CustomSpeechClient {
         let language =
             (self.source != SourceLanguage::Automatic).then(|| self.source.raw_value().to_owned());
         let event = if output.is_final {
-            LiveTranslateServerEvent::SourceUtteranceFinal {
+            RealtimeServerEvent::SourceUtteranceFinal {
                 utterance_id: output.sequence,
                 text: output.text,
                 language,
             }
         } else {
-            LiveTranslateServerEvent::SourceUtteranceDraft {
+            RealtimeServerEvent::SourceUtteranceDraft {
                 utterance_id: output.sequence,
                 text: output.text,
                 language,
@@ -813,7 +801,7 @@ impl CustomSpeechClient {
         })
     }
 
-    fn emit(&self, event: LiveTranslateServerEvent, revision: Option<u64>, generation: u64) {
+    fn emit(&self, event: RealtimeServerEvent, revision: Option<u64>, generation: u64) {
         if let Some(events) = self.inner.events.lock().unwrap().as_ref() {
             let _ = events.send_if(event, || {
                 self.is_current(generation)
@@ -831,7 +819,7 @@ impl CustomSpeechClient {
         *self.inner.failure_reason.lock().unwrap() = Some(error.clone());
         drop(content);
         self.emit(
-            LiveTranslateServerEvent::Error {
+            RealtimeServerEvent::Error {
                 code: error.to_string(),
                 message: error.to_string(),
             },

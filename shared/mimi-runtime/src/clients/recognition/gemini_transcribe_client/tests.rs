@@ -1,6 +1,5 @@
 use super::*;
 use crate::clients::transport::provider_events::{provider_event_channel, ProviderEventReceiver};
-use crate::core::services::network_proxy::{ProxyConfig, ProxyMode};
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
@@ -12,15 +11,6 @@ async fn fixture() -> (GeminiTranscribeClient, ProviderEventReceiver, TcpListene
     let mut client =
         GeminiTranscribeClient::new("synthetic-speech-key", SourceLanguage::English).unwrap();
     client.set_loopback_for_test(listener.local_addr().unwrap());
-    client
-        .set_network(
-            ProviderNetwork::resolve(&ProxyConfig {
-                mode: ProxyMode::Direct,
-                url: None,
-            })
-            .unwrap(),
-        )
-        .unwrap();
     let (events, receiver) = provider_event_channel();
     client.set_event_sender(events).await;
     (client, receiver, listener)
@@ -118,18 +108,18 @@ async fn binary_json_setup_and_transcripts_work_with_text_or_binary_frames() {
         client.send_audio(&[0; 3200]).await.unwrap();
         let draft = next_content(&mut receiver).await;
         assert!(
-            matches!(draft.event, LiveTranslateServerEvent::SourceUtteranceDraft { ref text, .. }
+            matches!(draft.event, RealtimeServerEvent::SourceUtteranceDraft { ref text, .. }
             if text == contract["expectedDraft"].as_str().unwrap())
         );
         client.finish(Duration::from_secs(2)).await;
         let tail = next_content(&mut receiver).await;
         assert!(
-            matches!(tail.event, LiveTranslateServerEvent::SourceUtteranceFinal { ref text, .. }
+            matches!(tail.event, RealtimeServerEvent::SourceUtteranceFinal { ref text, .. }
             if text == contract["expectedFinal"].as_str().unwrap())
         );
         assert!(matches!(
             receiver.recv().await,
-            Some(LiveTranslateServerEvent::SessionFinished)
+            Some(RealtimeServerEvent::SessionFinished)
         ));
         server.await.unwrap();
     }
@@ -166,8 +156,8 @@ async fn invalid_binary_payloads_fail_before_and_after_setup() {
                 tokio::time::timeout(Duration::from_secs(2), async {
                     loop {
                         match receiver.recv().await.unwrap() {
-                            LiveTranslateServerEvent::SessionCreated => {}
-                            LiveTranslateServerEvent::Error { code, .. } => {
+                            RealtimeServerEvent::SessionCreated => {}
+                            RealtimeServerEvent::Error { code, .. } => {
                                 assert_eq!(
                                     code,
                                     GeminiTranscribeClientError::InvalidProtocol.to_string()
@@ -269,16 +259,16 @@ async fn speech_only_handshake_streams_and_stop_preserves_authoritative_tail() {
     client.send_audio(&[0; 3200]).await.unwrap();
     let first = next_content(&mut receiver).await;
     assert!(
-        matches!(first.event, LiveTranslateServerEvent::SourceUtteranceFinal { ref text, .. } if text == "First segment.")
+        matches!(first.event, RealtimeServerEvent::SourceUtteranceFinal { ref text, .. } if text == "First segment.")
     );
     client.finish(Duration::from_secs(2)).await;
     let tail = next_content(&mut receiver).await;
     assert!(
-        matches!(tail.event, LiveTranslateServerEvent::SourceUtteranceFinal { ref text, .. } if text == "Final tail.")
+        matches!(tail.event, RealtimeServerEvent::SourceUtteranceFinal { ref text, .. } if text == "Final tail.")
     );
     assert!(matches!(
         receiver.recv().await,
-        Some(LiveTranslateServerEvent::SessionFinished)
+        Some(RealtimeServerEvent::SessionFinished)
     ));
     server.await.unwrap();
 }
@@ -305,11 +295,11 @@ async fn stop_drains_authoritative_transcription_after_turn_complete() {
     client.finish(Duration::from_secs(2)).await;
     let tail = next_content(&mut receiver).await;
     assert!(
-        matches!(tail.event, LiveTranslateServerEvent::SourceUtteranceFinal { ref text, .. } if text == "Late authoritative tail.")
+        matches!(tail.event, RealtimeServerEvent::SourceUtteranceFinal { ref text, .. } if text == "Late authoritative tail.")
     );
     assert!(matches!(
         receiver.recv().await,
-        Some(LiveTranslateServerEvent::SessionFinished)
+        Some(RealtimeServerEvent::SessionFinished)
     ));
     server.await.unwrap();
 }
@@ -349,7 +339,7 @@ async fn prior_turn_complete_cannot_finish_before_the_audio_end_signal() {
     closing.await.unwrap();
     let tail = next_content(&mut receiver).await;
     assert!(
-        matches!(tail.event, LiveTranslateServerEvent::SourceUtteranceFinal { ref text, .. } if text == "Flushed final.")
+        matches!(tail.event, RealtimeServerEvent::SourceUtteranceFinal { ref text, .. } if text == "Flushed final.")
     );
     server.await.unwrap();
 }
@@ -396,7 +386,7 @@ async fn old_marker_while_end_write_is_blocked_cannot_consume_the_drain_window()
     closing.await.unwrap();
     let tail = next_content(&mut receiver).await;
     assert!(
-        matches!(tail.event, LiveTranslateServerEvent::SourceUtteranceFinal { ref text, .. } if text == "Post-write final.")
+        matches!(tail.event, RealtimeServerEvent::SourceUtteranceFinal { ref text, .. } if text == "Post-write final.")
     );
     server.await.unwrap();
 }
@@ -446,7 +436,7 @@ async fn clear_opens_a_new_socket_and_cannot_commit_old_audio() {
     let next = next_content(&mut receiver).await;
     assert_eq!(next.content_revision, 1);
     assert!(
-        matches!(next.event, LiveTranslateServerEvent::SourceUtteranceFinal { ref text, .. } if text == "New final")
+        matches!(next.event, RealtimeServerEvent::SourceUtteranceFinal { ref text, .. } if text == "New final")
     );
     client.disconnect().await;
     server.await.unwrap();
@@ -520,7 +510,7 @@ async fn cancelled_setup_retires_receiver_before_the_next_connection() {
     client.connect("fresh").await.unwrap();
     let event = next_content(&mut receiver).await;
     assert!(
-        matches!(event.event, LiveTranslateServerEvent::SourceUtteranceFinal { ref text, .. } if text == "Fresh final")
+        matches!(event.event, RealtimeServerEvent::SourceUtteranceFinal { ref text, .. } if text == "Fresh final")
     );
     client.disconnect().await;
     server.await.unwrap();

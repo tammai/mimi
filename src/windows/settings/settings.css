@@ -38,78 +38,6 @@
   color-scheme: light;
 }
 
-.service-proxies {
-  display: grid;
-  gap: 16px;
-  margin-top: 24px;
-}
-.service-proxies > h3 {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--settings-text-muted);
-}
-.network-proxy-form {
-  display: grid;
-  gap: 10px;
-}
-
-.settings-field.network-proxy-address {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 360px);
-  align-items: center;
-  gap: 18px;
-}
-
-.settings-field.network-proxy-address > label {
-  color: var(--settings-text-muted);
-  font-size: 12.5px;
-}
-
-.network-proxy-address input {
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 12px;
-}
-
-.network-proxy-address .config-input__paste {
-  top: 1px;
-  right: 1px;
-  bottom: 1px;
-  width: 34px;
-  justify-content: center;
-  border-left: 1px solid var(--settings-border);
-  border-radius: 0 8px 8px 0;
-}
-
-.network-proxy-address .config-input__paste:hover:not(:disabled) {
-  color: var(--settings-text);
-  background: var(--settings-selection-soft);
-}
-
-.network-proxy-saving {
-  display: inline-flex;
-  margin-right: 8px;
-}
-
-.network-proxy-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-}
-
-.network-proxy-actions .settings-feedback {
-  margin: 0;
-}
-
-@media (max-width: 680px) {
-  .settings-field.network-proxy-address {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
-  }
-}
-
 .settings-console ::-webkit-scrollbar-thumb {
   background: var(--settings-border-strong);
 }
@@ -681,251 +609,12 @@
   justify-content: flex-end;
 }
 
-/* The updater is one self-contained flow inside General, using existing tokens. */
-.software-update {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 18px;
-  padding: 20px;
-  border: 1px solid var(--settings-border);
-  border-radius: 14px;
-  background: var(--settings-panel-raised);
-}
-
-.software-update__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px 18px;
-  flex-wrap: wrap;
-}
-
-.software-update__copy {
-  display: flex;
-  min-width: 0;
-  flex: 1 1 200px;
-  align-items: center;
-  gap: 12px;
-}
-
-.software-update__identity {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.software-update__identity .settings-row__label {
-  font-size: 13px;
-  font-weight: 500;
+/* Version label beside the fixed releases link; this fork has no in-app updater. */
+.app-releases__version {
+  margin-right: 10px;
   color: var(--settings-text-muted);
-  line-height: 1.45;
-}
-
-.software-update__versions {
-  display: flex;
-  min-width: 0;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-}
-
-.software-update__current,
-.software-update__target {
-  max-width: 100%;
-  color: var(--settings-text);
-  font-size: 23px;
-  font-weight: 600;
-  letter-spacing: -0.035em;
-  line-height: 1.2;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
 }
-
-.software-update__versions:has(.software-update__target) .software-update__current,
-.software-update__arrow {
-  color: var(--settings-text-faint);
-  font-size: 13px;
-  font-weight: 400;
-  letter-spacing: 0;
-}
-
-.software-update__actions {
-  display: flex;
-  max-width: 100%;
-  margin-left: auto;
-  justify-content: flex-end;
-}
-
-.software-update .software-update-button {
-  max-width: 100%;
-  white-space: normal;
-  min-height: 34px;
-  border-radius: 8px;
-  font-size: 12px;
-}
-
-.software-update .software-update-button:disabled {
-  opacity: 1;
-  color: var(--settings-text-muted);
-  background: var(--settings-selection-soft);
-  border-color: transparent;
-}
-
-.software-update .settings-button--quiet { background: var(--settings-canvas); }
-
-.software-update__status {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  color: var(--settings-text-muted);
-  font-size: 13px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-.software-update__status:empty { display: none; }
-.software-update__status:has(> .settings-sr-only:only-child) {
-  position: absolute;
-}
-.software-update__status--error .software-update__state { color: var(--settings-danger); }
-.software-update__state { display: flex; align-items: baseline; gap: 6px; }
-
-.software-update__transfer {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.software-update__metrics {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  color: var(--settings-text-muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-
-.software-update__percent {
-  margin-left: auto;
-  color: var(--settings-text);
-  font-size: 22px;
-  line-height: 1;
-  font-weight: 600;
-  letter-spacing: -0.04em;
-}
-
-.software-update__track {
-  position: relative;
-  height: 6px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--settings-border-strong);
-}
-
-.software-update__progress {
-  display: block;
-  width: 100%;
-  height: 100%;
-  appearance: none;
-  -webkit-appearance: none;
-  border: 0;
-  border-radius: inherit;
-  background: transparent;
-  color: var(--settings-text);
-  opacity: 0;
-}
-
-/* Keep native semantics, with the same visible fill across desktop WebViews. */
-.software-update__fill {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: var(--settings-text);
-  transform-origin: left;
-  transition: transform 180ms ease-out;
-}
-.software-update__activity {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 35%;
-  border-radius: inherit;
-  background: var(--settings-text);
-  animation: software-update-activity 1.5s ease-in-out infinite alternate;
-}
-@keyframes software-update-activity {
-  from { transform: translateX(0); }
-  to { transform: translateX(185.714%); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .software-update__activity { animation: none; }
-  .software-update__activity { left: 32.5%; }
-  .software-update__fill { transition: none; }
-}
-
-@media (forced-colors: active) {
-  .software-update__track {
-    forced-color-adjust: none;
-    border: 1px solid CanvasText;
-    background: Canvas;
-  }
-  .software-update__fill,
-  .software-update__activity { background: CanvasText; }
-}
-
-.software-update__details {
-  min-width: 0;
-  border-top: 1px solid var(--settings-border);
-  padding-top: 12px;
-}
-
-.software-update__release > summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  padding: 2px 0;
-  color: var(--settings-text-muted);
-  font-size: 13px;
-  cursor: pointer;
-  list-style: none;
-}
-
-.software-update__release > summary::-webkit-details-marker { display: none; }
-.software-update__release[open] > summary svg { transform: rotate(90deg); }
-.software-update__release > summary:hover { color: var(--settings-text); }
-.software-update__release > summary:focus-visible { outline: 2px solid var(--settings-text); outline-offset: 3px; border-radius: 3px; }
-
-.software-update__notes {
-  padding: 6px 0 2px;
-  color: var(--settings-text-muted);
-  font-size: 12px;
-  line-height: 1.65;
-  overflow-wrap: anywhere;
-}
-
-.software-update__notes p,
-.software-update__notes ul,
-.software-update__notes ol { margin: 0 0 10px; }
-.software-update__notes ul,
-.software-update__notes ol { padding-left: 19px; }
-.software-update__notes ul { list-style: disc; }
-.software-update__notes ol { list-style: decimal; }
-.software-update__notes li + li { margin-top: 5px; }
-.software-update__notes h3,
-.software-update__notes h4 { margin: 12px 0 5px; color: var(--settings-text); font-size: 12px; font-weight: 600; }
-.software-update__notes strong { font-weight: 600; color: var(--settings-text); }
-.software-update__notes code { font-size: 0.95em; }
-.software-update__notes pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-.software-update__release-link { margin-left: auto; }
-.software-update__release .software-update__release-link { display: flex; }
-.software-update__recovery { display: flex; justify-content: flex-end; }
 
 .settings-select-wrap {
   position: relative;
@@ -2862,25 +2551,6 @@
   flex-wrap: wrap;
   gap: 4px;
 }
-.tencent-setup-help,
-.tencent-setup-help__label,
-.tencent-setup-help__actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.tencent-setup-help {
-  flex-wrap: wrap;
-  gap: 8px 12px;
-}
-.tencent-setup-help__label {
-  font-size: 14px;
-}
-.tencent-setup-help__actions {
-  margin-inline-start: auto;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-}
 .service-stage__heading h3 {
   margin: 0;
   color: var(--settings-text);
@@ -2947,13 +2617,6 @@
   }
 }
 
-/* Explanations live on compact help controls; outcomes remain readable. */
-.network-proxy-form .settings-row__control {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-}
 .provider-picker__option-row {
   min-width: 0;
   display: grid;
@@ -3415,34 +3078,20 @@
 
 
 /* Setup actions share the input column and a consistent trailing alignment. */
-.alibaba-realtime-settings {
-  border-top: 0;
-  margin-top: 16px;
-  padding-top: 0;
-}
-.alibaba-setup-control,
 .service-setup-control {
   display: grid;
   grid-column: 2;
   min-width: 0;
   gap: 6px;
 }
-.alibaba-setup-control > .alibaba-setup-link,
-.service-setup-control > .translation-setup-link,
-.service-setup-control > .translation-setup-keyless {
+.service-setup-control > .translation-setup-link {
   justify-self: end;
 }
 @media (max-width: 700px) {
-  .service-stage .settings-field > .alibaba-setup-control,
   .service-stage .settings-field > .service-setup-control {
     grid-column: 1 / -1;
   }
 }
-.alibaba-setup-field-label {
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.alibaba-setup-link,
 .translation-setup-link {
   display: inline-flex;
   align-items: center;
@@ -3470,8 +3119,7 @@
 .service-detail__header .service-detail__quick-actions { margin: 0; }
 .service-detail__configuration { display: grid; gap: 24px; margin-top: 24px; }
 .service-detail .service-editor-module--setup { padding-top: 0; border-top: 0; }
-.service-editor-module,
-.service-detail .service-proxies {
+.service-editor-module {
   min-width: 0;
   padding: 24px 0 0;
   border-top: 1px solid var(--settings-border);
@@ -3479,8 +3127,7 @@
   display: grid;
   gap: 16px;
 }
-.service-editor-module__heading h3,
-.service-detail .service-proxies > h3 {
+.service-editor-module__heading h3 {
   margin: 0;
   color: var(--settings-text);
   font-size: 14px;
@@ -3488,7 +3135,6 @@
   line-height: 1.5;
 }
 .service-editor-module > .profile-form { margin: 0; }
-.service-editor-module .alibaba-realtime-settings { margin: 0; gap: 16px; }
 .service-editor-module .credential-panel { border-top: 0; padding-top: 0; }
 .service-editor-module .service-stages { margin: 0; gap: 24px; }
 .service-editor-module .service-stage { border-top: 0; padding-top: 0; gap: 16px; }
@@ -3502,14 +3148,10 @@
 .service-editor-module--languages .profile-language-settings { display: grid; gap: 16px; }
 .service-editor-module--management .service-detail__actions { margin: 0; }
 .service-editor-module .service-stage__field-label { gap: 6px; }
-.service-editor-module .alibaba-setup-link,
 .service-editor-module .translation-setup-link { font-size: inherit; min-height: 24px; }
-.service-editor-module .alibaba-setup-control,
 .service-editor-module .service-setup-control { gap: 8px; }
-.translation-setup-keyless { color: var(--settings-text-muted); font-size: inherit; }
 .service-editor-module .service-stage .settings-field,
 .service-editor-module .service-detail__name > .settings-field,
-.service-detail .service-proxies .settings-row,
 .service-editor-module--languages .settings-row {
   grid-template-columns: 160px minmax(0, 1fr);
   gap: 12px;
@@ -3517,20 +3159,16 @@
 @media (max-width: 700px) {
   .service-detail__header { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .service-detail__header .service-detail__quick-actions { justify-content: flex-start; }
-  .service-editor-module,
-  .service-detail .service-proxies { padding: 20px 0 0; }
+  .service-editor-module { padding: 20px 0 0; }
   .service-editor-module .service-stage .settings-field,
   .service-editor-module .service-detail__name > .settings-field,
-  .service-detail .service-proxies .settings-row,
   .service-editor-module--languages .settings-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .service-editor-module .service-stage .settings-field > .config-input-group,
   .service-editor-module .service-stage .settings-field > .settings-select-wrap,
-  .service-editor-module .service-stage .settings-field > .alibaba-setup-control,
   .service-editor-module .service-stage .settings-field > .service-setup-control { grid-column: 1 / -1; }
   .service-editor-module .service-stage__heading { gap: 8px 12px; }
 }
 
-.service-editor-module .settings-field:has(> .alibaba-setup-control) > :first-child,
 .service-editor-module .settings-field:has(> .service-setup-control) > :first-child {
   align-self: start;
   min-height: 36px;
@@ -3548,7 +3186,6 @@
 .services-home .services-toolbar { margin-bottom: 16px; }
 @media (max-width: 700px) {
   #service-profiles-panel > #audio-input { padding: 16px; }
-  .service-editor-module .settings-field:has(> .alibaba-setup-control) > :first-child,
   .service-editor-module .settings-field:has(> .service-setup-control) > :first-child { min-height: auto; }
 }
 

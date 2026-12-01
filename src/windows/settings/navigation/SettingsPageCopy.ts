@@ -1,8 +1,7 @@
 import { effectiveUiLanguage } from "../../../lib/i18n";
 
 const copy = {
-  zh: { voice: "声音与语言", models: "模型与服务", selection: "使用的配置" },
-  "zh-TW": { voice: "聲音與語言", models: "模型與服務", selection: "使用的設定" },
+  vi: { voice: "Âm thanh & Ngôn ngữ", models: "Mô hình & Dịch vụ", selection: "Cấu hình đang dùng" },
   en: { voice: "Audio & Languages", models: "Models & Services", selection: "Active configuration" },
   ja: { voice: "音声と言語", models: "モデルとサービス", selection: "使用する設定" },
   ko: { voice: "오디오 및 언어", models: "모델 및 서비스", selection: "사용할 구성" },

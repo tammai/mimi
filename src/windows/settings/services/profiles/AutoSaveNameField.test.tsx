@@ -219,7 +219,7 @@ it.each([false, true])("does not replace owned preedit with an idle external upd
   await act(() => input().dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true })));
   if (interrupted) {
     await renderOwned(owner, "first", {}, false);
-    await act(() => owner.sync([{ id: "first", name: "Newer B", provider: "alibabaCloud", credentialState: "present" }]));
+    await act(() => owner.sync([{ id: "first", name: "Newer B", provider: "openAIRealtime", credentialState: "present" }]));
   }
   await renderOwned(owner, "first", { value: "Newer B" });
   expect(input().value).toBe("Original");
@@ -302,7 +302,7 @@ it("preserves a late success until source acknowledgement and accepts the next e
   await renderOwned(owner);
   expect(input().value).toBe("Saved name");
   await renderOwned(owner, "first", {}, false);
-  await act(async () => owner.sync([{ id: "first", name: "Saved name", provider: "alibabaCloud", credentialState: "present" }]));
+  await act(async () => owner.sync([{ id: "first", name: "Saved name", provider: "openAIRealtime", credentialState: "present" }]));
   await renderOwned(owner, "first", { value: "External name" });
   expect(input().value).toBe("External name");
   expect(save).toHaveBeenCalledExactlyOnceWith("Saved name");

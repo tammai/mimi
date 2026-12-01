@@ -45,7 +45,7 @@ fn ui_export_fixture_survives_stop_and_repeated_finalization_but_resets_on_new_s
     let mut controller = TranslationSessionController::default();
     controller.archive_mut().begin(true, 1);
     controller.did_connect();
-    controller.handle(LiveTranslateServerEvent::SubtitleFinalPair {
+    controller.handle(RealtimeServerEvent::SubtitleFinalPair {
         source: "Synthetic export fixture".into(),
         language: Some("en".into()),
         translation: "合成导出示例".into(),
@@ -107,7 +107,7 @@ fn ui_export_audio_fixture_is_eight_seconds_low_amplitude_and_source_specific() 
 fn ordinary_ui_test_finalization_still_clears_synthetic_buffers() {
     let mut controller = TranslationSessionController::default();
     controller.archive_mut().begin(true, 1);
-    controller.handle(LiveTranslateServerEvent::SubtitleFinalPair {
+    controller.handle(RealtimeServerEvent::SubtitleFinalPair {
         source: "Synthetic export fixture".into(),
         language: Some("en".into()),
         translation: "合成导出示例".into(),

@@ -2,7 +2,7 @@
 //! profile/device names, paths, credentials, or subtitle content as inputs.
 use crate::core::diagnostics::latency::{TranslationLatencyKind, TranslationRecovery};
 use crate::core::models::TranslationMode;
-use crate::core::services::provider::{AlibabaRealtimeMode, ProviderKind};
+use crate::core::services::provider::ProviderKind;
 use serde::Serialize;
 use std::collections::VecDeque;
 
@@ -21,7 +21,7 @@ pub struct SupportIssue {
 pub fn issue_link(facts: DiagnosticFacts) -> SupportIssue {
     let report = render(facts);
     let body = format!("## What happened?\nPlease describe what you expected and what happened. Review this public report before submitting.\n\n## Safe diagnostics\n```json\n{report}\n```\n\nRefs #74, #75\n");
-    let mut url = url::Url::parse("https://github.com/yuxino/mimi/issues/new").unwrap();
+    let mut url = url::Url::parse("https://github.com/tammai/mimi/issues/new").unwrap();
     url.query_pairs_mut()
         .append_pair("title", "Mimi troubleshooting report")
         .append_pair("body", &body);
@@ -66,16 +66,7 @@ impl SafeFailure {
         if error.len() > 128 {
             return unknown;
         }
-        if let Some(failure) = Self::from_volcano_error(error) {
-            return failure;
-        }
         if let Some(failure) = Self::from_apple_speech_error(error) {
-            return failure;
-        }
-        if let Some(failure) = Self::from_alibaba_connection_error(error) {
-            return failure;
-        }
-        if let Some(failure) = Self::from_baidu_or_tencent_error(error) {
             return failure;
         }
         if let Some(failure) = Self::from_deeplx_error(error) {
@@ -143,52 +134,15 @@ impl SafeFailure {
             )),
             "openai_realtime_provider_error"
             | "xai_realtime_provider_error"
-            | "gemini_live_provider_error"
-            | "baidu_realtime_provider_error"
-            | "audio3_provider_error" => Some((
+            | "gemini_live_provider_error" => Some((
                 "websocket_connection",
                 "request_rejected",
                 "PROVIDER_REQUEST_REJECTED",
-            )),
-            "alibaba_realtime_idle_timeout"
-            | "The Alibaba realtime session timed out while idle." => Some((
-                "websocket_connection",
-                "timeout",
-                "ALIBABA_REALTIME_IDLE_TIMEOUT",
-            )),
-            "alibaba_realtime_service_unavailable"
-            | "The Alibaba realtime service is temporarily unavailable." => Some((
-                "websocket_connection",
-                "service_error",
-                "ALIBABA_REALTIME_SERVICE_UNAVAILABLE",
-            )),
-            "alibaba_realtime_provider_error"
-            | "The Alibaba realtime service rejected the request." => Some((
-                "websocket_connection",
-                "request_rejected",
-                "ALIBABA_REALTIME_PROVIDER_ERROR",
-            )),
-            "alibaba_realtime_response_failed" | "The Alibaba realtime response failed." => Some((
-                "text_translation",
-                "service_error",
-                "ALIBABA_REALTIME_RESPONSE_FAILED",
-            )),
-            "live_translate_unexpected_session_end"
-            | "The live translation session ended unexpectedly." => Some((
-                "websocket_connection",
-                "service_error",
-                "LIVE_TRANSLATE_UNEXPECTED_SESSION_END",
             )),
             "subtitle_text_too_large" => {
                 Some(("subtitles", "size_limit", "SUBTITLE_TEXT_TOO_LARGE"))
             }
             "transport_error" => Some(("websocket_connection", "transport", "TRANSPORT_ERROR")),
-            "baidu_unexpected_session_end"
-            | "Baidu realtime translation ended the session unexpectedly." => Some((
-                "websocket_connection",
-                "service_error",
-                "BAIDU_UNEXPECTED_SESSION_END",
-            )),
             "provider_event_backlog_overflow" => Some((
                 "provider_events",
                 "backlog",
@@ -256,105 +210,7 @@ impl SafeFailure {
             };
         }
         if error == "The selected sound output is unavailable. Stop subtitles and choose another sound source in Settings." { return Self { phase: "capture_setup", category: "device_unavailable", code: "OUTPUT_UNAVAILABLE", provider_status_code: None }; }
-        let mut parts = error.split('.');
-        if parts.next() != Some("audio3_error") {
-            return unknown;
-        }
-        let phase = match parts.next() {
-            Some("setup") => "asr_setup",
-            Some("recognition") => "asr_recognition",
-            Some("connection") => "websocket_connection",
-            _ => return unknown,
-        };
-        let category = match parts.next() {
-            Some("timeout" | "local_timeout") => "timeout",
-            Some("local_overload") => "backlog",
-            Some("authentication") => "authentication",
-            Some("request") => "request_rejected",
-            Some("unsupported_language") => "configuration",
-            Some("service") => "service_error",
-            Some("rate_limit") => "rate_limit",
-            Some("task_failed") => "unknown",
-            _ => return unknown,
-        };
-        let code = match parts.next() {
-            Some("CLIENT_ERROR") => "CLIENT_ERROR",
-            Some("UNSUPPORTED_LANGUAGE") => "UNSUPPORTED_LANGUAGE",
-            Some("LOCAL_ASR_OVERLOADED") => "LOCAL_ASR_OVERLOADED",
-            Some("LOCAL_ASR_TIMEOUT") => "LOCAL_ASR_TIMEOUT",
-            Some("SERVER_ERROR") => "SERVER_ERROR",
-            Some("INVALID_API_KEY") => "INVALID_API_KEY",
-            Some("UNAUTHORIZED") => "UNAUTHORIZED",
-            Some("REQUEST_TIMEOUT") => "REQUEST_TIMEOUT",
-            Some("THROTTLED") => "THROTTLED",
-            Some("LOCAL_TIMEOUT") => "LOCAL_TIMEOUT",
-            Some("HTTP_AUTH") => "HTTP_AUTH",
-            Some("OTHER") => "OTHER",
-            _ => return unknown,
-        };
-        if parts.next().is_some() {
-            return unknown;
-        }
-        Self {
-            phase,
-            category,
-            code,
-            provider_status_code: None,
-        }
-    }
-
-    /// Exact client-owned messages only: never copy arbitrary transport details
-    /// or infer a network/provider root cause from an unanswered health probe.
-    fn from_alibaba_connection_error(error: &str) -> Option<Self> {
-        let (phase, category, code) = match error {
-            "The live translation session is not connected." => (
-                "websocket_connection",
-                "transport",
-                "LIVE_TRANSLATE_NOT_CONNECTED",
-            ),
-            "The live translation connection stopped responding." => (
-                "websocket_connection",
-                "timeout",
-                "LIVE_TRANSLATE_HEALTH_TIMEOUT",
-            ),
-            "The live translation connection could not be established in time." => (
-                "websocket_connection",
-                "timeout",
-                "LIVE_TRANSLATE_CONNECTION_TIMEOUT",
-            ),
-            "The live translation session setup timed out." => {
-                ("setup", "timeout", "LIVE_TRANSLATE_SETUP_TIMEOUT")
-            }
-            "The live translation session setup was rejected." => {
-                ("setup", "request_rejected", "LIVE_TRANSLATE_SETUP_REJECTED")
-            }
-            "The live translation transport failed."
-            | "The live translation connection closed." => (
-                "websocket_connection",
-                "transport",
-                "LIVE_TRANSLATE_TRANSPORT_ERROR",
-            ),
-            "The speech recognition session is not connected." => {
-                ("websocket_connection", "transport", "ASR_NOT_CONNECTED")
-            }
-            "The speech recognition connection stopped responding." => {
-                ("websocket_connection", "timeout", "ASR_HEALTH_TIMEOUT")
-            }
-            "The speech recognition connection could not be established in time." => {
-                ("websocket_connection", "timeout", "ASR_CONNECTION_TIMEOUT")
-            }
-            "The speech recognition transport failed."
-            | "The speech recognition connection closed." => {
-                ("websocket_connection", "transport", "ASR_TRANSPORT_ERROR")
-            }
-            _ => return None,
-        };
-        Some(Self {
-            phase,
-            category,
-            code,
-            provider_status_code: None,
-        })
+        unknown
     }
 
     /// Preserve the observed Apple recognition boundary without retaining
@@ -412,83 +268,6 @@ impl SafeFailure {
         })
     }
 
-    /// Only locally emitted labels and canonical nonnegative protobuf int32 codes
-    /// are accepted. Never retain the provider's free-form response message.
-    fn from_volcano_error(error: &str) -> Option<Self> {
-        if let Some(status) = error.strip_prefix("volcano_provider_error.") {
-            if status.is_empty()
-                || status.len() > 10
-                || !status.bytes().all(|byte| byte.is_ascii_digit())
-                || (status.len() > 1 && status.starts_with('0'))
-            {
-                return None;
-            }
-            let status = status.parse::<u32>().ok()?;
-            if status > i32::MAX as u32 {
-                return None;
-            }
-            return Some(Self {
-                phase: "websocket_connection",
-                category: "service_error",
-                code: "VOLCANO_PROVIDER_ERROR",
-                provider_status_code: Some(i64::from(status)),
-            });
-        }
-        let (phase, category, code) = match error {
-            "volcano_provider_error" | "Volcano Engine rejected the translation session." => (
-                "websocket_connection",
-                "service_error",
-                "VOLCANO_PROVIDER_ERROR",
-            ),
-            "volcano_unexpected_session_finished"
-            | "Volcano Engine ended the translation session unexpectedly." => (
-                "websocket_connection",
-                "service_error",
-                "VOLCANO_UNEXPECTED_SESSION_FINISHED",
-            ),
-            "volcano_protocol_error" | "Volcano Engine returned an invalid response." => (
-                "websocket_connection",
-                "service_error",
-                "VOLCANO_PROTOCOL_ERROR",
-            ),
-            "volcano_session_close_failed" => {
-                ("session_close", "transport", "VOLCANO_SESSION_CLOSE_FAILED")
-            }
-            "volcano_close_timeout" | "Volcano Engine did not finish closing in time." => {
-                ("session_close", "timeout", "VOLCANO_CLOSE_TIMEOUT")
-            }
-            "The Volcano Engine connection failed." | "The Volcano Engine transport failed." => (
-                "websocket_connection",
-                "transport",
-                "VOLCANO_TRANSPORT_ERROR",
-            ),
-            "The Volcano Engine translation session is not connected." => {
-                ("websocket_connection", "transport", "VOLCANO_NOT_CONNECTED")
-            }
-            "The Volcano Engine connection stopped responding." => {
-                ("websocket_connection", "timeout", "VOLCANO_HEALTH_TIMEOUT")
-            }
-            "The Volcano Engine connection could not be established in time." => (
-                "websocket_connection",
-                "timeout",
-                "VOLCANO_CONNECTION_TIMEOUT",
-            ),
-            "Volcano Engine did not confirm the session configuration in time." => {
-                ("setup", "timeout", "VOLCANO_SETUP_TIMEOUT")
-            }
-            "Volcano Engine rejected the session configuration." => {
-                ("setup", "request_rejected", "VOLCANO_SETUP_REJECTED")
-            }
-            _ => return None,
-        };
-        Some(Self {
-            phase,
-            category,
-            code,
-            provider_status_code: None,
-        })
-    }
-
     /// These clients format typed i64 codes; accept precisely that formatting,
     /// never a prefix plus arbitrary provider text or a noncanonical number.
     fn canonical_status_code(value: &str) -> Option<i64> {
@@ -497,56 +276,6 @@ impl SafeFailure {
         }
         let status = value.parse::<i64>().ok()?;
         (status.to_string() == value).then_some(status)
-    }
-
-    fn from_baidu_or_tencent_error(error: &str) -> Option<Self> {
-        for (prefix, code) in [
-            ("baidu_provider_", "BAIDU_PROVIDER_ERROR"),
-            ("tencent_provider_", "TENCENT_PROVIDER_ERROR"),
-        ] {
-            if let Some(value) = error.strip_prefix(prefix) {
-                if let Some(status) = Self::canonical_status_code(value) {
-                    let (category, code) = if prefix == "tencent_provider_" {
-                        match status {
-                            6001 => ("configuration", "TENCENT_CONFIGURATION_REJECTED"),
-                            6002 => ("authentication", "AUTHENTICATION_FAILED"),
-                            6003 => ("configuration", "TENCENT_SERVICE_ACTIVATION_REQUIRED"),
-                            6004 | 6005 => ("configuration", "TENCENT_QUOTA_EXHAUSTED"),
-                            6006 => ("rate_limit", "TENCENT_CAPACITY_EXCEEDED"),
-                            _ => ("request_rejected", code),
-                        }
-                    } else {
-                        ("request_rejected", code)
-                    };
-                    return Some(Self {
-                        phase: "websocket_connection",
-                        category,
-                        code,
-                        provider_status_code: Some(status),
-                    });
-                }
-            }
-        }
-        let (category, code) = match error {
-            "baidu_protocol_error" | "Baidu realtime translation returned an invalid response." => {
-                ("service_error", "BAIDU_PROTOCOL_ERROR")
-            }
-            "tencent_configuration_rejected" => ("configuration", "TENCENT_CONFIGURATION_REJECTED"),
-            "tencent_service_activation_required" => {
-                ("configuration", "TENCENT_SERVICE_ACTIVATION_REQUIRED")
-            }
-            "tencent_quota_exhausted" => ("configuration", "TENCENT_QUOTA_EXHAUSTED"),
-            "tencent_capacity_exceeded" => ("rate_limit", "TENCENT_CAPACITY_EXCEEDED"),
-            "tencent_provider_rejected" => ("request_rejected", "TENCENT_PROVIDER_REJECTED"),
-            _ => return None,
-        };
-        Some(Self {
-            phase: "websocket_connection",
-            category,
-            code,
-            // A fixed Display can represent more than one numeric status.
-            provider_status_code: None,
-        })
     }
 
     fn from_deeplx_error(error: &str) -> Option<Self> {
@@ -599,12 +328,6 @@ impl SafeFailure {
         if let Some(failure) = Self::from_apple_speech_error(code) {
             return failure;
         }
-        if let Some(failure) = Self::from_volcano_error(code) {
-            return failure;
-        }
-        if let Some(failure) = Self::from_baidu_or_tencent_error(code) {
-            return failure;
-        }
         if let Some(failure) = Self::from_deeplx_error(code) {
             return failure;
         }
@@ -625,18 +348,10 @@ impl SafeFailure {
             | "provider_event_backlog_overflow"
             | "subtitle_text_too_large"
             | "transport_error"
-            | "live_translate_unexpected_session_end"
-            | "alibaba_realtime_service_unavailable"
-            | "alibaba_realtime_idle_timeout"
-            | "alibaba_realtime_provider_error"
-            | "alibaba_realtime_response_failed"
             | "gemini_live_service_unavailable"
             | "openai_realtime_provider_error"
             | "xai_realtime_provider_error"
-            | "gemini_live_provider_error"
-            | "baidu_realtime_provider_error"
-            | "audio3_provider_error"
-            | "baidu_unexpected_session_end" => Self::from_error(code),
+            | "gemini_live_provider_error" => Self::from_error(code),
             _ => Self::from_error(message),
         }
     }
@@ -807,7 +522,6 @@ pub enum Availability {
 pub struct DiagnosticFacts {
     pub provider: Option<ProviderKind>,
     pub mode: TranslationMode,
-    pub alibaba_realtime_mode: Option<AlibabaRealtimeMode>,
     pub status: DiagnosticStatus,
     pub output_selection: OutputSelection,
     pub output_availability: Availability,
@@ -830,7 +544,6 @@ impl Default for DiagnosticFacts {
         Self {
             provider: None,
             mode: TranslationMode::LowLatency,
-            alibaba_realtime_mode: None,
             status: DiagnosticStatus::Idle,
             output_selection: OutputSelection::PlatformSystemAudio,
             output_availability: Availability::Unknown,
@@ -859,7 +572,6 @@ pub fn render(facts: DiagnosticFacts) -> String {
         "provider": facts.provider,
         "credentials": { "state": "unknown", "authentication": "unknown" },
         "mode": facts.mode,
-        "alibaba_realtime_mode": facts.alibaba_realtime_mode,
         "session_status": facts.status,
         "capture": { "output_selection": facts.output_selection, "output_availability": facts.output_availability,
             "observation": facts.capture.map(|(observation, age)| serde_json::json!({ "pcm_data_recent": observation.pcm_data_recent, "sound_recent": observation.sound_recent, "observation_age_ms": age })) },

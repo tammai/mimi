@@ -6,7 +6,7 @@ use crate::core::protocols::realtime::azure_openai_realtime::{
     AzureOpenAIRealtimeEndpoint, AzureOpenAIRealtimeProtocolError,
     AzureOpenAIRealtimeRequestEncoder, AzureOpenAIRealtimeServerEvent, AzureTranslationStream,
 };
-use crate::core::protocols::realtime::live_translate::LiveTranslateServerEvent;
+use crate::core::protocols::realtime::server_event::RealtimeServerEvent;
 use crate::core::subtitles::openai_transcript_committer::OpenAITranscriptPairCommitter;
 use futures_util::{SinkExt, StreamExt};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -153,7 +153,6 @@ struct Inner {
 
 #[derive(Clone)]
 pub struct AzureOpenAIRealtimeClient {
-    network: crate::clients::transport::provider_network::ProviderNetwork,
     inner: Arc<Inner>,
     endpoint: url::Url,
     api_key: String,
@@ -163,10 +162,6 @@ pub struct AzureOpenAIRealtimeClient {
 }
 
 impl AzureOpenAIRealtimeClient {
-    pub(crate) fn network_endpoint(&self) -> url::Url {
-        self.endpoint.clone()
-    }
-
     pub fn content_revision(&self) -> u64 {
         self.events.content_revision()
     }
@@ -178,15 +173,6 @@ impl AzureOpenAIRealtimeClient {
         self.inner.translation_stream.lock().await.reset();
         self.inner.committer.lock().await.reset();
         self.events.advance_content_revision()
-    }
-
-    /// Applied before connect so ASR and translation share one immutable route.
-    pub fn set_network(
-        &mut self,
-        network: crate::clients::transport::provider_network::ProviderNetwork,
-    ) -> Result<(), crate::clients::transport::provider_network::ProviderNetworkError> {
-        self.network = network;
-        Ok(())
     }
 
     pub fn new(
@@ -230,7 +216,6 @@ impl AzureOpenAIRealtimeClient {
             return Err(AzureOpenAIRealtimeClientError::InvalidTargetLanguage);
         }
         Ok(Self {
-            network: crate::clients::transport::provider_network::ProviderNetwork::default(),
             inner: Arc::new(Inner {
                 content_lock: Mutex::new(()),
                 sink: Mutex::new(None),
@@ -280,7 +265,7 @@ impl AzureOpenAIRealtimeClient {
 
         let (socket, _) = tokio::time::timeout(
             Duration::from_secs(15),
-            crate::clients::transport::provider_network::websocket(request, &self.network),
+            crate::clients::transport::provider_network::websocket(request),
         )
         .await
         .map_err(|_| AzureOpenAIRealtimeClientError::TransportFailure)?
@@ -435,7 +420,7 @@ impl AzureOpenAIRealtimeClient {
                     && !self.inner.receive_ended.load(Ordering::SeqCst) =>
             {
                 self.emit(
-                    LiveTranslateServerEvent::Error {
+                    RealtimeServerEvent::Error {
                         code: "azure_openai_session_close_failed".into(),
                         message: GENERIC_TRANSPORT_ERROR.into(),
                     },
@@ -447,7 +432,7 @@ impl AzureOpenAIRealtimeClient {
                     && !self.inner.receive_ended.load(Ordering::SeqCst) =>
             {
                 self.emit(
-                    LiveTranslateServerEvent::Error {
+                    RealtimeServerEvent::Error {
                         code: "azure_openai_close_timeout".into(),
                         message:
                             "Azure OpenAI Realtime Translation did not finish closing in time."
@@ -533,7 +518,7 @@ impl AzureOpenAIRealtimeClient {
         .map_err(|_| AzureOpenAIRealtimeClientError::TransportFailure)
     }
 
-    fn emit(&self, event: LiveTranslateServerEvent, generation: u64) {
+    fn emit(&self, event: RealtimeServerEvent, generation: u64) {
         if self.is_current_generation(generation) {
             let _ = self.events.send(event);
         }
@@ -659,7 +644,7 @@ async fn fail_receive_loop(context: &ReceiveContext, code: &str, message: &str) 
     } else {
         emit_if_current(
             context,
-            LiveTranslateServerEvent::Error {
+            RealtimeServerEvent::Error {
                 code: code.into(),
                 message: message.into(),
             },
@@ -689,7 +674,7 @@ async fn handle_server_event(
 
     match event {
         AzureOpenAIRealtimeServerEvent::SessionCreated => {
-            emit_if_current(context, LiveTranslateServerEvent::SessionCreated);
+            emit_if_current(context, RealtimeServerEvent::SessionCreated);
         }
         AzureOpenAIRealtimeServerEvent::SessionUpdated { target_language } => {
             if target_language != context.target_language.raw_value() {
@@ -698,7 +683,7 @@ async fn handle_server_event(
                 } else {
                     emit_if_current(
                         context,
-                        LiveTranslateServerEvent::Error {
+                        RealtimeServerEvent::Error {
                             code: "azure_openai_session_configuration_mismatch".into(),
                             message: GENERIC_PROVIDER_ERROR.into(),
                         },
@@ -709,7 +694,7 @@ async fn handle_server_event(
             if *context.setup.borrow() == SetupState::Awaiting {
                 let _ = context.setup.send(SetupState::Ready);
             } else {
-                emit_if_current(context, LiveTranslateServerEvent::SessionUpdated);
+                emit_if_current(context, RealtimeServerEvent::SessionUpdated);
             }
         }
         AzureOpenAIRealtimeServerEvent::SourceTranscriptDelta { text, elapsed_ms } => {
@@ -768,7 +753,7 @@ async fn handle_server_event(
             if !context.inner.is_closing.load(Ordering::SeqCst) {
                 emit_if_current(
                     context,
-                    LiveTranslateServerEvent::Error {
+                    RealtimeServerEvent::Error {
                         code: "transport_error".into(),
                         message: GENERIC_TRANSPORT_ERROR.into(),
                     },
@@ -777,7 +762,7 @@ async fn handle_server_event(
             }
             let events = context.inner.committer.lock().await.finish();
             emit_all_if_current(context, events);
-            emit_if_current(context, LiveTranslateServerEvent::SessionFinished);
+            emit_if_current(context, RealtimeServerEvent::SessionFinished);
             context
                 .inner
                 .received_session_closed
@@ -800,7 +785,7 @@ async fn handle_server_event(
             if !is_recoverable {
                 emit_if_current(
                     context,
-                    LiveTranslateServerEvent::Error {
+                    RealtimeServerEvent::Error {
                         code: format!("azure_openai_provider_error.{code}"),
                         message: GENERIC_PROVIDER_ERROR.into(),
                     },
@@ -809,19 +794,19 @@ async fn handle_server_event(
             }
         }
         AzureOpenAIRealtimeServerEvent::Ignored { kind } => {
-            emit_if_current(context, LiveTranslateServerEvent::Ignored { kind });
+            emit_if_current(context, RealtimeServerEvent::Ignored { kind });
         }
     }
     false
 }
 
-fn emit_all_if_current(context: &ReceiveContext, events: Vec<LiveTranslateServerEvent>) {
+fn emit_all_if_current(context: &ReceiveContext, events: Vec<RealtimeServerEvent>) {
     for event in events {
         emit_if_current(context, event);
     }
 }
 
-fn emit_if_current(context: &ReceiveContext, event: LiveTranslateServerEvent) {
+fn emit_if_current(context: &ReceiveContext, event: RealtimeServerEvent) {
     if context.inner.generation.load(Ordering::SeqCst) == context.generation {
         let _ = context.events.send(event);
     }

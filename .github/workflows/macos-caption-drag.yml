@@ -32,15 +32,18 @@ jobs:
           [[ ! -e /Applications/mimi.app ]]
           assets="$RUNNER_TEMP/mimi-release"
           mkdir "$assets"
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$assets" --pattern mimi.app.tar.gz --pattern SHA256SUMS.txt
+          dmg="mimi_${TAG#v}_aarch64.dmg"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$assets" --pattern "$dmg" --pattern SHA256SUMS.txt
           cd "$assets"
-          awk '$2 == "mimi.app.tar.gz" { print; count++ } END { if (count != 1) exit 1 }' SHA256SUMS.txt > updater.sha256
-          shasum -a 256 --check updater.sha256
-          shasum -a 256 mimi.app.tar.gz
-          python3 "$GITHUB_WORKSPACE/scripts/macos/extract-macos-updater.py" mimi.app.tar.gz "$RUNNER_TEMP/mimi-extracted"
-          app="$RUNNER_TEMP/mimi-extracted/mimi.app"
+          awk -v name="$dmg" '$2 == name { print; count++ } END { if (count != 1) exit 1 }' SHA256SUMS.txt > dmg.sha256
+          shasum -a 256 --check dmg.sha256
+          mount_dir="$(mktemp -d "$RUNNER_TEMP/mimi-dmg.XXXXXX")"
+          hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mount_dir" >/dev/null
+          app="$mount_dir/mimi.app"
+          [[ -d "$app" && ! -L "$app" ]]
           [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" == "${TAG#v}" ]]
           ditto "$app" /Applications/mimi.app
+          hdiutil detach "$mount_dir" -quiet
       - name: Click and drag in the selected subtitle surface
         env:
           MIMI_TEST_DRAG_GESTURE: ${{ inputs.gesture }}

@@ -8,5 +8,5 @@ export function speechRecognitionDisplayName(profile: ServiceProfile): string {
     const name = profile.speechRecognitionName?.trim();
     if (name) return name;
   }
-  return providerDisplayName(profile.provider === "deepLX" ? "alibabaCloud" : profile.provider);
+  return providerDisplayName(profile.provider);
 }

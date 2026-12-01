@@ -8,33 +8,23 @@ import type {
 import { isChatCompletionsTranslation, isCustomSpeechProvider, isIndependentAsrProfile, textTranslationForProfile } from "./providerCapabilities";
 
 export type CredentialFieldName =
-  | "asrApiKey"
   | "token"
   | "apiKey"
   | "endpoint"
   | "model"
   | "deployment"
-  | "transcriptionDeployment"
-  | "appId"
-  | "secretId"
-  | "secretKey"
-  | "appKey";
+  | "transcriptionDeployment";
 
 export type CredentialDraft = Record<CredentialFieldName, string>;
 
 export function emptyCredentialDraft(): CredentialDraft {
   return {
-    asrApiKey: "",
     token: "",
     apiKey: "",
     endpoint: "",
     model: "",
     deployment: "",
     transcriptionDeployment: "",
-    appId: "",
-    secretId: "",
-    secretKey: "",
-    appKey: "",
   };
 }
 
@@ -45,11 +35,8 @@ export function credentialFieldsForProvider(
   switch (provider) {
     case "appleSpeech":
       return [];
-    case "customDashScopeASR":
     case "customOpenAIASR":
       return ["endpoint", "model", "apiKey"];
-    case "deepLX":
-      return ["asrApiKey", "endpoint", "token"];
     case "azureOpenAIRealtime":
       return [
         "endpoint",
@@ -57,10 +44,6 @@ export function credentialFieldsForProvider(
         "transcriptionDeployment",
         "apiKey",
       ];
-    case "tencentCloud":
-      return ["appId", "secretId", "secretKey"];
-    case "baiduTranslate":
-      return ["appId", "appKey"];
     default:
       return ["apiKey"];
   }
@@ -96,11 +79,8 @@ function buildProviderInput(provider: ServiceProvider, draft: CredentialDraft, s
   }
 
   switch (provider) {
-    case "customDashScopeASR":
     case "customOpenAIASR":
       return { kind: "customSpeech", endpoint: values.endpoint, model: values.model, apiKey: values.apiKey };
-    case "deepLX":
-      return { kind: "deepLX", asrApiKey: values.asrApiKey, endpoint: values.endpoint, token: values.token };
     case "azureOpenAIRealtime":
       return {
         kind: "azureOpenAI",
@@ -108,19 +88,6 @@ function buildProviderInput(provider: ServiceProvider, draft: CredentialDraft, s
         deployment: values.deployment,
         transcriptionDeployment: values.transcriptionDeployment,
         apiKey: values.apiKey,
-      };
-    case "tencentCloud":
-      return {
-        kind: "tencentCloud",
-        appId: values.appId,
-        secretId: values.secretId,
-        secretKey: values.secretKey,
-      };
-    case "baiduTranslate":
-      return {
-        kind: "baiduTranslate",
-        appId: values.appId,
-        appKey: values.appKey,
       };
     default:
       return { kind: "apiKey", apiKey: values.apiKey };
@@ -131,18 +98,15 @@ export const CHATMOCK_DEFAULT_ENDPOINT = "http://127.0.0.1:8000/v1";
 
 /** Independent destinations cannot read or submit a recognition key. */
 export function buildTextTranslationCredentials(profile: ServiceProfile, draft: CredentialDraft, translation: TextTranslation, clearToken = false, hasSavedDestination?: boolean): ProviderCredentialsInput | null {
-  const custom = isIndependentAsrProfile(profile);
-  if (!custom && profile.provider !== "alibabaCloud" && profile.provider !== "deepLX") return null;
-  if (!custom && !draft.apiKey.trim() && (profile.speechCredentialState ?? profile.credentialState) !== "present") return null;
+  if (!isIndependentAsrProfile(profile)) return null;
   const savedTranslation = textTranslationForProfile(profile);
-  const keepsSavedDestination = hasSavedDestination ?? ((custom ? profile.textCredentialState : profile.credentialState) === "present" && translation === savedTranslation);
+  const keepsSavedDestination = hasSavedDestination ?? (profile.textCredentialState === "present" && translation === savedTranslation);
   if (translation === "deepLX" && !draft.endpoint.trim() && !keepsSavedDestination) return null;
   if (translation === "deepL" && !draft.token.trim() && !keepsSavedDestination) return null;
   if (translation === "xAI" && !keepsSavedDestination && (!draft.token.trim() || !draft.model.trim())) return null;
   if (isChatCompletionsTranslation(translation) && !keepsSavedDestination && (!draft.endpoint.trim() || !draft.model.trim())) return null;
   return {
-    kind: "alibabaTranslation",
-    apiKey: custom ? "" : draft.apiKey.trim(),
+    kind: "textTranslation",
     textTranslation: translation,
     endpoint: translation === "deepLX" || isChatCompletionsTranslation(translation) ? draft.endpoint.trim() : "",
     token: translation === "followService" || translation === "apple" || (isChatCompletionsTranslation(translation) && clearToken) ? "" : draft.token.trim(),

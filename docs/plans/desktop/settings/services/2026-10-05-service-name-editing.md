@@ -24,7 +24,7 @@ replace a newer draft or move the caret. After blur, a clean field accepts exter
 updates even when they reuse a previous name. A successful command
 acknowledgment and the current globally accepted settings snapshot are distinct.
 
-Make the profile name optional in the metadata update command. An alias or proxy
+Make the profile name optional in the metadata update command. An alias
 patch must preserve the current configuration name at the storage boundary,
 rather than carrying a captured old name. Metadata edits never write credentials
 or change recognition/translation selection.

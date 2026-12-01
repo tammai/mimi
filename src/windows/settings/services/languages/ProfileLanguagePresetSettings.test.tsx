@@ -13,7 +13,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   setStoredUiLanguage("en");
   const settings = { ...useStore.getState().settings, sourceLanguage: "ja" as const, targetLanguage: "zh" as const };
-  const profile = { id: "saved", name: "Alibaba", provider: "alibabaCloud" as const, credentialState: "present" as const };
+  const profile = { id: "saved", name: "Custom", provider: "customOpenAIASR" as const, credentialState: "present" as const, speechCredentialState: "present" as const, textCredentialState: "present" as const, textTranslation: "openAICompatible" as const };
   props = { profile, settings: { ...settings, profiles: [profile], activeProfileId: profile.id }, disabled: false,
     onSave: vi.fn().mockImplementation(async languagePreset => ({ ...props.settings, profiles: [{ ...props.profile, languagePreset }] })) };
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
@@ -22,7 +22,7 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); se
 const render = async () => { await act(async () => root.render(<><ProfileLanguagePresetSettings {...props} /><SettingsToastRegion /></>)); };
 const button = (label: string) => [...host.querySelectorAll<HTMLButtonElement>("button")].find(node => node.textContent === label)!;
 
-it.each(["en", "zh", "ja"] as const)("remembers the current pair in one action without extra language pickers (%s)", async language => {
+it.each(["en", "ja"] as const)("remembers the current pair in one action without extra language pickers (%s)", async language => {
   setStoredUiLanguage(language);
   await render();
   expect(host.querySelector('[role="combobox"]')).toBeNull();

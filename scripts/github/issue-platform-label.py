@@ -17,7 +17,6 @@ PLATFORM_LABELS = {
     "macOS": "platform: macOS",
     "Windows": "platform: Windows",
     "Linux": "platform: Linux",
-    "Android": "platform: Android",
 }
 
 
