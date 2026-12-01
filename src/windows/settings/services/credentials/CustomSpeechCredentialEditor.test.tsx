@@ -16,7 +16,7 @@ beforeEach(() => {
   vi.mocked(profileCredentialEditorState).mockReset().mockResolvedValue({ savedFields: ["apiKey"] });
   vi.mocked(profileRevealCredential).mockReset();
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
-  props = { profile: { id: "custom", name: "Custom", provider: "customDashScopeASR", credentialState: "missing", speechCredentialState: "missing", textCredentialState: "present" }, inputId: "test", disabled: false, busy: false, feedback: null, onSave: vi.fn().mockResolvedValue(null), onRequestDelete: vi.fn(), onConfirmDelete: vi.fn(), confirmingDelete: false, onCancelDelete: vi.fn() };
+  props = { profile: { id: "custom", name: "Custom", provider: "customOpenAIASR", credentialState: "missing", speechCredentialState: "missing", textCredentialState: "present" }, inputId: "test", disabled: false, busy: false, feedback: null, onSave: vi.fn().mockResolvedValue(null), onRequestDelete: vi.fn(), onConfirmDelete: vi.fn(), confirmingDelete: false, onCancelDelete: vi.fn() };
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); setStoredUiLanguage("en"); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 async function render(next = props) { props = next; await act(async () => root.render(<CustomSpeechCredentialEditor {...props} />)); }
@@ -89,13 +89,12 @@ it("checks saved speech model changes with native key reuse and requires a key f
   expect(connectionCheck).toHaveBeenLastCalledWith(undefined);
   expect(props.onSave).not.toHaveBeenCalled();
 });
-it.each(["en", "zh", "ja"] as const)("separates stage identities and puts protocol requirements in help in %s", async language => {
+it.each(["en", "ja"] as const)("separates stage identities and puts protocol requirements in help in %s", async language => {
   setStoredUiLanguage(language); await render();
   expect([...host.querySelectorAll(".service-stage h3")].map(node => node.textContent)).toEqual([I18N.settings.speechRecognition, I18N.settings.textTranslationLabel]);
   expect(host.querySelector('[role="combobox"]')?.textContent).toBe(I18N.settings.customSpeechNoTranslation);
-  expect(host.querySelector('.service-stage .settings-help-control__description')?.textContent).toContain(I18N.settings.customSpeechRequirementsDashScope);
+  expect(host.querySelector('.service-stage .settings-help-control__description')?.textContent).toContain(I18N.settings.customSpeechRequirementsOpenAI);
   expect(host.querySelectorAll("small, .service-stage p")).toHaveLength(0);
-  expect(host.querySelector('[data-provider="alibabaCloud"]')).toBeNull();
   expect(host.querySelector('input[type="password"]')?.getAttribute("aria-describedby")).toContain("address-key");
 });
 it("saves speech alone without a translation key or synthetic defaults", async () => {
@@ -146,7 +145,7 @@ it("configures text translation using its own key while speech drafts remain unt
   await render({ ...props, profile: { ...props.profile, speechCredentialState: "present", textCredentialState: "missing", textTranslation: "openAICompatible" } });
   await change("#test-text-endpoint", "https://translation.example/v1"); await change("#test-text-model", "synthetic-text-model"); await change("#test-text-token", "synthetic-text-key");
   await submit(".service-stage--translation");
-  expect(props.onSave).toHaveBeenCalledExactlyOnceWith({ kind: "alibabaTranslation", apiKey: "", textTranslation: "openAICompatible", endpoint: "https://translation.example/v1", model: "synthetic-text-model", token: "synthetic-text-key" });
+  expect(props.onSave).toHaveBeenCalledExactlyOnceWith({ kind: "textTranslation", textTranslation: "openAICompatible", endpoint: "https://translation.example/v1", model: "synthetic-text-model", token: "synthetic-text-key" });
   expect(host.querySelector<HTMLInputElement>("#test-speech-key")!.value).toBe("");
   for (const input of host.querySelectorAll<HTMLInputElement>("input")) for (const id of (input.getAttribute("aria-describedby") ?? "").split(" ").filter(Boolean)) expect(document.getElementById(id), id).not.toBeNull();
 });
@@ -155,13 +154,13 @@ it("retains a saved speech stage even when its translation credentials are missi
   expect(host.querySelector<HTMLInputElement>("#test-speech-key")!.value).toBe("");
   expect(host.querySelector<HTMLInputElement>("#test-text-token")?.value).toBe("");
   await change("#test-text-token", "synthetic-text-key"); await submit("form.service-stages");
-  expect(props.onSave).toHaveBeenCalledExactlyOnceWith({ kind: "alibabaTranslation", apiKey: "", textTranslation: "deepL", endpoint: "", model: "", token: "synthetic-text-key" });
+  expect(props.onSave).toHaveBeenCalledExactlyOnceWith({ kind: "textTranslation", textTranslation: "deepL", endpoint: "", model: "", token: "synthetic-text-key" });
 });
 it("can save translation before recognition without submitting speech drafts", async () => {
   await render({ ...props, profile: { ...props.profile, textTranslation: "deepL", textCredentialState: "missing" } });
   await change("#test-speech-key", "synthetic-unsaved-speech-key");
   await change("#test-text-token", "synthetic-text-key"); await submit("form.service-stages");
-  expect(props.onSave).toHaveBeenCalledExactlyOnceWith({ kind: "alibabaTranslation", apiKey: "", textTranslation: "deepL", endpoint: "", model: "", token: "synthetic-text-key" });
+  expect(props.onSave).toHaveBeenCalledExactlyOnceWith({ kind: "textTranslation", textTranslation: "deepL", endpoint: "", model: "", token: "synthetic-text-key" });
   expect(host.querySelector<HTMLInputElement>("#test-speech-key")?.value).toBe("synthetic-unsaved-speech-key");
 });
 it("shows OpenAI standalone requirements and locks all forms in an active session", async () => {
@@ -194,7 +193,7 @@ it("shows saved speech address and model in editable fields and reveals its key 
   expect(props.onSave).toHaveBeenCalledExactlyOnceWith({ kind: "customSpeech", endpoint: "", model: "edited-asr-model", apiKey: "" });
 });
 
-it.each(["customDashScopeASR", "customOpenAIASR"] as const)("expands long saved %s fields without loading secrets and preserves a model edit", async provider => {
+it.each(["customOpenAIASR"] as const)("expands long saved %s fields without loading secrets and preserves a model edit", async provider => {
   const endpoint = `wss://synthetic.example/${"speech-path/".repeat(20)}inference`;
   const model = `synthetic-${"speech-model-".repeat(12)}revision`;
   vi.mocked(profileCredentialEditorState).mockResolvedValue({ savedFields: ["apiKey"], endpoint, model });

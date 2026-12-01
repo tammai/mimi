@@ -1035,8 +1035,8 @@ impl TargetLanguage {
         }
     }
 
-    /// Official service-side name; historical names remain unchanged.
-    pub fn qwen_mt_name(self) -> &'static str {
+    /// English language name used in text translation prompts (a wire asset).
+    pub fn english_name(self) -> &'static str {
         match self {
             Self::Original => "",
             Self::SimplifiedChinese => "Chinese",

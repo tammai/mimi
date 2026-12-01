@@ -10,7 +10,7 @@ import { useLanguageNormalizationToast } from "./useLanguageNormalizationToast";
 let host: HTMLDivElement, root: Root;
 let track: ReturnType<typeof useLanguageNormalizationToast>;
 const before: SettingsSnapshot = { ...useStore.getState().settings, sourceLanguage: "fr", targetLanguage: "original", languageCapabilities: undefined,
-  activeProfileId: "custom", profiles: [{ id: "custom", name: "Custom", provider: "customDashScopeASR", credentialState: "present", textTranslation: "deepL" }] };
+  activeProfileId: "custom", profiles: [{ id: "custom", name: "Custom", provider: "customOpenAIASR", credentialState: "present", textTranslation: "deepL" }] };
 const after: SettingsSnapshot = { ...before, targetLanguage: "zh", sourceLanguage: "auto" };
 function Harness({ settings }: { settings: SettingsSnapshot }) { const handler = useLanguageNormalizationToast(settings); useEffect(() => { track = handler; }, [handler]); return <SettingsToastRegion />; }
 const render = async (settings: SettingsSnapshot) => { await act(async () => root.render(<Harness settings={settings} />)); };

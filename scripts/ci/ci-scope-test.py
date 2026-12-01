@@ -32,7 +32,6 @@ class ScopeTests(unittest.TestCase):
                      "config/vite.config.ts", ".npmrc", "scripts/check.sh", ".github/workflows/ci.yml",
                      "shared/provider-copy.json", "shared/translation-contracts.json",
                      "src-tauri/tauri.conf.json", "src-tauri/icons/icon.png", "src-tauri/src/lib.rs",
-                     "android/app/src/main/res/values/provider_strings.xml",
                      "THIRD_PARTY_NOTICES.md", "LICENSE", "docs/releases/v1.5.12.md",
                      "docs/demos/english-film/response.json", "docs/demos/README.md",
                      "docs/demos/english-film/README.md", "docs/demos/english-film/response.json.md",
@@ -104,11 +103,9 @@ class ScopeTests(unittest.TestCase):
         for path in ["src-tauri/src/settings_store/mod.rs", "src-tauri/Cargo.lock", ".github/workflows/ci.yml", "scripts/ci/ci-scope.py",
                      "shared/translation-contracts.json",
                      "shared/mimi-core/src/subtitle_reducer.rs",
-                     "shared/mimi-android-jni/src/lib.rs",
-                     "scripts/shared/build-shared-core.py",
+                     "scripts/shared/check-shared-runtime.py",
                      "docs/development/debugger-evidence.md",
-                     "docs/demos/english-film/response.json",
-                     "android/app/src/main/java/app/yuxino/mimi/android/provider/NativeTextProbeClient.kt"]:
+                     "docs/demos/english-film/response.json"]:
             result = module.plan([path])
             self.assertTrue(result["frontend"])
             self.assertTrue(result["native"])

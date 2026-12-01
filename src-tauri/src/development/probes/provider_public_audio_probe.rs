@@ -1,18 +1,13 @@
 //! Opted-in public-PCM service checks. No native capture, content log or settings write.
 //! The caller verifies the archived public sample and limits execution to two processes.
 
-use crate::clients::realtime::baidu_translate_client::BaiduTranslateClientError;
-use crate::clients::realtime::tencent_cloud_client::TencentCloudClientError;
 use crate::clients::translation::translation_client::{ConnectError, TranslationClient};
 use crate::clients::transport::provider_events::provider_event_channel;
 use crate::core::diagnostics::support_diagnostics::SafeFailure;
-use crate::core::models::{SourceLanguage, TargetLanguage, TranslationMode, UtteranceRole};
-use crate::core::protocols::realtime::live_translate::LiveTranslateServerEvent as Event;
+use crate::core::models::{SourceLanguage, TargetLanguage, UtteranceRole};
+use crate::core::protocols::realtime::server_event::RealtimeServerEvent as Event;
 use crate::core::services::configuration::LiveTranslationConfiguration;
-use crate::core::services::provider::{
-    AlibabaRealtimeMode, ProfileLanguagePreset, ProviderKind, SpeechTranslationMode,
-    TextTranslation,
-};
+use crate::core::services::provider::{ProfileLanguagePreset, ProviderKind, SpeechTranslationMode};
 use crate::settings_store::{SettingsStore, DEVELOPMENT_APPLICATION_IDENTIFIER};
 use mimi_runtime::core::lifecycle::health::{
     probe_connection_health, DISCONNECT_TIMEOUT, HEALTH_CHECK_INTERVAL,
@@ -171,21 +166,8 @@ impl Observation {
     }
 
     fn fail_connection(&mut self, boundary: &'static str, error: &ConnectError, started: Instant) {
-        let provider_status = match error {
-            ConnectError::BaiduTranslate(
-                BaiduTranslateClientError::SessionSetupRejectedWithCode(code),
-            ) => Some(ProviderStatus {
-                code: "BAIDU_PROVIDER_REJECTED",
-                provider_status_code: *code,
-            }),
-            ConnectError::TencentCloud(TencentCloudClientError::ProviderRejected { code }) => {
-                Some(ProviderStatus {
-                    code: "TENCENT_PROVIDER_REJECTED",
-                    provider_status_code: *code,
-                })
-            }
-            _ => None,
-        };
+        // Only removed providers reported numeric rejection statuses.
+        let provider_status = None;
         self.fail_with_diagnostic(
             boundary,
             error.safe_code(),
@@ -247,13 +229,6 @@ fn saved_configuration(
         .ok_or("profile_unavailable")?;
     let mut route = match std::env::var("MIMI_PROVIDER_PUBLIC_TEXT_ROUTE").as_deref() {
         Err(std::env::VarError::NotPresent) => "saved",
-        Ok("deepLX")
-            if profile.provider == ProviderKind::AlibabaCloud
-                && profile.alibaba_realtime_mode == AlibabaRealtimeMode::Disabled =>
-        {
-            profile.text_translation = Some(TextTranslation::DeepLX);
-            "deepLX"
-        }
         _ => return Err("route_invalid"),
     };
     let recognition_only = match std::env::var("MIMI_PROVIDER_PUBLIC_RECOGNITION_ONLY").as_deref() {
@@ -271,12 +246,7 @@ fn saved_configuration(
     }
     if !matches!(
         profile.provider,
-        ProviderKind::AlibabaCloud
-            | ProviderKind::OpenAIRealtime
-            | ProviderKind::GoogleGeminiLive
-            | ProviderKind::BaiduTranslate
-            | ProviderKind::TencentCloud
-            | ProviderKind::VolcanoEngine
+        ProviderKind::OpenAIRealtime | ProviderKind::GoogleGeminiLive
     ) || (profile.uses_realtime_asr() && !recognition_only)
     {
         return Err("profile_outside_probe_scope");
@@ -291,7 +261,7 @@ fn saved_configuration(
     let automatic = matches!(
         profile.provider,
         ProviderKind::OpenAIRealtime | ProviderKind::GoogleGeminiLive
-    ) || profile.alibaba_realtime_mode == AlibabaRealtimeMode::LiveTranslate;
+    );
     configuration.source_language = requested_source_language(
         std::env::var("MIMI_PROVIDER_PUBLIC_SOURCE_LANGUAGE")
             .ok()
@@ -301,11 +271,8 @@ fn saved_configuration(
     configuration.target_language = if recognition_only {
         TargetLanguage::Original
     } else {
-        TargetLanguage::SimplifiedChinese
+        TargetLanguage::Vietnamese
     };
-    if profile.provider == ProviderKind::AlibabaCloud {
-        configuration.translation_mode = TranslationMode::Turbo;
-    }
     let configuration = configuration
         .validated()
         .map_err(|_| "probe_configuration_invalid")?;
@@ -365,16 +332,11 @@ fn public_pcm(sample_rate: u32, resumed: bool) -> Result<Vec<u8>, &'static str> 
 
 fn frame_duration(provider: ProviderKind) -> Duration {
     use mimi_runtime::core::protocols::realtime::{
-        baidu_translate::BaiduTranslateEndpoint, gemini_live::GeminiLiveEndpoint,
-        openai_realtime::OpenAIRealtimeEndpoint, tencent_cloud::TencentCloudEndpoint,
-        volcano_engine::VolcanoEngineEndpoint,
+        gemini_live::GeminiLiveEndpoint, openai_realtime::OpenAIRealtimeEndpoint,
     };
     Duration::from_millis(u64::from(match provider {
-        ProviderKind::BaiduTranslate => BaiduTranslateEndpoint::FRAME_DURATION_MS,
         ProviderKind::GoogleGeminiLive => GeminiLiveEndpoint::FRAME_DURATION_MS,
         ProviderKind::OpenAIRealtime => OpenAIRealtimeEndpoint::FRAME_DURATION_MS,
-        ProviderKind::TencentCloud => TencentCloudEndpoint::FRAME_DURATION_MS,
-        ProviderKind::VolcanoEngine => VolcanoEngineEndpoint::FRAME_DURATION_MS,
         _ => 100,
     }))
 }
@@ -501,7 +463,6 @@ async fn run() -> Result<(), &'static str> {
         "frame_ms":frame_time.as_millis(),"source":configuration.source_language.raw_value(),"target":configuration.target_language.raw_value(),
         "silence_input": if send_silence_pcm { "zero_pcm" } else { "no_pcm" },
         "play_once":play_once,"source_isolation_baseline":source_isolation_baseline,"phase_frames":phase_frames,
-        "alibaba_realtime_mode":configuration.alibaba_realtime_mode,
         "openai_finish_override_ms":openai_finish_override.map(|value| value.as_millis())})
     );
     match tokio::time::timeout(Duration::from_secs(30), client.connect()).await {

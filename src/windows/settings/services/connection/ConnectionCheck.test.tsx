@@ -8,7 +8,7 @@ import type { ConnectionDiagnostic } from "../../../../lib/ipc";
 import type { ProviderCredentialsInput } from "../../../../lib/types";
 import { ConnectionCheck, DraftConnectionCheck, type DraftCheckOutcome } from "./ConnectionCheck";
 let host: HTMLDivElement; let root: Root;
-beforeEach(() => { Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); setStoredUiLanguage("zh"); host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
+beforeEach(() => { Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); setStoredUiLanguage("vi"); host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
 afterEach(async () => { await act(() => root.unmount()); host.remove(); setStoredUiLanguage("en"); });
 async function render(result: ConnectionDiagnostic) {
   await act(() => root.render(<ConnectionCheck result={result} error={null} pending={false} disabled={false} onCheck={vi.fn()} />));
@@ -20,7 +20,7 @@ it("shows one short unavailable reason without a technical details section", asy
   expect(host.textContent).not.toMatch(/HTTP|Debian|授权尚未验证|测试模式/);
 });
 it("shows success only for verified service availability in all languages", async () => {
-  for (const language of ["zh", "en", "ja"] as const) {
+  for (const language of ["en", "ja"] as const) {
     setStoredUiLanguage(language);
     await render({ credential: "present", service: "available", reason: null });
     expect(host.querySelector('.settings-feedback[data-tone="success"]')?.textContent).toBe(diagnosticCopy().available);
@@ -49,7 +49,7 @@ it("checks only on explicit click and blocks repeat checks while pending", async
   await act(() => host.querySelector("button")!.click()); expect(onCheck).toHaveBeenCalledOnce();
 });
 
-it.each(["zh", "en", "ja"] as const)("shows actionable credential recovery after an untested result in %s", async language => {
+it.each(["en", "ja"] as const)("shows actionable credential recovery after an untested result in %s", async language => {
   setStoredUiLanguage(language);
   for (const reason of ["credentialsMissing", null] as const) {
     await render({ credential: "missing", service: "notTested", reason });
@@ -68,7 +68,7 @@ it("places one compact outcome before its check button and exposes an optional s
   expect(host.querySelector("small, details, summary")).toBeNull();
 });
 
-it.each(["zh", "en", "ja"] as const)("shows measured check duration with its meaning in help instead of claiming live latency in %s", async language => {
+it.each(["en", "ja"] as const)("shows measured check duration with its meaning in help instead of claiming live latency in %s", async language => {
   setStoredUiLanguage(language);
   await render({ credential: "present", service: "available", reason: null, elapsedMs: 123.4 });
   expect(host.querySelector(".connection-check__elapsed")?.textContent).toBe(`${diagnosticCopy().elapsed}: 123 ms`);
@@ -89,7 +89,7 @@ it("omits absent, invalid and unmeasured preview-mode durations", async () => {
 });
 
 it("shows distinct recovery for Linux service and access failures without reporting a saved key", async () => {
-  for (const language of ["en", "zh", "ja"] as const) {
+  for (const language of ["en", "ja"] as const) {
     setStoredUiLanguage(language);
     for (const [credential, reason] of [["serviceUnavailable", "credentialsServiceUnavailable"], ["accessDenied", "credentialsAccessDenied"], ["missing", "credentialsMissing"]] as const) {
       await act(() => root.render(<ConnectionCheck result={{ credential, service: "unavailable", reason }} error={null} pending={false} disabled={false} onCheck={vi.fn()} platform="linux" />));
@@ -101,7 +101,7 @@ it("shows distinct recovery for Linux service and access failures without report
 });
 
 const syntheticDraft: ProviderCredentialsInput = {
-  kind: "alibabaTranslation", apiKey: "", textTranslation: "openAICompatible",
+  kind: "textTranslation", textTranslation: "openAICompatible",
   endpoint: "https://synthetic.example/v1", token: "synthetic-private-token", model: "synthetic-model",
 };
 const available: ConnectionDiagnostic = { credential: "present", service: "available", reason: null, elapsedMs: 42 };

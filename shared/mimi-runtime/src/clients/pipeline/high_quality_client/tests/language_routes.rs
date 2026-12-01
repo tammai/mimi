@@ -48,7 +48,7 @@ async fn apple_final_uses_reported_source_before_deciding_passthrough() {
             kind: TranslationLatencyKind::Request,
         });
         client
-            .handle_asr_event(LiveTranslateServerEvent::SourceFinal {
+            .handle_asr_event(RealtimeServerEvent::SourceFinal {
                 text: "Synthetic source final.".into(),
                 language: reported.map(str::to_owned),
             })
@@ -56,10 +56,10 @@ async fn apple_final_uses_reported_source_before_deciding_passthrough() {
         let translation = tokio::time::timeout(Duration::from_secs(1), async {
             loop {
                 match events.recv().await.unwrap() {
-                    LiveTranslateServerEvent::SubtitleConfirmedPair { translation, .. } => {
+                    RealtimeServerEvent::SubtitleConfirmedPair { translation, .. } => {
                         break translation;
                     }
-                    LiveTranslateServerEvent::Error { code, .. } => panic!("{code}"),
+                    RealtimeServerEvent::Error { code, .. } => panic!("{code}"),
                     _ => {}
                 }
             }
@@ -128,7 +128,7 @@ async fn explicit_cloud_text_source_is_not_replaced_by_recognizer_report() {
     )
     .unwrap();
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceFinal {
+        .handle_asr_event(RealtimeServerEvent::SourceFinal {
             text: "Synthetic explicit-source final.".into(),
             language: Some("fr".into()),
         })
@@ -136,11 +136,11 @@ async fn explicit_cloud_text_source_is_not_replaced_by_recognizer_report() {
     tokio::time::timeout(Duration::from_secs(2), async {
         loop {
             match events.recv().await.unwrap() {
-                LiveTranslateServerEvent::SubtitleConfirmedPair { translation, .. } => {
+                RealtimeServerEvent::SubtitleConfirmedPair { translation, .. } => {
                     assert_eq!(translation, "Synthetic translation");
                     break;
                 }
-                LiveTranslateServerEvent::Error { code, .. } => panic!("{code}"),
+                RealtimeServerEvent::Error { code, .. } => panic!("{code}"),
                 _ => {}
             }
         }
@@ -162,7 +162,7 @@ async fn apple_unknown_report_cannot_fall_back_to_same_language_passthrough() {
     )
     .unwrap();
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceFinal {
+        .handle_asr_event(RealtimeServerEvent::SourceFinal {
             text: "Synthetic unknown-language final.".into(),
             language: Some("unknown-report".into()),
         })
@@ -170,11 +170,11 @@ async fn apple_unknown_report_cannot_fall_back_to_same_language_passthrough() {
     tokio::time::timeout(Duration::from_secs(1), async {
         loop {
             match events.recv().await.unwrap() {
-                LiveTranslateServerEvent::Error { code, .. } => {
+                RealtimeServerEvent::Error { code, .. } => {
                     assert_eq!(code, "translation_source_unsupported");
                     break;
                 }
-                LiveTranslateServerEvent::SubtitleConfirmedPair { .. } => {
+                RealtimeServerEvent::SubtitleConfirmedPair { .. } => {
                     panic!("unknown source must not be committed as translated")
                 }
                 _ => {}
@@ -190,13 +190,13 @@ async fn apple_unknown_report_cannot_fall_back_to_same_language_passthrough() {
 async fn same_language_draft_cancels_a_cross_language_preview_and_rejects_its_late_events() {
     let (client, mut events) = test_client(TargetLanguage::Japanese, 20);
     let old_id = client.advance_preview_epoch();
-    let old_partial = client.preview_partial_handler(old_id);
+    let old_partial = client.late_preview_emitter(old_id);
     client.state.lock().await.preview_task = Some(TaskSlot {
         id: old_id,
         handle: tokio::spawn(std::future::pending()),
     });
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceDraft {
             text: "同じ言語のプレビュー。".into(),
             language: Some("ja".into()),
         })
@@ -204,42 +204,42 @@ async fn same_language_draft_cancels_a_cross_language_preview_and_rejects_its_la
     old_partial("obsolete translation".into());
     client.emit_preview(
         old_id,
-        LiveTranslateServerEvent::SourceDraft {
+        RealtimeServerEvent::SourceDraft {
             text: "obsolete source".into(),
             language: Some("en".into()),
         },
     );
     assert_eq!(
         events.try_recv(),
-        Ok(LiveTranslateServerEvent::SourceDraft {
+        Ok(RealtimeServerEvent::SourceDraft {
             text: "同じ言語のプレビュー。".into(),
             language: Some("ja".into()),
         })
     );
     assert_eq!(
         events.try_recv(),
-        Ok(LiveTranslateServerEvent::TranslationDraft(
+        Ok(RealtimeServerEvent::TranslationDraft(
             "同じ言語のプレビュー。".into()
         ))
     );
     assert!(events.try_recv().is_err());
     assert!(client.state.lock().await.preview_task.is_none());
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceDraft {
             text: "An unknown-language preview.".into(),
             language: None,
         })
         .await;
     assert_eq!(
         events.try_recv(),
-        Ok(LiveTranslateServerEvent::SourceDraft {
+        Ok(RealtimeServerEvent::SourceDraft {
             text: "An unknown-language preview.".into(),
             language: None,
         })
     );
     assert_eq!(
         events.try_recv(),
-        Ok(LiveTranslateServerEvent::TranslationDraft(String::new()))
+        Ok(RealtimeServerEvent::TranslationDraft(String::new()))
     );
     let inner = client.state.lock().await;
     assert!(inner.draft_stability_task.is_some());
@@ -292,7 +292,7 @@ async fn mixed_language_finals_keep_order_and_unknown_language_still_requests_tr
     )
     .unwrap();
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceFinal {
+        .handle_asr_event(RealtimeServerEvent::SourceFinal {
             text: "First English line.".into(),
             language: Some("en".into()),
         })
@@ -306,7 +306,7 @@ async fn mixed_language_finals_keep_order_and_unknown_language_still_requests_tr
         ("Unknown language line.", None),
     ] {
         client
-            .handle_asr_event(LiveTranslateServerEvent::SourceFinal {
+            .handle_asr_event(RealtimeServerEvent::SourceFinal {
                 text: text.into(),
                 language: language.map(str::to_string),
             })
@@ -315,8 +315,8 @@ async fn mixed_language_finals_keep_order_and_unknown_language_still_requests_tr
     let mut started = 0;
     while let Ok(event) = events.try_recv() {
         match event {
-            LiveTranslateServerEvent::TranslationStarted => started += 1,
-            LiveTranslateServerEvent::SubtitleConfirmedPair { .. } => {
+            RealtimeServerEvent::TranslationStarted => started += 1,
+            RealtimeServerEvent::SubtitleConfirmedPair { .. } => {
                 panic!("later finals must wait for the active final")
             }
             _ => {}
@@ -327,8 +327,8 @@ async fn mixed_language_finals_keep_order_and_unknown_language_still_requests_tr
     tokio::time::timeout(Duration::from_secs(2), async {
         while pairs.len() < 3 {
             match events.recv().await.unwrap() {
-                LiveTranslateServerEvent::TranslationStarted => started += 1,
-                LiveTranslateServerEvent::SubtitleConfirmedPair {
+                RealtimeServerEvent::TranslationStarted => started += 1,
+                RealtimeServerEvent::SubtitleConfirmedPair {
                     source,
                     translation,
                     ..
@@ -377,7 +377,7 @@ async fn a_deferred_same_language_preview_and_finish_use_no_text_request() {
         handle: tokio::spawn(std::future::pending()),
     });
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceDraft {
             text: "An unfinished synthetic line".into(),
             language: Some("en".into()),
         })
@@ -396,11 +396,11 @@ async fn a_deferred_same_language_preview_and_finish_use_no_text_request() {
         .handle_draft_timer(DraftTimerKind::Stable, timer_id, revision)
         .await;
     for expected in [
-        LiveTranslateServerEvent::SourceDraft {
+        RealtimeServerEvent::SourceDraft {
             text: "An unfinished synthetic line".into(),
             language: Some("en".into()),
         },
-        LiveTranslateServerEvent::TranslationDraft("An unfinished synthetic line".into()),
+        RealtimeServerEvent::TranslationDraft("An unfinished synthetic line".into()),
     ] {
         assert_eq!(
             tokio::time::timeout(Duration::from_secs(1), events.recv())
@@ -415,7 +415,7 @@ async fn a_deferred_same_language_preview_and_finish_use_no_text_request() {
         tokio::time::timeout(Duration::from_secs(1), events.recv())
             .await
             .unwrap(),
-        Some(LiveTranslateServerEvent::SubtitleConfirmedPair {
+        Some(RealtimeServerEvent::SubtitleConfirmedPair {
             source_utterance_id: None,
             utterance_id: 1,
             source: "An unfinished synthetic line".into(),
@@ -463,7 +463,7 @@ async fn same_language_drafts_and_finals_skip_http_and_clear_request_latency() {
         });
         for text in ["Synthetic", "Synthetic unchanged line."] {
             client
-                .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+                .handle_asr_event(RealtimeServerEvent::SourceDraft {
                     text: text.into(),
                     language: Some(language.into()),
                 })
@@ -471,14 +471,14 @@ async fn same_language_drafts_and_finals_skip_http_and_clear_request_latency() {
         }
         assert_eq!(
             events.try_recv(),
-            Ok(LiveTranslateServerEvent::SourceDraft {
+            Ok(RealtimeServerEvent::SourceDraft {
                 text: "Synthetic unchanged line.".into(),
                 language: Some(language.into()),
             })
         );
         assert_eq!(
             events.try_recv(),
-            Ok(LiveTranslateServerEvent::TranslationDraft(
+            Ok(RealtimeServerEvent::TranslationDraft(
                 "Synthetic unchanged line.".into()
             ))
         );
@@ -490,7 +490,7 @@ async fn same_language_drafts_and_finals_skip_http_and_clear_request_latency() {
             assert!(inner.draft_stability_task.is_none());
             assert!(inner.draft_maximum_wait_task.is_none());
         }
-        let final_event = LiveTranslateServerEvent::SourceFinal {
+        let final_event = RealtimeServerEvent::SourceFinal {
             text: "Synthetic unchanged line.".into(),
             language: Some(language.into()),
         };
@@ -499,7 +499,7 @@ async fn same_language_drafts_and_finals_skip_http_and_clear_request_latency() {
             tokio::time::timeout(Duration::from_secs(1), events.recv())
                 .await
                 .unwrap(),
-            Some(LiveTranslateServerEvent::SubtitleConfirmedPair {
+            Some(RealtimeServerEvent::SubtitleConfirmedPair {
                 source_utterance_id: None,
                 utterance_id: 1,
                 source: "Synthetic unchanged line.".into(),

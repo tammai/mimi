@@ -46,7 +46,7 @@ use crate::core::diagnostics::latency::{
 };
 use crate::core::lifecycle::session::{TranslationSessionController, TranslationSessionState};
 use crate::core::models::{SessionStatus, SourceLanguage, TranslationMode, UtteranceRole};
-use crate::core::protocols::realtime::live_translate::LiveTranslateServerEvent;
+use crate::core::protocols::realtime::server_event::RealtimeServerEvent;
 use crate::core::services::configuration::LiveTranslationConfiguration;
 use crate::core::services::provider::ProviderKind;
 use crate::session_history::SessionHistory;

@@ -117,7 +117,7 @@ async fn stop_publication_waits_until_the_last_accepted_tail_is_published() {
         &controller.lock().unwrap().state,
     )]));
     assert!(published.lock().unwrap()[0].subtitles.history.is_empty());
-    let tail = LiveTranslateServerEvent::SubtitleConfirmedPair {
+    let tail = RealtimeServerEvent::SubtitleConfirmedPair {
         source_utterance_id: Some(7),
         utterance_id: 1,
         source: "Synthetic stop tail".into(),

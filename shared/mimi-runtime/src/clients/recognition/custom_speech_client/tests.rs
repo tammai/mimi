@@ -253,10 +253,10 @@ async fn next_final(receiver: &mut ProviderEventReceiver) -> (u64, String) {
     tokio::time::timeout(Duration::from_secs(2), async {
         loop {
             match receiver.recv().await.unwrap() {
-                LiveTranslateServerEvent::SourceUtteranceFinal {
+                RealtimeServerEvent::SourceUtteranceFinal {
                     utterance_id, text, ..
                 } => return (utterance_id, text),
-                LiveTranslateServerEvent::Error { code, .. } => {
+                RealtimeServerEvent::Error { code, .. } => {
                     panic!("Synthetic ASR failed: {code}")
                 }
                 _ => {}
@@ -306,7 +306,7 @@ async fn probe_waits_for_real_setup_ack_and_sends_no_pcm() {
     client.connect_for_probe("synthetic-probe").await.unwrap();
     assert!(matches!(
         receiver.recv().await,
-        Some(LiveTranslateServerEvent::SessionCreated)
+        Some(RealtimeServerEvent::SessionCreated)
     ));
     client.disconnect().await;
     server.await.unwrap();
@@ -328,7 +328,7 @@ async fn authentication_error_frames_preserve_fixed_diagnostic_classification() 
     );
     assert_eq!(
         receiver.recv().await,
-        Some(LiveTranslateServerEvent::Error {
+        Some(RealtimeServerEvent::Error {
             code: "custom_speech_authentication_failed".into(),
             message: "custom_speech_authentication_failed".into()
         })
@@ -391,7 +391,7 @@ async fn socket_creation_alone_does_not_pass_setup_and_provider_body_is_not_reta
     );
     assert_eq!(
         receiver.recv().await,
-        Some(LiveTranslateServerEvent::Error {
+        Some(RealtimeServerEvent::Error {
             code: "custom_speech_session_rejected".into(),
             message: "custom_speech_session_rejected".into()
         })
@@ -475,7 +475,7 @@ async fn stop_flushes_short_voiced_tail_and_waits_for_final_before_finished() {
     );
     assert_eq!(
         receiver.recv().await,
-        Some(LiveTranslateServerEvent::SessionFinished)
+        Some(RealtimeServerEvent::SessionFinished)
     );
     server.await.unwrap();
 }
@@ -508,7 +508,7 @@ async fn stop_cannot_overtake_a_retired_completion_before_publication() {
         client.connect("synthetic-publication-race").await.unwrap();
         assert_eq!(
             receiver.recv().await,
-            Some(LiveTranslateServerEvent::SessionCreated)
+            Some(RealtimeServerEvent::SessionCreated)
         );
         client.send_audio(&voice_then_silence()).await.unwrap();
         complete_tx.send(()).unwrap();
@@ -534,7 +534,7 @@ async fn stop_cannot_overtake_a_retired_completion_before_publication() {
         assert_eq!(premature, None, "finish overtook completion {text:?}");
         assert_eq!(
             receiver.recv().await,
-            Some(LiveTranslateServerEvent::SourceUtteranceFinal {
+            Some(RealtimeServerEvent::SourceUtteranceFinal {
                 utterance_id: 1,
                 text: text.into(),
                 language: Some("en".into()),
@@ -542,7 +542,7 @@ async fn stop_cannot_overtake_a_retired_completion_before_publication() {
         );
         assert_eq!(
             receiver.recv().await,
-            Some(LiveTranslateServerEvent::SessionFinished)
+            Some(RealtimeServerEvent::SessionFinished)
         );
     }
 }
@@ -614,7 +614,7 @@ async fn idle_capture_gap_commits_and_stop_deadline_cancels_missing_final() {
     assert!(client.inner.content.lock().unwrap().turns.is_empty());
     while !matches!(
         receiver.recv().await,
-        Some(LiveTranslateServerEvent::SessionFinished)
+        Some(RealtimeServerEvent::SessionFinished)
     ) {}
     server.await.unwrap();
 }
@@ -636,7 +636,7 @@ async fn malformed_protocol_and_stale_generations_fail_without_content_or_body()
     malformed_tx.send(()).unwrap();
     let error = tokio::time::timeout(Duration::from_secs(1), async {
         loop {
-            if let Some(LiveTranslateServerEvent::Error { code, message }) = receiver.recv().await {
+            if let Some(RealtimeServerEvent::Error { code, message }) = receiver.recv().await {
                 return (code, message);
             }
         }
@@ -652,7 +652,7 @@ async fn malformed_protocol_and_stale_generations_fail_without_content_or_body()
     );
     client.disconnect().await;
     client.emit(
-        LiveTranslateServerEvent::SourceUtteranceFinal {
+        RealtimeServerEvent::SourceUtteranceFinal {
             utterance_id: 99,
             text: "Synthetic stale generation".into(),
             language: None,

@@ -69,7 +69,7 @@ async fn fast_drafts_complete_inflight_preview_then_only_the_latest_successor() 
     client.stable_draft_delay = Duration::from_secs(60);
     client.maximum_wait_delay = Duration::from_secs(60);
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceDraft {
             text: "First preview".into(),
             language: Some("en".into()),
         })
@@ -91,7 +91,7 @@ async fn fast_drafts_complete_inflight_preview_then_only_the_latest_successor() 
     let preview_id = client.state.lock().await.preview_task.as_ref().unwrap().id;
     for text in ["Intermediate replacement", "Latest replacement"] {
         client
-            .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+            .handle_asr_event(RealtimeServerEvent::SourceDraft {
                 text: text.into(),
                 language: Some("en".into()),
             })
@@ -110,7 +110,7 @@ async fn fast_drafts_complete_inflight_preview_then_only_the_latest_successor() 
     // This draft has not reached either timer: completion must read the
     // committer's newest bounded text, not the older queued candidate.
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceDraft {
             text: "Newest draft before its timer".into(),
             language: Some("en".into()),
         })
@@ -120,7 +120,7 @@ async fn fast_drafts_complete_inflight_preview_then_only_the_latest_successor() 
     let mut pairs = Vec::new();
     tokio::time::timeout(Duration::from_secs(6), async {
         while pairs.len() < 2 {
-            if let LiveTranslateServerEvent::SubtitlePreviewPair {
+            if let RealtimeServerEvent::SubtitlePreviewPair {
                 source,
                 translation,
                 ..
@@ -201,7 +201,7 @@ async fn waiting_preview_replacements_send_only_the_latest_candidate() {
         "Latest waiting candidate",
     ] {
         client
-            .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+            .handle_asr_event(RealtimeServerEvent::SourceDraft {
                 text: text.into(),
                 language: Some("en".into()),
             })
@@ -221,7 +221,7 @@ async fn waiting_preview_replacements_send_only_the_latest_candidate() {
     }
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            if let LiveTranslateServerEvent::SubtitlePreviewPair {
+            if let RealtimeServerEvent::SubtitlePreviewPair {
                 source,
                 translation,
                 ..
@@ -274,7 +274,7 @@ async fn returning_to_completed_candidate_cancels_a_different_waiting_preview() 
     client.maximum_wait_delay = Duration::from_secs(60);
     let original = "Synthetic original preview";
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceDraft {
             text: original.into(),
             language: Some("en".into()),
         })
@@ -287,7 +287,7 @@ async fn returning_to_completed_candidate_cancels_a_different_waiting_preview() 
         loop {
             if matches!(
                 events.recv().await.unwrap(),
-                LiveTranslateServerEvent::TranslationDraft(text)
+                RealtimeServerEvent::TranslationDraft(text)
                     if text == "Synthetic translation"
             ) {
                 break;
@@ -301,7 +301,7 @@ async fn returning_to_completed_candidate_cancels_a_different_waiting_preview() 
     .unwrap();
     let replacement = "Synthetic original preview with substantially more new words";
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceDraft {
             text: replacement.into(),
             language: Some("en".into()),
         })
@@ -325,11 +325,11 @@ async fn returning_to_completed_candidate_cancels_a_different_waiting_preview() 
         .await;
     tokio::task::yield_now().await;
     let waiting_id = client.state.lock().await.preview_task.as_ref().unwrap().id;
-    let late_partial = client.preview_partial_handler(waiting_id);
+    let late_partial = client.late_preview_emitter(waiting_id);
 
     let cosmetic = format!("{replacement}!");
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceDraft {
             text: cosmetic.clone(),
             language: Some("en".into()),
         })
@@ -345,7 +345,7 @@ async fn returning_to_completed_candidate_cancels_a_different_waiting_preview() 
     );
 
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceDraft {
             text: original.into(),
             language: Some("en".into()),
         })
@@ -362,14 +362,14 @@ async fn returning_to_completed_candidate_cancels_a_different_waiting_preview() 
     }
     assert_eq!(
         events.try_recv(),
-        Ok(LiveTranslateServerEvent::SourceDraft {
+        Ok(RealtimeServerEvent::SourceDraft {
             text: original.into(),
             language: Some("en".into()),
         })
     );
     assert_eq!(
         events.try_recv(),
-        Ok(LiveTranslateServerEvent::TranslationDraft(String::new()))
+        Ok(RealtimeServerEvent::TranslationDraft(String::new()))
     );
     late_partial("Late synthetic replacement".into());
     assert!(events.try_recv().is_err());
@@ -416,7 +416,7 @@ async fn cosmetic_drafts_preserve_an_identical_inflight_http_preview() {
     client.maximum_wait_delay = Duration::from_secs(60);
     let original = "Synthetic inflight preview";
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceDraft {
             text: original.into(),
             language: Some("en".into()),
         })
@@ -437,7 +437,7 @@ async fn cosmetic_drafts_preserve_an_identical_inflight_http_preview() {
     assert!(controller.state.is_translation_preview_pending);
     assert!(!controller.state.is_translation_pending);
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceDraft {
             text: "Synthetic changed candidate while HTTP remains active".into(),
             language: Some("en".into()),
         })
@@ -456,7 +456,7 @@ async fn cosmetic_drafts_preserve_an_identical_inflight_http_preview() {
     );
     for text in ["Synthetic inflight preview", "Synthetic, inflight preview!"] {
         client
-            .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+            .handle_asr_event(RealtimeServerEvent::SourceDraft {
                 text: text.into(),
                 language: Some("en".into()),
             })
@@ -479,7 +479,7 @@ async fn cosmetic_drafts_preserve_an_identical_inflight_http_preview() {
             let event = events.recv().await.unwrap();
             let finished = matches!(
                 event,
-                LiveTranslateServerEvent::PreviewTranslationFinished { request_id }
+                RealtimeServerEvent::PreviewTranslationFinished { request_id }
                     if request_id == preview_id
             );
             controller.handle(event);
@@ -546,7 +546,7 @@ async fn completed_preview_survives_duplicate_and_cosmetic_drafts_without_anothe
     client.stable_draft_delay = Duration::from_secs(60);
     client.maximum_wait_delay = Duration::from_secs(60);
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceDraft {
             text: "Synthetic preview".into(),
             language: Some("en".into()),
         })
@@ -562,7 +562,7 @@ async fn completed_preview_survives_duplicate_and_cosmetic_drafts_without_anothe
             let event = events.recv().await.unwrap();
             let completed = matches!(
                 &event,
-                LiveTranslateServerEvent::TranslationDraft(text)
+                RealtimeServerEvent::TranslationDraft(text)
                     if text == "Synthetic translation"
             );
             controller.handle(event);
@@ -592,7 +592,7 @@ async fn completed_preview_survives_duplicate_and_cosmetic_drafts_without_anothe
         "Synthetic   preview!",
     ] {
         client
-            .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+            .handle_asr_event(RealtimeServerEvent::SourceDraft {
                 text: text.into(),
                 language: Some("en".into()),
             })
@@ -618,7 +618,7 @@ async fn completed_preview_survives_duplicate_and_cosmetic_drafts_without_anothe
     // Actual new words reach raw recognition immediately. The last
     // complete pair remains independently readable while MT waits.
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceDraft {
             text: "Synthetic preview grows".into(),
             language: Some("en".into()),
         })
@@ -694,7 +694,7 @@ async fn semantic_number_correction_retranslates_the_same_utterances_completed_p
     .enumerate()
     {
         client
-            .handle_asr_event(LiveTranslateServerEvent::SourceUtteranceDraft {
+            .handle_asr_event(RealtimeServerEvent::SourceUtteranceDraft {
                 utterance_id: 17,
                 text: source.into(),
                 language: Some("en".into()),
@@ -716,7 +716,7 @@ async fn semantic_number_correction_retranslates_the_same_utterances_completed_p
         tokio::time::timeout(Duration::from_secs(8), async {
                 loop {
                     let event = events.recv().await.unwrap();
-                    let completed = matches!(&event, LiveTranslateServerEvent::SubtitlePreviewPair {
+                    let completed = matches!(&event, RealtimeServerEvent::SubtitlePreviewPair {
                         source_utterance_id: Some(17), source: actual_source, translation: actual_translation, ..
                     } if actual_source == source && actual_translation == translation);
                     controller.handle(event);
@@ -787,7 +787,7 @@ async fn opening_fragments_wait_for_stability_but_maximum_and_corrections_still_
         }
         for text in ["hi", "hello"] {
             client
-                .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+                .handle_asr_event(RealtimeServerEvent::SourceDraft {
                     text: text.into(),
                     language: Some("en".into()),
                 })
@@ -807,12 +807,12 @@ async fn opening_fragments_wait_for_stability_but_maximum_and_corrections_still_
             assert_eq!(client.translation_latency(), None);
             while let Ok(event) = events.try_recv() {
                 assert!(
-                    matches!(event, LiveTranslateServerEvent::SourceDraft { .. })
-                        || matches!(event, LiveTranslateServerEvent::TranslationDraft(ref text) if text.is_empty())
+                    matches!(event, RealtimeServerEvent::SourceDraft { .. })
+                        || matches!(event, RealtimeServerEvent::TranslationDraft(ref text) if text.is_empty())
                 );
             }
             client
-                .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+                .handle_asr_event(RealtimeServerEvent::SourceDraft {
                     text: "hello synthetic sentence".into(),
                     language: Some("en".into()),
                 })
@@ -835,19 +835,19 @@ async fn opening_fragments_wait_for_stability_but_maximum_and_corrections_still_
         tokio::time::timeout(Duration::from_secs(2), async {
             loop {
                 match events.recv().await.unwrap() {
-                    LiveTranslateServerEvent::SourceDraft { text, .. } => {
+                    RealtimeServerEvent::SourceDraft { text, .. } => {
                         assert_eq!(text, expected_source);
                     }
-                    LiveTranslateServerEvent::TranslationDraft(text) => {
+                    RealtimeServerEvent::TranslationDraft(text) => {
                         if text.is_empty() {
                             continue;
                         }
                         assert_eq!(text, "Synthetic preview");
                         break;
                     }
-                    LiveTranslateServerEvent::PreviewTranslationStarted { .. }
-                    | LiveTranslateServerEvent::PreviewTranslationFinished { .. } => {}
-                    LiveTranslateServerEvent::SubtitlePreviewPair {
+                    RealtimeServerEvent::PreviewTranslationStarted { .. }
+                    | RealtimeServerEvent::PreviewTranslationFinished { .. } => {}
+                    RealtimeServerEvent::SubtitlePreviewPair {
                         source,
                         translation,
                         ..
@@ -868,7 +868,7 @@ async fn opening_fragments_wait_for_stability_but_maximum_and_corrections_still_
         while let Ok(event) = events.try_recv() {
             assert!(matches!(
                 event,
-                LiveTranslateServerEvent::PreviewTranslationFinished { .. }
+                RealtimeServerEvent::PreviewTranslationFinished { .. }
             ));
         }
         client.disconnect().await;
@@ -915,14 +915,14 @@ async fn stable_timer_previews_the_whole_tail_and_replaces_only_a_complete_pair(
         translation: "Previous synthetic translation".into(),
     };
     let mut controller = crate::core::lifecycle::session::TranslationSessionController::default();
-    controller.handle(LiveTranslateServerEvent::SubtitlePreviewPair {
+    controller.handle(RealtimeServerEvent::SubtitlePreviewPair {
         source_utterance_id: None,
         source: previous.source.clone(),
         language: Some("en".into()),
         translation: previous.translation.clone(),
     });
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceDraft {
             text: draft.into(),
             language: Some("en".into()),
         })
@@ -954,7 +954,7 @@ async fn stable_timer_previews_the_whole_tail_and_replaces_only_a_complete_pair(
             let event = events.recv().await.unwrap();
             let finished = matches!(
                 event,
-                LiveTranslateServerEvent::PreviewTranslationFinished { .. }
+                RealtimeServerEvent::PreviewTranslationFinished { .. }
             );
             controller.handle(event);
             if finished {
@@ -986,7 +986,7 @@ async fn stable_timer_previews_the_whole_tail_and_replaces_only_a_complete_pair(
 async fn stable_timer_resets_while_maximum_timer_keeps_its_first_token() {
     let (client, _events) = test_client(TargetLanguage::SimplifiedChinese, 100);
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceDraft {
             text: "まだ話しています".into(),
             language: Some("ja".into()),
         })
@@ -1000,7 +1000,7 @@ async fn stable_timer_resets_while_maximum_timer_keeps_its_first_token() {
     };
 
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceDraft {
             text: "まだ話し続けています".into(),
             language: Some("ja".into()),
         })
@@ -1034,7 +1034,7 @@ async fn stable_callback_clears_only_itself_and_preserves_maximum_wait() {
         .unwrap(),
     ));
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceDraft {
             text: "短い未完の文".into(),
             language: Some("ja".into()),
         })
@@ -1070,7 +1070,7 @@ async fn a_running_preview_keeps_its_source_until_replaced_instead_of_mixing_new
         handle: tokio::spawn(std::future::pending()),
     });
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceDraft {
             text: "new synthetic source".into(),
             language: Some("en".into()),
         })
@@ -1113,7 +1113,7 @@ async fn opening_wait_is_bounded_without_a_final_and_short_finals_do_not_wait() 
         client.maximum_wait_delay = Duration::from_secs(1);
         if final_event {
             client
-                .handle_asr_event(LiveTranslateServerEvent::SourceFinal {
+                .handle_asr_event(RealtimeServerEvent::SourceFinal {
                     text: "short".into(),
                     language: Some("en".into()),
                 })
@@ -1121,7 +1121,7 @@ async fn opening_wait_is_bounded_without_a_final_and_short_finals_do_not_wait() 
         } else {
             for text in ["s", "sh", "sho", "short"] {
                 client
-                    .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+                    .handle_asr_event(RealtimeServerEvent::SourceDraft {
                         text: text.into(),
                         language: Some("en".into()),
                     })
@@ -1133,7 +1133,7 @@ async fn opening_wait_is_bounded_without_a_final_and_short_finals_do_not_wait() 
             loop {
                 let event = events.recv().await.unwrap();
                 match event {
-                    LiveTranslateServerEvent::SubtitleConfirmedPair {
+                    RealtimeServerEvent::SubtitleConfirmedPair {
                         source,
                         translation,
                         ..
@@ -1143,7 +1143,7 @@ async fn opening_wait_is_bounded_without_a_final_and_short_finals_do_not_wait() 
                         assert_eq!(translation, "Synthetic short result");
                         break;
                     }
-                    LiveTranslateServerEvent::SubtitlePreviewPair {
+                    RealtimeServerEvent::SubtitlePreviewPair {
                         source,
                         translation,
                         ..

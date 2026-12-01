@@ -12,11 +12,10 @@
     <a href="https://github.com/yuxino/mimi/releases/latest"><img src="https://img.shields.io/badge/macOS-13%2B-555?style=flat&amp;logo=apple&amp;logoColor=white" alt="macOS 13+"></a>
     <a href="https://github.com/yuxino/mimi/releases/latest"><img src="https://img.shields.io/badge/Windows-x64-0078D4?style=flat&amp;logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTF2MTFIMHptMTMgMGgxMXYxMUgxM3pNMCAxM2gxMXYxMUgwem0xMyAwaDExdjExSDEzeiIvPjwvc3ZnPg%3D%3D&amp;logoColor=white" alt="Windows x64"></a>
     <a href="https://github.com/yuxino/mimi/releases/latest"><img src="https://img.shields.io/badge/Linux-x86__64-FCC624?style=flat&amp;logo=linux&amp;logoColor=white" alt="Linux"></a>
-    <a href="../../android/README.md"><img src="https://img.shields.io/badge/Android-app-3DDC84?style=flat&amp;logo=android&amp;logoColor=white" alt="Android"></a>
   </p>
   <p><a href="https://github.com/yuxino/mimi/releases/latest"><strong>Mimi をダウンロード</strong></a> · <a href="https://mimi.yuxino.cn/ja/">公式サイト</a> · <a href="../usage.ja.md">使い方</a></p>
   <p>
-    <a href="../../README_EN.md">English</a> · <a href="../../README.md">简体中文</a> · <a href="zh-TW.md">繁體中文</a> · <a href="ja.md">日本語</a> · <a href="th.md">ภาษาไทย</a> · <a href="ko.md">한국어</a> · <a href="fr.md">Français</a> · <a href="de.md">Deutsch</a> · <a href="ru.md">Русский</a>
+    <a href="../../README.md">Tiếng Việt</a> · <a href="../../README_EN.md">English</a> · <a href="ja.md">日本語</a> · <a href="th.md">ภาษาไทย</a> · <a href="ko.md">한국어</a> · <a href="fr.md">Français</a> · <a href="de.md">Deutsch</a> · <a href="ru.md">Русский</a>
   </p>
 </div>
 
@@ -39,7 +38,7 @@
 
 対応する Apple シリコン Mac（macOS 26 以降）では、言語リソースをダウンロードすると [Apple のローカルサービスを API キーなしで使えます](../provider-setup.md#apple-speech)。
 
-1. **ダウンロードしてインストールする**：[ダウンロードページ](https://github.com/yuxino/mimi/releases/latest)で、macOS 13 以降（Apple シリコン / Intel）は DMG、Windows x64 は EXE、Linux x86_64 は AppImage / DEB を選びます。Android 10 以降のスマートフォンは[専用の手順（英語）](../../android/README.md#start)をご覧ください。
+1. **ダウンロードしてインストールする**：[ダウンロードページ](https://github.com/yuxino/mimi/releases/latest)で、macOS 13 以降（Apple シリコン / Intel）は DMG、Windows x64 は EXE、Linux x86_64 は AppImage / DEB を選びます。
 2. **サービスを設定する**：「設定 → モデルとサービス」で OpenAI、Gemini、xAI などの対応サービスを追加し、自分の API キーなどを入力して保存します。取得方法と入力内容は[設定ガイド（英語）](../provider-setup.md#choose)にあります。
 3. **音源と言語を選ぶ**：音声と言語の設定で、認識言語と翻訳先を選びます。初期設定はパソコンの音声です。自分の声を翻訳する場合はマイク、両方使う場合は二つの音源を選びます。
 4. **字幕を開始する**：「字幕」ページでライブ字幕をオンにし、必要な権限を許可してから、人の声が入った動画や配信を再生します。

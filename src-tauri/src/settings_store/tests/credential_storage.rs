@@ -8,7 +8,7 @@ fn selecting_custom_pipeline_does_not_authorize_either_credential_slot() {
     let fake = FakeSecretStore::default();
     let store = settings(&fake);
     let profile = store
-        .create_profile(ProviderKind::CustomDashScopeASR, "Separate pipeline")
+        .create_profile(ProviderKind::CustomOpenAIASR, "Separate pipeline")
         .unwrap();
     store
         .save_credentials(
@@ -24,7 +24,6 @@ fn selecting_custom_pipeline_does_not_authorize_either_credential_slot() {
         .save_credentials(
             &profile.id,
             &openai_compatible_request(
-                "",
                 "https://text.example/v1",
                 "synthetic-text",
                 "synthetic-model",
@@ -102,10 +101,8 @@ fn snapshot_presence_respects_cached_access_failure() {
 
 #[test]
 fn custom_speech_and_each_text_route_survive_restart_in_separate_os_items() {
-    for provider in [
-        ProviderKind::CustomDashScopeASR,
-        ProviderKind::CustomOpenAIASR,
-    ] {
+    {
+        let provider = ProviderKind::CustomOpenAIASR;
         let directory = tempfile::tempdir().unwrap();
         let fake = FakeSecretStore::default();
         let store = SettingsStore::at_path(directory.path().into(), Box::new(fake.clone()));
@@ -125,15 +122,13 @@ fn custom_speech_and_each_text_route_survive_restart_in_separate_os_items() {
         let source_before = fake.value(PROFILE_KEYCHAIN_SERVICE, &account).unwrap();
         fake.make_delete_unavailable(PROFILE_KEYCHAIN_SERVICE, &account);
         for request in [
-            translation_request(TextTranslation::DeepL, "", "", "synthetic-deepl:fx"),
+            translation_request(TextTranslation::DeepL, "", "synthetic-deepl:fx"),
             translation_request(
                 TextTranslation::DeepLX,
-                "",
                 "https://text.example/translate",
                 "synthetic-deeplx",
             ),
             openai_compatible_request(
-                "",
                 "https://text.example/v1",
                 "synthetic-chat-key",
                 "chat-model",
@@ -175,7 +170,7 @@ fn custom_speech_and_each_text_route_survive_restart_in_separate_os_items() {
             TextTranslation::FollowService,
         ] {
             store
-                .save_credentials(&profile.id, &translation_request(route, "", "", ""))
+                .save_credentials(&profile.id, &translation_request(route, "", ""))
                 .unwrap();
             if route != TextTranslation::FollowService {
                 store
@@ -234,7 +229,7 @@ fn custom_text_updates_preserve_speech_and_snapshots_do_not_authorize_saved_keys
     let fake = FakeSecretStore::default();
     let store = settings(&fake);
     let profile = store
-        .create_profile(ProviderKind::CustomDashScopeASR, "Custom speech")
+        .create_profile(ProviderKind::CustomOpenAIASR, "Custom speech")
         .unwrap();
     store
         .save_credentials(
@@ -253,26 +248,10 @@ fn custom_text_updates_preserve_speech_and_snapshots_do_not_authorize_saved_keys
     store
         .save_credentials(
             &profile.id,
-            &openai_compatible_request(
-                "",
-                "https://text.example/v1",
-                "synthetic-text",
-                "text-model",
-            ),
+            &openai_compatible_request("https://text.example/v1", "synthetic-text", "text-model"),
         )
         .unwrap();
     assert_eq!(fake.load_count(PROFILE_KEYCHAIN_SERVICE, &account), 0);
-    assert_eq!(fake.value(PROFILE_KEYCHAIN_SERVICE, &account), before);
-    let request = translation_request(
-        TextTranslation::DeepL,
-        "synthetic-forbidden-speech-update",
-        "",
-        "synthetic-text",
-    );
-    assert_eq!(
-        store.save_credentials(&profile.id, &request),
-        Err("custom_speech_text_update_contains_speech_key".into())
-    );
     assert_eq!(fake.value(PROFILE_KEYCHAIN_SERVICE, &account), before);
     store.secret_cache.lock().unwrap().clear();
     fake.state.lock().unwrap().loads.clear();
@@ -325,13 +304,13 @@ fn custom_text_updates_preserve_speech_and_snapshots_do_not_authorize_saved_keys
     ] {
         assert!(!json.contains(private));
     }
-    let alibaba = snapshot
+    let openai = snapshot
         .profiles
         .iter()
-        .find(|entry| entry.provider == ProviderKind::AlibabaCloud)
+        .find(|entry| entry.provider == ProviderKind::OpenAIRealtime)
         .unwrap();
-    assert_eq!(alibaba.speech_credential_state, None);
-    assert_eq!(alibaba.text_credential_state, None);
+    assert_eq!(openai.speech_credential_state, None);
+    assert_eq!(openai.text_credential_state, None);
 }
 
 #[test]
@@ -355,7 +334,7 @@ fn custom_original_recognition_does_not_read_a_missing_text_destination() {
     store
         .save_credentials(
             &profile.id,
-            &translation_request(TextTranslation::DeepL, "", "", "synthetic-deepl:fx"),
+            &translation_request(TextTranslation::DeepL, "", "synthetic-deepl:fx"),
         )
         .unwrap();
     let before_probe = store.preferences();
@@ -402,7 +381,7 @@ fn custom_text_save_failures_roll_back_route_and_destination_without_touching_sp
         let fake = FakeSecretStore::default();
         let mut store = settings(&fake);
         let profile = store
-            .create_profile(ProviderKind::CustomDashScopeASR, "Custom speech")
+            .create_profile(ProviderKind::CustomOpenAIASR, "Custom speech")
             .unwrap();
         store
             .save_credentials(
@@ -418,7 +397,7 @@ fn custom_text_save_failures_roll_back_route_and_destination_without_touching_sp
         store
             .save_credentials(
                 &profile.id,
-                &translation_request(TextTranslation::DeepL, "", "", "synthetic-old:fx"),
+                &translation_request(TextTranslation::DeepL, "", "synthetic-old:fx"),
             )
             .unwrap();
         store
@@ -442,7 +421,6 @@ fn custom_text_save_failures_roll_back_route_and_destination_without_touching_sp
             .save_credentials(
                 &profile.id,
                 &openai_compatible_request(
-                    "",
                     "https://new-text.example/v1",
                     "synthetic-new",
                     "new-text-model"
@@ -485,7 +463,7 @@ fn custom_credential_deletion_rolls_back_text_when_speech_delete_fails_then_remo
     store
         .save_credentials(
             &profile.id,
-            &translation_request(TextTranslation::DeepL, "", "", "synthetic-text:fx"),
+            &translation_request(TextTranslation::DeepL, "", "synthetic-text:fx"),
         )
         .unwrap();
     let account = credential_account(&profile);
@@ -538,7 +516,7 @@ fn custom_speech_failed_readback_restores_the_existing_item_in_place() {
         false,
     );
     let profile = store
-        .create_profile(ProviderKind::CustomDashScopeASR, "Custom speech")
+        .create_profile(ProviderKind::CustomOpenAIASR, "Custom speech")
         .unwrap();
     store
         .save_credentials(
@@ -631,7 +609,7 @@ fn credential_failures_preserve_categories_and_recover_without_plaintext_storage
             PROFILE_KEYCHAIN_SERVICE,
         );
         let profile = store
-            .create_profile(ProviderKind::AlibabaCloud, "Recovery")
+            .create_profile(ProviderKind::OpenAIRealtime, "Recovery")
             .unwrap();
         let slot = cache_key(PROFILE_KEYCHAIN_SERVICE, &credential_account(&profile));
         fake.state
@@ -678,7 +656,7 @@ fn credential_failures_preserve_categories_and_recover_without_plaintext_storage
 #[test]
 fn unavailable_credential_store_is_not_reported_as_missing() {
     let fake = FakeSecretStore::default();
-    let default = ServiceProfile::alibaba_default();
+    let default = ServiceProfile::openai_default();
     fake.make_unavailable(PROFILE_KEYCHAIN_SERVICE, &credential_account(&default));
     let store = settings(&fake);
 
@@ -701,7 +679,7 @@ fn unavailable_credential_store_is_not_reported_as_missing() {
 #[test]
 fn explicit_diagnostic_recovers_failed_storage_without_restart() {
     let fake = FakeSecretStore::default();
-    let profile = ServiceProfile::alibaba_default();
+    let profile = ServiceProfile::openai_default();
     let account = credential_account(&profile);
     fake.make_unavailable(PROFILE_KEYCHAIN_SERVICE, &account);
     let store = settings(&fake);
@@ -712,34 +690,6 @@ fn explicit_diagnostic_recovers_failed_storage_without_restart() {
         .save_api_key(&profile.id, "synthetic-test-value")
         .unwrap();
     assert_eq!(store.credential_diagnostic(&profile), "present");
-}
-
-#[test]
-fn explicit_alibaba_save_retries_failed_reads_without_a_diagnostic() {
-    for route in [TextTranslation::FollowService, TextTranslation::Apple] {
-        let fake = FakeSecretStore::default();
-        let store = settings(&fake);
-        let profile = store.active_profile().unwrap();
-        let account = credential_account(&profile);
-        fake.make_unavailable(PROFILE_KEYCHAIN_SERVICE, &account);
-        let request = translation_request(route, "synthetic-key", "", "");
-        assert_eq!(
-            store.save_credentials(&profile.id, &request),
-            Err(CREDENTIAL_STORE_UNAVAILABLE.into())
-        );
-        fake.state.lock().unwrap().unavailable.clear();
-        store.save_credentials(&profile.id, &request).unwrap();
-        assert_eq!(store.credential_state(&profile), CredentialState::Present);
-        if route == TextTranslation::Apple {
-            assert_eq!(
-                fake.load_count(
-                    PROFILE_KEYCHAIN_SERVICE,
-                    &SettingsStore::destination_account(&profile),
-                ),
-                0
-            );
-        }
-    }
 }
 
 #[test]
@@ -765,7 +715,7 @@ fn explicit_custom_save_retries_only_its_failed_stage() {
                 api_key: "synthetic-speech".into(),
             }
         } else {
-            translation_request(TextTranslation::DeepL, "", "", "synthetic-text:fx")
+            translation_request(TextTranslation::DeepL, "", "synthetic-text:fx")
         };
         assert!(store.save_credentials(&profile.id, &request).is_err());
         fake.state.lock().unwrap().unavailable.clear();

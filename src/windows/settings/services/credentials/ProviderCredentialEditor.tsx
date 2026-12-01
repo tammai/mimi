@@ -26,8 +26,7 @@ import { InlineFeedback } from "../../controls/SettingsPrimitives";
 import { CredentialStorageHelp } from "./CredentialStorageHelp";
 import { SavedCredentialInput } from "./SavedCredentialInput";
 import { ServiceSetupLink } from "../providers/ServiceSetupLink";
-import { TextTranslationEditor } from "./SpeechAndTextCredentialEditor";
-import { TencentSetupHelp } from "../providers/TencentSetupHelp";
+import { TextTranslationEditor } from "./TextTranslationEditor";
 import { useCredentialEditorState } from "./useCredentialEditorState";
 
 /** Owns write-only credential drafts, saved metadata, validation and plaintext
@@ -79,7 +78,7 @@ export function ProviderCredentialEditor(
   const editorState = useCredentialEditorState(profile.id, undefined, visible, editorEpoch);
   const savedValues = editorState.state;
   const displayedDraft = { ...draft };
-  for(const field of ["endpoint", "model", "deployment", "transcriptionDeployment", "appId"] as const) {
+  for(const field of ["endpoint", "model", "deployment", "transcriptionDeployment"] as const) {
     if(!changedFields[field]) displayedDraft[field] = savedValues?.[field] ?? "";
   }
   const feedbackRef = useRef<HTMLDivElement>(null);
@@ -168,7 +167,6 @@ export function ProviderCredentialEditor(
       )}
     </header>
     {speechModeSettings}
-    {profile.provider === "tencentCloud" && <TencentSetupHelp />}
   </>;
   const storageHelp = <CredentialStorageHelp id={noteId} profile={profile} />;
 
@@ -255,7 +253,6 @@ export function ProviderCredentialEditor(
                           expandable
                           id={fieldId}
                           type="text"
-                          inputMode={field === "appId" ? "numeric" : undefined}
                           value={displayedDraft[field]}
                           autoComplete="off"
                           spellCheck={false}
@@ -267,7 +264,7 @@ export function ProviderCredentialEditor(
                             setDraft((current) => ({ ...current, [field]: value }));
                           }}
                         />}
-                      {(field === "apiKey" || field === "appKey")
+                      {field === "apiKey"
                         && <ServiceSetupLink serviceId={profile.provider} disabled={disabled || busy} />}
                     </div>
                   </div>
@@ -341,12 +338,6 @@ function credentialFieldCopy(field: CredentialFieldName): {
         placeholder: I18N.settings.modelNamePlaceholder,
         secret: false
       };
-    case "asrApiKey":
-      return {
-        label: I18N.settings.asrApiKey,
-        placeholder: I18N.settings.apiKeyPlaceholder,
-        secret: true
-      };
     case "token":
       return { label: I18N.settings.deepLXToken, placeholder: "Bearer token", secret: true };
     case "apiKey":
@@ -372,30 +363,6 @@ function credentialFieldCopy(field: CredentialFieldName): {
         label: I18N.settings.transcriptionDeploymentName,
         placeholder: I18N.settings.transcriptionDeploymentNamePlaceholder,
         secret: false,
-      };
-    case "appId":
-      return {
-        label: I18N.settings.appId,
-        placeholder: I18N.settings.appIdPlaceholder,
-        secret: false,
-      };
-    case "secretId":
-      return {
-        label: I18N.settings.secretId,
-        placeholder: I18N.settings.secretIdPlaceholder,
-        secret: true,
-      };
-    case "secretKey":
-      return {
-        label: I18N.settings.secretKey,
-        placeholder: I18N.settings.secretKeyPlaceholder,
-        secret: true,
-      };
-    case "appKey":
-      return {
-        label: I18N.settings.appKey,
-        placeholder: I18N.settings.appKeyPlaceholder,
-        secret: true,
       };
   }
 }

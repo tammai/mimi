@@ -1,52 +1,38 @@
 use super::*;
 
 #[test]
-fn native_menu_language_preserves_chinese_scripts_and_regions() {
-    for locale in [
-        "zh-TW",
-        "zh-HK",
-        "zh-MO",
-        "zh-Hant",
-        "zh-Hant-CN",
-        "ZH_hant_HK",
-    ] {
+fn native_menu_language_selects_vietnamese_and_drops_chinese() {
+    for locale in ["vi", "vi-VN", "VI_vn"] {
         assert_eq!(
             effective_native_ui_language(Some("system"), Some(locale)),
-            NativeUiLanguage::TraditionalChinese,
+            NativeUiLanguage::Vietnamese,
             "{locale}"
         );
     }
-    for locale in [
-        "zh",
-        "zh-CN",
-        "zh-SG",
-        "zh-Hans",
-        "zh-Hans-HK",
-        "ZH_hans_CN",
-    ] {
+    for locale in ["zh", "zh-CN", "zh-TW", "zh-Hant", "ZH_hans_CN"] {
         assert_eq!(
             effective_native_ui_language(None, Some(locale)),
-            NativeUiLanguage::Chinese,
+            NativeUiLanguage::English,
             "{locale}"
         );
     }
+    // A stale stored Chinese override falls back to the system language.
     assert_eq!(
-        effective_native_ui_language(Some("zh-TW"), Some("zh-CN")),
-        NativeUiLanguage::TraditionalChinese
+        effective_native_ui_language(Some("zh-TW"), Some("vi-VN")),
+        NativeUiLanguage::Vietnamese
     );
+    let labels = native_menu_labels(NativeUiLanguage::Vietnamese);
+    assert_eq!(labels.start_subtitles, "Bắt đầu phụ đề");
+    assert_eq!(labels.stop_subtitles, "Dừng phụ đề");
+    assert_eq!(labels.toggle_devtools, "Mở công cụ nhà phát triển");
+    assert_eq!(labels.settings, "Cài đặt…");
+    assert_eq!(labels.quit, "Thoát Mimi");
+    assert_eq!(labels.subtitle_display, "Hiển thị phụ đề");
     assert_eq!(
-        effective_native_ui_language(Some("zh"), Some("zh-Hant")),
-        NativeUiLanguage::Chinese
+        labels.display_modes,
+        ["Chỉ bản dịch", "Bản gốc + bản dịch", "Chỉ bản gốc"]
     );
-    let labels = native_menu_labels(NativeUiLanguage::TraditionalChinese);
-    assert_eq!(labels.start_subtitles, "開始字幕");
-    assert_eq!(labels.stop_subtitles, "停止字幕");
-    assert_eq!(labels.toggle_devtools, "開啟開發者工具");
-    assert_eq!(labels.settings, "設定…");
-    assert_eq!(labels.quit, "結束 Mimi");
-    assert_eq!(labels.subtitle_display, "字幕顯示");
-    assert_eq!(labels.display_modes, ["僅譯文", "原文與譯文", "僅原文"]);
-    assert_eq!(labels.show_in_dock, "在 Dock 中顯示");
+    assert_eq!(labels.show_in_dock, "Hiện trên Dock");
 }
 
 #[test]
@@ -88,7 +74,7 @@ fn application_settings_and_tray_share_the_settings_route_in_all_languages() {
     }
     assert_eq!(APPLICATION_SETTINGS_ACCELERATOR, "CmdOrCtrl+,");
     for (language, label) in [
-        (NativeUiLanguage::Chinese, "设置…"),
+        (NativeUiLanguage::Vietnamese, "Cài đặt…"),
         (NativeUiLanguage::English, "Settings…"),
         (NativeUiLanguage::Japanese, "設定…"),
     ] {
@@ -105,7 +91,7 @@ fn application_and_tray_quit_share_the_normal_finalization_route() {
     }
     assert_eq!(APPLICATION_QUIT_ACCELERATOR, "CmdOrCtrl+Q");
     for (language, label) in [
-        (NativeUiLanguage::Chinese, "退出 Mimi"),
+        (NativeUiLanguage::Vietnamese, "Thoát Mimi"),
         (NativeUiLanguage::English, "Quit Mimi"),
         (NativeUiLanguage::Japanese, "Mimiを終了"),
     ] {
@@ -130,7 +116,11 @@ fn application_quit_replacement_accepts_only_the_last_default_predefined_quit() 
 #[test]
 fn native_tray_session_action_follows_status_in_all_three_languages() {
     for (language, start, stop) in [
-        (NativeUiLanguage::Chinese, "开始字幕", "停止字幕"),
+        (
+            NativeUiLanguage::Vietnamese,
+            "Bắt đầu phụ đề",
+            "Dừng phụ đề",
+        ),
         (
             NativeUiLanguage::English,
             "Start Subtitles",
@@ -157,8 +147,8 @@ fn native_tray_language_override_precedes_three_language_system_fallback() {
         NativeUiLanguage::Japanese
     );
     assert_eq!(
-        effective_native_ui_language(None, Some("zh-Hans")),
-        NativeUiLanguage::Chinese
+        effective_native_ui_language(None, Some("vi-VN")),
+        NativeUiLanguage::Vietnamese
     );
     assert_eq!(
         effective_native_ui_language(Some("system"), Some("ja-JP")),
@@ -178,8 +168,8 @@ fn native_tray_language_override_precedes_three_language_system_fallback() {
 fn native_dock_visibility_labels_match_the_existing_frontend_copy() {
     for (language, frontend_copy) in [
         (
-            NativeUiLanguage::Chinese,
-            include_str!("../../../../src/lib/locales/zh.ts"),
+            NativeUiLanguage::Vietnamese,
+            include_str!("../../../../src/lib/locales/vi.ts"),
         ),
         (
             NativeUiLanguage::English,

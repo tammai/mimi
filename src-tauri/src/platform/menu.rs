@@ -129,27 +129,16 @@ pub(crate) fn setup_application_menu(app: &tauri::AppHandle) -> tauri::Result<()
 
 fn native_menu_labels(language: NativeUiLanguage) -> NativeMenuLabels {
     match language {
-        NativeUiLanguage::Chinese => NativeMenuLabels {
-            start_subtitles: "开始字幕",
-            stop_subtitles: "停止字幕",
-            toggle_devtools: "打开调试工具",
-            settings: "设置…",
-            quit: "退出 Mimi",
-            subtitle_display: "字幕显示",
-            display_modes: ["仅译文", "原文与译文", "仅原文"],
+        NativeUiLanguage::Vietnamese => NativeMenuLabels {
+            start_subtitles: "Bắt đầu phụ đề",
+            stop_subtitles: "Dừng phụ đề",
+            toggle_devtools: "Mở công cụ nhà phát triển",
+            settings: "Cài đặt…",
+            quit: "Thoát Mimi",
+            subtitle_display: "Hiển thị phụ đề",
+            display_modes: ["Chỉ bản dịch", "Bản gốc + bản dịch", "Chỉ bản gốc"],
             #[cfg(any(target_os = "macos", test))]
-            show_in_dock: "在 Dock 中显示",
-        },
-        NativeUiLanguage::TraditionalChinese => NativeMenuLabels {
-            start_subtitles: "開始字幕",
-            stop_subtitles: "停止字幕",
-            toggle_devtools: "開啟開發者工具",
-            settings: "設定…",
-            quit: "結束 Mimi",
-            subtitle_display: "字幕顯示",
-            display_modes: ["僅譯文", "原文與譯文", "僅原文"],
-            #[cfg(any(target_os = "macos", test))]
-            show_in_dock: "在 Dock 中顯示",
+            show_in_dock: "Hiện trên Dock",
         },
         NativeUiLanguage::Japanese => NativeMenuLabels {
             start_subtitles: "字幕を開始",

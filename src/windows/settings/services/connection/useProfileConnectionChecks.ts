@@ -63,8 +63,6 @@ export function useProfileConnectionChecks({
         networkProxyConfigKey(
           profile.speechNetworkProxy ?? settings.networkProxy ?? DEFAULT_NETWORK_PROXY,
         ),
-        profile.alibabaRealtimeMode ?? "disabled",
-        profile.alibabaWorkspaceId ?? "",
         profile.xaiSpeechMode ?? "voice",
         profile.speechTranslationMode ?? "simultaneous",
       ]);

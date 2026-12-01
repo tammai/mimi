@@ -23,8 +23,7 @@ or maintenance concern they explain:
 | --- | --- |
 | Desktop | [Overlay](desktop/overlay), [settings and local storage](desktop/settings), [session lifecycle](desktop/lifecycle), [audio capture](desktop/audio), [native platform integration](desktop/platform) |
 | Desktop settings | [Appearance and languages](desktop/settings/appearance), [service configuration](desktop/settings/services), [credentials](desktop/settings/credentials), [history and export](desktop/settings/history), [updates](desktop/settings/updates), [feedback](desktop/settings/feedback), [navigation](desktop/settings/navigation) |
-| Android | [Native Android behavior and distribution](android) |
-| Providers | [Alibaba](providers/alibaba), [Apple](providers/apple), [Gemini](providers/gemini), [Tencent](providers/tencent), [other recognition protocols](providers/protocols), [text translation](providers/translation), [catalogs and shared service contracts](providers/catalogs) |
+| Providers | [Apple](providers/apple), [Gemini](providers/gemini), [other recognition protocols](providers/protocols), [text translation](providers/translation), [catalogs and shared service contracts](providers/catalogs) |
 | Shared runtime | [Subtitle ownership](runtime/subtitles), [translation scheduling](runtime/translation), [lifecycle and resources](runtime/lifecycle), [transport](runtime/transport) |
 | Development | [Build and distribution](development/build), [verification](development/verification), [development tools and repository organization](development/tooling) |
 
@@ -41,16 +40,15 @@ or maintenance concern they explain:
   — stable installed identities and separate recording grants.
 - [Build throughput](development/build/2026-10-08-build-throughput.md)
   — local validation/package profiles, cache boundaries and updater verification.
-- [Windows portable releases](development/build/2026-09-26-windows-portable-release-design.md),
-  [Linux desktop support](desktop/platform/2026-09-27-linux-support-design.md) and
-  [Android release signing](android/2026-09-27-android-release-signing.md).
+- [Windows portable releases](development/build/2026-09-26-windows-portable-release-design.md)
+  and [Linux desktop support](desktop/platform/2026-09-27-linux-support-design.md).
 - [Signed in-app updater](desktop/settings/updates/2026-09-02-signed-in-app-updater-design.md)
   — user-initiated download/install/relaunch and release metadata.
 
 ## Streaming and audio
 
 - [Shared subtitle core](runtime/subtitles/2026-10-03-shared-subtitle-core.md)
-  — desktop/Android pairing and finalization ownership.
+  — pairing and finalization ownership.
 - [Runtime reliability](runtime/lifecycle/2026-08-24-runtime-reliability-and-release-design.md)
   and [audio/HTTP lifecycle](runtime/lifecycle/2026-09-07-audio-http-lifecycle-design.md)
   — bounded queues, cancellation, recovery and generation ownership.
@@ -70,12 +68,10 @@ or maintenance concern they explain:
   — independent stages, credentials and explicit checks.
 - [Provider language catalogs](providers/catalogs/2026-10-06-provider-language-catalogs.md)
   and [per-profile language presets](desktop/settings/services/2026-10-07-profile-language-presets.md).
-- [Gemini setup and protocol evidence](providers/gemini/2026-10-04-gemini-live-translation.md)
-  and [Volcano subtitle protocol](providers/protocols/2026-10-07-volcano-subtitle-protocol.md).
+- [Gemini setup and protocol evidence](providers/gemini/2026-10-04-gemini-live-translation.md).
 - [Apple Speech](providers/apple/2026-10-05-apple-speech-design.md),
   [Apple Translation](providers/apple/2026-10-06-apple-native-translation.md) and
   [native language packs](providers/apple/2026-10-06-apple-language-packs.md).
-- [Alibaba translation model selection](providers/alibaba/2026-10-07-alibaba-translation-model-selection.md).
 
 ## Product surfaces
 
@@ -90,8 +86,6 @@ surface-specific behavior in the relevant record:
   and [explicit credential reveal](desktop/settings/credentials/2026-10-02-explicit-credential-reveal.md).
 - [Interactive pointer behavior](desktop/overlay/2026-10-03-interactive-pointer.md)
   and [fullscreen Space following](desktop/overlay/2026-08-26-fullscreen-space-following-design.md).
-- [Android subtitle interaction](android/2026-10-07-android-overlay-interaction.md)
-  and [interface languages](android/2026-10-07-android-interface-language.md).
 
 When behavior changes, update its owning decision and guide. Keep historical
 test counts and candidate-specific instructions out of current setup guidance.

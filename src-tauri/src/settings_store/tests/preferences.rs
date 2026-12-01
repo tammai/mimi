@@ -55,14 +55,14 @@ fn incomplete_profile_selection_leaves_current_preferences_and_catalog_untouched
     let fake = FakeSecretStore::default();
     let store = SettingsStore::at_path(directory.path().into(), Box::new(fake));
     store
-        .save_api_key(DEFAULT_ALIBABA_PROFILE_ID, "synthetic-current")
+        .save_api_key(DEFAULT_PROFILE_ID, "synthetic-current")
         .unwrap();
     let next = store
         .create_profile(ProviderKind::OpenAIRealtime, "Unconfigured")
         .unwrap();
     store
         .save_preferences_for_active_profile(|prefs| {
-            prefs.source_language = SourceLanguage::Japanese
+            prefs.target_language = TargetLanguage::Japanese
         })
         .unwrap();
     let current_configuration = store.configuration().unwrap();
@@ -756,7 +756,7 @@ fn loading_normalizes_preferences_for_the_active_provider() {
     let catalog = ProfileCatalog {
         schema_version: PROFILE_CATALOG_SCHEMA_VERSION,
         active_profile_id: openai.id.clone(),
-        profiles: vec![ServiceProfile::alibaba_default(), openai.clone()],
+        profiles: vec![ServiceProfile::openai_default(), openai.clone()],
     };
     std::fs::write(
         directory.join(PROFILE_CATALOG_FILE),
@@ -829,10 +829,7 @@ fn failed_profile_selection_rolls_preferences_back() {
         PROFILE_CATALOG_UNAVAILABLE
     );
     assert_eq!(store.preferences(), before);
-    assert_eq!(
-        store.active_profile().unwrap().id,
-        DEFAULT_ALIBABA_PROFILE_ID
-    );
+    assert_eq!(store.active_profile().unwrap().id, DEFAULT_PROFILE_ID);
     let persisted: Preferences =
         serde_json::from_slice(&std::fs::read(directory.join("preferences.json")).unwrap())
             .unwrap();

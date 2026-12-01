@@ -8,9 +8,7 @@ pub use editor::CredentialEditorState;
 
 use super::{SecretCacheKey, SecretStoreError, SettingsStore, CREDENTIAL_STORE_UNAVAILABLE};
 use crate::core::services::credentials::{ProviderCredentials, TextTranslationCredentials};
-use crate::core::services::provider::{
-    ProviderKind, ServiceProfile, TextTranslation, DEFAULT_ALIBABA_PROFILE_ID,
-};
+use crate::core::services::provider::{ProviderKind, ServiceProfile, TextTranslation};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -135,10 +133,6 @@ pub(super) fn credential_account(profile: &ServiceProfile) -> String {
     )
 }
 
-pub(super) fn is_default_alibaba(profile: &ServiceProfile) -> bool {
-    profile.id == DEFAULT_ALIBABA_PROFILE_ID && profile.provider == ProviderKind::AlibabaCloud
-}
-
 pub(super) fn cache_key(service: &str, account: &str) -> SecretCacheKey {
     (service.to_string(), account.to_string())
 }
@@ -158,9 +152,7 @@ impl SettingsStore {
             .retain(|(service, slot), result| {
                 let selected = service == self.profile_keychain_service
                     && ((speech && slot == &account)
-                        || (text
-                            && profile.supports_text_translation_configuration()
-                            && slot == &Self::destination_account(profile)));
+                        || (text && slot == &Self::destination_account(profile)));
                 result.is_ok() || !selected
             });
     }
@@ -197,9 +189,6 @@ impl SettingsStore {
         &self,
         profile: &ServiceProfile,
     ) -> Result<Option<String>, String> {
-        if !profile.supports_text_translation_configuration() {
-            return Ok(None);
-        }
         self.load_secret(
             self.profile_keychain_service,
             &Self::destination_account(profile),
@@ -257,72 +246,6 @@ impl SettingsStore {
         };
         let credentials = ProviderCredentials::decode_for_profile(profile, &value)
             .map_err(|error| error.to_string())?;
-        let text_translation = profile.text_translation();
-        if matches!(
-            profile.provider,
-            ProviderKind::AlibabaCloud | ProviderKind::DeepLX
-        ) && !matches!(
-            text_translation,
-            TextTranslation::FollowService | TextTranslation::Apple | TextTranslation::XAI
-        ) {
-            let Some(destination) = self.destination_value(profile)? else {
-                if profile.provider == ProviderKind::DeepLX
-                    && matches!(
-                        (text_translation, &credentials),
-                        (TextTranslation::DeepLX, ProviderCredentials::DeepLX { .. })
-                            | (TextTranslation::DeepL, ProviderCredentials::DeepL { .. })
-                    )
-                {
-                    return Ok(Some(credentials));
-                }
-                return Err(
-                    crate::core::services::credentials::ProviderCredentialsError::InvalidStoredValue
-                        .to_string(),
-                );
-            };
-            let destination: TextTranslationDestination = serde_json::from_str(&destination)
-                .map_err(|_| {
-                    crate::core::services::credentials::ProviderCredentialsError::InvalidStoredValue
-                        .to_string()
-                })?;
-            let asr_api_key = credentials.alibaba_key().unwrap_or_default().into();
-            let credentials = match text_translation {
-                TextTranslation::DeepL => ProviderCredentials::DeepL {
-                    asr_api_key,
-                    api_key: destination.deep_l_api_key.unwrap_or_default(),
-                },
-                TextTranslation::DeepLX => ProviderCredentials::DeepLX {
-                    asr_api_key,
-                    endpoint: destination.endpoint,
-                    token: destination.token,
-                },
-                TextTranslation::OpenAICompatible => {
-                    let destination = destination.open_ai_compatible.unwrap_or_default();
-                    ProviderCredentials::OpenAICompatible {
-                        asr_api_key,
-                        endpoint: destination.endpoint,
-                        api_key: destination.api_key,
-                        model: destination.model,
-                    }
-                }
-                TextTranslation::ChatMock => {
-                    let destination = destination.chat_mock.unwrap_or_default();
-                    ProviderCredentials::ChatMock {
-                        asr_api_key,
-                        endpoint: destination.endpoint,
-                        api_key: destination.api_key,
-                        model: destination.model,
-                    }
-                }
-                TextTranslation::FollowService | TextTranslation::Apple | TextTranslation::XAI => {
-                    unreachable!()
-                }
-            };
-            return credentials
-                .validated_for(profile.effective_provider())
-                .map(Some)
-                .map_err(|error| error.to_string());
-        }
         Ok(Some(credentials))
     }
 
@@ -436,7 +359,7 @@ impl SettingsStore {
         }
         if self.is_ui_test {
             let value = if service == self.profile_keychain_service
-                && account == credential_account(&ServiceProfile::alibaba_default())
+                && account == credential_account(&ServiceProfile::openai_default())
             {
                 Some("sk-demo-not-a-real-key".to_string())
             } else {

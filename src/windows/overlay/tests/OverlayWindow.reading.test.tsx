@@ -47,7 +47,7 @@ beforeEach(() => {
     session: { ...original.session, subtitles, status: { kind: "listening" }, isActive: true, isPaused: false,
       isOverlayCollapsed: false, isTranslationPending: false, detectedLanguage: "en",
       apiLatencyMs: 120, translationLatencyMs: 700, translationLatencyKind: "request" },
-    settings: { ...original.settings, activeProfileId: "configured", profiles: [{ id: "configured", provider: "alibabaCloud", name: "Configured service", credentialState: "present" }], subtitleDisplayMode: "bilingual", sourceLanguage: "en", targetLanguage: "zh",
+    settings: { ...original.settings, activeProfileId: "configured", profiles: [{ id: "configured", provider: "customOpenAIASR", name: "Configured service", credentialState: "present", speechCredentialState: "present", textCredentialState: "present", textTranslation: "openAICompatible" }], subtitleDisplayMode: "bilingual", sourceLanguage: "en", targetLanguage: "zh",
       subtitleBlendsWithBackground: false, isOverlayLocked: false, pulseAnimation: false, subtitleAnimation: false },
     clearSubtitles: async () => useStore.setState(state => ({ session: { ...state.session, subtitles: empty } })),
   }, true);
@@ -113,7 +113,7 @@ it("opens an unconfirmed long pair through pause and mode changes and returns it
   const live = { ...empty, source: { text: confirmed.source, isFinal: false },
     previewPair: { source: confirmed.source, translation: confirmed.translation } };
   useStore.setState(state => ({ session: { ...state.session, subtitles: live }, settings: {
-    ...state.settings, profiles: [{ id: "atomic", name: "Alibaba", provider: "alibabaCloud", credentialState: "present" }], activeProfileId: "atomic",
+    ...state.settings, profiles: [{ id: "atomic", name: "Custom", provider: "customOpenAIASR", credentialState: "present", speechCredentialState: "present", textCredentialState: "present", textTranslation: "openAICompatible" }], activeProfileId: "atomic",
   } }));
   await mount(); const element = timeline();
   expect(element.querySelector("[aria-label]")).not.toBeNull();
@@ -136,7 +136,7 @@ it("opens an unconfirmed long pair through pause and mode changes and returns it
   expect(useStore.getState().session.subtitles.history).toEqual([]);
 });
 
-it.each(["zh", "en", "ja"] as const)("keeps return to live below the timeline alongside status and error feedback at the minimum width in %s", async language => {
+it.each(["en", "ja"] as const)("keeps return to live below the timeline alongside status and error feedback at the minimum width in %s", async language => {
   vi.stubGlobal("innerWidth", 360); setStoredUiLanguage(language);
   useStore.setState(state => ({
     stop: vi.fn().mockRejectedValue(new Error("synthetic-action-failure")),
@@ -144,7 +144,7 @@ it.each(["zh", "en", "ja"] as const)("keeps return to live below the timeline al
   }));
   await mount(); await readHistory();
   const row = host.querySelector<HTMLElement>(".overlay-status-row")!;
-  expect(returnButton()?.textContent).toBe({ zh: "回到实时", en: "Back to live", ja: "リアルタイムへ" }[language]);
+  expect(returnButton()?.textContent).toBe({ en: "Back to live", ja: "リアルタイムへ" }[language]);
   expect(row.querySelector('[role="status"]')?.textContent).toBe(I18N.overlay.translating);
   expect([...row.querySelectorAll(".overlay-latency__measurement strong")].map(node => node.textContent))
     .toEqual(["120 ms"]);
@@ -157,7 +157,7 @@ it.each(["zh", "en", "ja"] as const)("keeps return to live below the timeline al
   expect(row.querySelector('[role="alert"]')).not.toBeNull();
 });
 
-it.each(["zh", "en", "ja"] as const)("retains bilingual reading and return to live in immersive mode in %s", async language => {
+it.each(["en", "ja"] as const)("retains bilingual reading and return to live in immersive mode in %s", async language => {
   vi.stubGlobal("innerWidth", 360); setStoredUiLanguage(language);
   useStore.setState(state => ({ session: { ...state.session, apiLatencyMs: 1_500, translationLatencyMs: 3_000 },
     settings: { ...state.settings, subtitleBlendsWithBackground: true } }));

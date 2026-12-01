@@ -18,12 +18,12 @@ it("compares native device metadata conservatively when fields are added or omit
 });
 
 it("localizes unavailable selections with a recovery action in every supported language", () => {
-  for (const language of ["en", "zh", "ja"] as const) {
+  for (const language of ["en", "ja"] as const) {
     setStoredUiLanguage(language);
     const message = audioSourceErrorMessage("The selected sound output is unavailable. Stop subtitles and choose another sound source in Settings.");
     expect(message).toBe(audioSourceCopy().missing);
-    expect(message).toContain({ en: "Choose another", zh: "请选择其他", ja: "別の取得元を選んで" }[language]);
-    expect(audioSourceCopy().silent).toContain({ en: "Play something", zh: "请播放声音", ja: "音声を再生" }[language]);
+    expect(message).toContain({ en: "Choose another", ja: "別の取得元を選んで" }[language]);
+    expect(audioSourceCopy().silent).toContain({ en: "Play something", ja: "音声を再生" }[language]);
   }
 });
 

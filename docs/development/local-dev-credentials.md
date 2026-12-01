@@ -1,7 +1,7 @@
 # Development credentials
 
 开发版和正式版采用相同的可编辑配置与私有本地凭据文件设计，不读取 `.env`，
-也不再自动创建 Alibaba / Gemini 开发预设。在设置的服务页面添加配置、保存凭据即可。
+也不再自动创建开发预设。在设置的服务页面添加配置、保存凭据即可。
 旧预设元数据如果仍在目录中，作为普通配置显示；原 `.env` 密钥不会自动导入。
 
 ## 启动与隔离
@@ -31,7 +31,7 @@ falls back to native credentials. See [local credential storage](../plans/deskto
 
 付费探针仍默认忽略，仅在 macOS 测试构建启用 `development-debugger` 时编译。
 它们使用开发版**当前选择**的普通服务配置及已保存凭据；先在设置中选好对应
-Alibaba 或 Gemini 配置，并停止原生应用中的服务会话。
+服务配置（例如 Gemini），并停止原生应用中的服务会话。
 
 探针要求本地凭据文件和完成标记已经存在，避免以探针触发旧系统凭据导入。
 环境变量仅提供非秘密的 manifest、输出路径和测试模式。运行付费探针仍需当次明确授权；
@@ -49,5 +49,4 @@ Alibaba 或 Gemini 配置，并停止原生应用中的服务会话。
 cargo test --manifest-path src-tauri/Cargo.toml --features development-debugger --lib --no-run
 ```
 
-ASR 比较和批次执行方法见 [ASR benchmark](../plans/development/verification/2026-10-02-audio3-repeatable-benchmark.md)
-及 [audio replay](audio-quality-replay.md)。签名私钥访问和系统录音权限独立于服务凭据存储。
+ASR 比较和批次执行方法见 [audio replay](audio-quality-replay.md)。签名私钥访问和系统录音权限独立于服务凭据存储。

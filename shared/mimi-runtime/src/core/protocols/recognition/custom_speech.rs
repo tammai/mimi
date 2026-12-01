@@ -1,7 +1,6 @@
 //! Explicit custom speech-recognition contracts, separate from text Chat APIs.
 
 use crate::core::models::{subtitle_text_within_limit, SourceLanguage};
-use crate::core::services::provider::ProviderKind;
 use base64::Engine;
 use serde_json::{json, Map, Value};
 use std::collections::VecDeque;
@@ -32,16 +31,8 @@ pub enum CustomSpeechProtocolError {
 /// Only an explicit full WebSocket URL is accepted. Credentials and query
 /// parameters cannot be smuggled through the address. This canonical address
 /// is safe to validate again after it is loaded from secure storage.
-pub fn endpoint(
-    value: &str,
-    provider: ProviderKind,
-) -> Result<url::Url, CustomSpeechProtocolError> {
-    if !matches!(
-        provider,
-        ProviderKind::CustomDashScopeASR | ProviderKind::CustomOpenAIASR
-    ) || value.len() > 4096
-        || value.chars().any(char::is_control)
-    {
+pub fn endpoint(value: &str) -> Result<url::Url, CustomSpeechProtocolError> {
+    if value.len() > 4096 || value.chars().any(char::is_control) {
         return Err(CustomSpeechProtocolError::Endpoint);
     }
     let url = url::Url::parse(value.trim()).map_err(|_| CustomSpeechProtocolError::Endpoint)?;
@@ -581,46 +572,21 @@ mod tests {
 
     #[test]
     fn custom_addresses_are_explicit_secure_and_do_not_forward_queries() {
-        for provider in [
-            ProviderKind::CustomDashScopeASR,
-            ProviderKind::CustomOpenAIASR,
+        for address in [
+            "https://example.com",
+            "ws://example.com/asr",
+            "wss://key:secret@example.com/asr",
+            "wss://example.com/asr?api_key=secret",
+            "wss://example.com/asr#key",
+            "wss://example.com/asr\n",
         ] {
-            for address in [
-                "https://example.com",
-                "ws://example.com/asr",
-                "wss://key:secret@example.com/asr",
-                "wss://example.com/asr?api_key=secret",
-                "wss://example.com/asr#key",
-                "wss://example.com/asr\n",
-            ] {
-                assert_eq!(
-                    endpoint(address, provider),
-                    Err(CustomSpeechProtocolError::Endpoint)
-                );
-            }
-            assert!(endpoint("ws://127.0.0.1:8765/asr", provider).is_ok());
-            assert!(endpoint("ws://[::1]:8765/asr", provider).is_ok());
+            assert_eq!(endpoint(address), Err(CustomSpeechProtocolError::Endpoint));
         }
-        assert_eq!(
-            endpoint(
-                "wss://example.com/api-ws/v1/inference",
-                ProviderKind::CustomDashScopeASR
-            )
-            .unwrap()
-            .query(),
-            None
-        );
-        let canonical = endpoint(
-            "wss://example.com/v1/realtime",
-            ProviderKind::CustomOpenAIASR,
-        )
-        .unwrap();
+        assert!(endpoint("ws://127.0.0.1:8765/asr").is_ok());
+        assert!(endpoint("ws://[::1]:8765/asr").is_ok());
+        let canonical = endpoint("wss://example.com/v1/realtime").unwrap();
         assert!(canonical.query().is_none());
-        assert_eq!(
-            endpoint(canonical.as_str(), ProviderKind::CustomOpenAIASR).unwrap(),
-            canonical
-        );
-        assert!(endpoint("wss://example.com/asr", ProviderKind::AlibabaCloud).is_err());
+        assert_eq!(endpoint(canonical.as_str()).unwrap(), canonical);
     }
 
     #[test]

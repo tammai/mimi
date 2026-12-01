@@ -26,15 +26,13 @@ async fn clear_discards_local_tail_and_queued_content_without_touching_audio_or_
         .append_translation_delta("old translation", None);
 
     sender
-        .send(LiveTranslateServerEvent::SubtitleFinalPair {
+        .send(RealtimeServerEvent::SubtitleFinalPair {
             source: "old queued source".into(),
             language: None,
             translation: "old queued translation".into(),
         })
         .unwrap();
-    sender
-        .send(LiveTranslateServerEvent::SessionUpdated)
-        .unwrap();
+    sender.send(RealtimeServerEvent::SessionUpdated).unwrap();
     assert_eq!(client.clear_content().await, 1);
     assert_eq!(client.content_revision(), 1);
     assert_eq!(client.inner.generation.load(Ordering::SeqCst), 7);
@@ -44,14 +42,14 @@ async fn clear_discards_local_tail_and_queued_content_without_touching_audio_or_
 
     assert_eq!(
         receiver.recv().await,
-        Some(LiveTranslateServerEvent::SessionUpdated)
+        Some(RealtimeServerEvent::SessionUpdated)
     );
     assert!(receiver.try_recv().is_err());
     let mut committer = client.inner.committer.lock().await;
     committer.append_source_delta("new source", None);
     committer.append_translation_delta("new translation", None);
     assert!(committer.finish().iter().any(|event| matches!(event,
-        LiveTranslateServerEvent::SubtitleFinalPair {source,translation,..}
+        RealtimeServerEvent::SubtitleFinalPair {source,translation,..}
             if source == "new source" && translation == "new translation")));
 }
 
@@ -150,7 +148,7 @@ async fn binary_json_preserves_unicode_and_rejects_invalid_utf8_transcripts() {
         .unwrap()
         .unwrap();
     assert!(
-        matches!(source, LiveTranslateServerEvent::SourceDraft { text, .. }
+        matches!(source, RealtimeServerEvent::SourceDraft { text, .. }
         if text == case["expectedSource"].as_str().unwrap())
     );
 
@@ -161,7 +159,7 @@ async fn binary_json_preserves_unicode_and_rejects_invalid_utf8_transcripts() {
         .unwrap();
     assert_eq!(
         error,
-        LiveTranslateServerEvent::Error {
+        RealtimeServerEvent::Error {
             code: "openai_protocol_error".into(),
             message: GENERIC_PROTOCOL_ERROR.into(),
         }
@@ -421,7 +419,7 @@ async fn active_terminal_errors_keep_their_safe_recovery_reason() {
         client.disconnect().await;
         assert_eq!(
             event,
-            LiveTranslateServerEvent::Error {
+            RealtimeServerEvent::Error {
                 code: expected.into(),
                 message: expected.into(),
             },
@@ -565,15 +563,15 @@ async fn recoverable_error_is_diagnosed_without_stopping_transcript_flow() {
     }
     assert!(received.iter().any(|event| matches!(
         event,
-        LiveTranslateServerEvent::SubtitleFinalPair { source, translation, .. }
+        RealtimeServerEvent::SubtitleFinalPair { source, translation, .. }
             if source == "Hello." && translation == "こんにちは。"
     )));
     assert!(received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::SessionFinished)));
+        .any(|event| matches!(event, RealtimeServerEvent::SessionFinished)));
     assert!(!received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::Error { .. })));
+        .any(|event| matches!(event, RealtimeServerEvent::Error { .. })));
 }
 
 #[tokio::test]
@@ -638,7 +636,7 @@ async fn a_fatal_provider_error_still_stops_transcript_flow() {
         .unwrap();
     assert_eq!(
         event,
-        LiveTranslateServerEvent::Error {
+        RealtimeServerEvent::Error {
             code: "credential_authentication_failed".into(),
             message: "credential_authentication_failed".into(),
         }
@@ -707,14 +705,14 @@ async fn close_timeout_is_finite_and_drops_an_unconfirmed_tail() {
     }
     assert!(received.iter().any(|event| matches!(
         event,
-        LiveTranslateServerEvent::Error { code, .. } if code == "openai_close_timeout"
+        RealtimeServerEvent::Error { code, .. } if code == "openai_close_timeout"
     )));
     assert!(!received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::SubtitleFinalPair { .. })));
+        .any(|event| matches!(event, RealtimeServerEvent::SubtitleFinalPair { .. })));
     assert!(!received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::SessionFinished)));
+        .any(|event| matches!(event, RealtimeServerEvent::SessionFinished)));
 }
 
 #[tokio::test]
@@ -778,18 +776,18 @@ async fn graceful_session_closed_flushes_one_atomic_tail_pair() {
     assert_eq!(
         received
             .iter()
-            .filter(|event| matches!(event, LiveTranslateServerEvent::SubtitleFinalPair { .. }))
+            .filter(|event| matches!(event, RealtimeServerEvent::SubtitleFinalPair { .. }))
             .count(),
         1
     );
     assert!(received.iter().any(|event| matches!(
         event,
-        LiveTranslateServerEvent::SubtitleFinalPair { source, translation, .. }
+        RealtimeServerEvent::SubtitleFinalPair { source, translation, .. }
             if source == "final source tail" && translation == "最後の訳"
     )));
     assert!(received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::SessionFinished)));
+        .any(|event| matches!(event, RealtimeServerEvent::SessionFinished)));
 }
 
 #[tokio::test]
@@ -822,7 +820,7 @@ async fn unsolicited_session_closed_requests_transport_recovery() {
         .expect("transport recovery event channel should stay open");
     assert!(matches!(
         event,
-        LiveTranslateServerEvent::Error { code, message }
+        RealtimeServerEvent::Error { code, message }
             if code == "transport_error" && message == GENERIC_TRANSPORT_ERROR
     ));
     client.disconnect().await;

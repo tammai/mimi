@@ -1,4 +1,3 @@
-import { audio3ErrorMessage } from "./audio3Errors";
 import { afterEach, expect, it } from "vitest";
 import { I18N, UI_LANGUAGES, setStoredUiLanguage } from "../i18n";
 import { sessionErrorSettingsTarget, sessionActionErrorMessage, languageActionErrorMessage, connectionDiagnosticMessage, credentialErrorMessage, credentialUnavailableHelp, profileErrorMessage, diagnosticCopy, diagnosticPlatform } from "./connectionDiagnostics";
@@ -11,43 +10,17 @@ it.each(UI_LANGUAGES)("distinguishes incompatible recognition responses from ser
   expect(protocol).not.toBe(rejected);
 });
 
-it.each(UI_LANGUAGES)("gives Tencent activation, quota and concurrency recovery without provider text in %s", language => {
-  setStoredUiLanguage(language);
-  const reasons = {
-    tencent_configuration_rejected: "invalidConfiguration",
-    tencent_service_activation_required: "serviceNotActivated",
-    tencent_quota_exhausted: "quotaExhausted",
-    tencent_capacity_exceeded: "concurrencyLimited",
-    tencent_provider_rejected: "serviceRejected",
-  } as const;
-  for (const [label, reason] of Object.entries(reasons)) {
-    expect(credentialErrorMessage(label)).toBe(diagnosticCopy().reasons[reason]);
-    expect(connectionDiagnosticMessage({ credential: "present", service: "unavailable", reason }))
-      .toContain(diagnosticCopy().reasons[reason]);
-    expect(credentialErrorMessage(`${label}: private-provider-body`)).toBeNull();
-  }
-  for (const label of ["tencent_configuration_rejected", "tencent_service_activation_required", "tencent_quota_exhausted"])
-    expect(sessionErrorSettingsTarget(label)).toBe("service");
-  expect(sessionErrorSettingsTarget("tencent_capacity_exceeded")).toBeNull();
-});
 
-it.each(UI_LANGUAGES)("keeps shared quota and rate-limit recovery independent of Tencent ASR in %s", language => {
+it.each(UI_LANGUAGES)("keeps shared quota and rate-limit recovery provider-neutral in %s", language => {
   setStoredUiLanguage(language);
   const messages = (["quotaExhausted", "concurrencyLimited"] as const).map(reason =>
     connectionDiagnosticMessage({ credential: "present", service: "unavailable", reason }));
   for (const message of messages) {
-    expect(message).not.toMatch(/Tencent|腾讯|騰訊|\bASR\b/i);
     expect(message).not.toBe(diagnosticCopy().unavailable);
   }
   const limited = messages[1];
-  expect(limited).toMatch(/later|稍后|稍後|しばらく|später|잠시 후|plus tard|ภายหลัง|позже/i);
-  expect(limited).toMatch(/requests|请求|請求|リクエスト|Anfragen|요청|requêtes|คำขอ|запросов/i);
-  const activation = connectionDiagnosticMessage({
-    credential: "present", service: "unavailable", reason: "serviceNotActivated",
-  });
-  expect(activation).toMatch(/Tencent|腾讯|騰訊/i);
-  expect(activation).toContain("ASR");
-  expect(messages).not.toContain(activation);
+  expect(limited).toMatch(/later|thử lại sau|しばらく|später|잠시 후|plus tard|ภายหลัง|позже/i);
+  expect(limited).toMatch(/requests|yêu cầu|リクエスト|Anfragen|요청|requêtes|คำขอ|запросов/i);
 });
 
 it.each(UI_LANGUAGES)("gives Apple resource and language recovery in %s without exposing runtime labels", language => {
@@ -82,7 +55,7 @@ it.each(UI_LANGUAGES)("localizes only exact Apple runtime labels without suggest
   }
 });
 
-it.each(["zh", "en", "ja"] as const)("keeps Apple translation recovery separate from speech packs and private in %s", language => {
+it.each(["en", "ja"] as const)("keeps Apple translation recovery separate from speech packs and private in %s", language => {
   setStoredUiLanguage(language);
   const errors = {
     apple_translation_assets_missing: I18N.settings.appleTranslationAssetsMissing,
@@ -111,7 +84,7 @@ it.each(["zh", "en", "ja"] as const)("keeps Apple translation recovery separate 
 });
 
 
-it.each(["zh", "en", "ja"] as const)("keeps every Apple readiness failure specific across language, profile and session actions in %s", language => {
+it.each(["en", "ja"] as const)("keeps every Apple readiness failure specific across language, profile and session actions in %s", language => {
   setStoredUiLanguage(language);
   const messages = {
     apple_speech_assets_missing: I18N.settings.appleSpeechAssetsMissing,
@@ -157,7 +130,7 @@ it.each(["zh", "en", "ja"] as const)("keeps every Apple readiness failure specif
 });
 
 it("localizes exhausted translation recovery without showing internal labels", () => {
-  for (const language of ["zh", "en", "ja"] as const) {
+  for (const language of ["en", "ja"] as const) {
     setStoredUiLanguage(language);
     expect(credentialErrorMessage("translation_rate_limited")).toBe(diagnosticCopy().translationLimited);
     expect(credentialErrorMessage("translation_temporarily_unavailable")).toBe(diagnosticCopy().translationTemporary);
@@ -170,17 +143,17 @@ it("localizes exhausted translation recovery without showing internal labels", (
 import type { ConnectionDiagnostic } from "../ipc";
 afterEach(() => setStoredUiLanguage("en"));
 it("localizes shortcut and storage errors without losing recovery guidance", () => {
-  setStoredUiLanguage("zh");
-  expect(credentialErrorMessage("credential_store_unavailable", "macos")).toContain("无法读取服务凭据");
+  setStoredUiLanguage("vi");
+  expect(credentialErrorMessage("credential_store_unavailable", "macos")).toContain("Không đọc được thông tin xác thực dịch vụ");
   expect(credentialErrorMessage("The system credential store is unavailable.")).not.toContain("The system");
-  expect(credentialErrorMessage("credential_authentication_failed")).toContain("服务拒绝了认证");
+  expect(credentialErrorMessage("credential_authentication_failed")).toContain("Dịch vụ từ chối xác thực");
 });
 it("never interpolates arbitrary native errors or synthetic secrets", () => {
   expect(profileErrorMessage("synthetic-secret-private-value")).not.toContain("synthetic-secret");
 });
 
 it("localizes sanitized third-party translation errors without provider response content", () => {
-  for (const language of ["zh", "en", "ja"] as const) {
+  for (const language of ["en", "ja"] as const) {
     setStoredUiLanguage(language);
     expect(profileErrorMessage("The OpenAI-compatible endpoint is invalid.")).toBe(I18N.settings.deepLXEndpointInvalid);
     expect(profileErrorMessage("Use an HTTPS OpenAI-compatible endpoint (or HTTP on localhost), without URL credentials, query or fragment.")).toBe(I18N.settings.deepLXEndpointInvalid);
@@ -196,15 +169,14 @@ it("localizes sanitized third-party translation errors without provider response
   }
 });
 it("shows a short unavailable reason instead of a reachability disclaimer", () => {
-  setStoredUiLanguage("zh");
+  setStoredUiLanguage("vi");
   const message = connectionDiagnosticMessage({ credential: "missing", service: "unavailable", reason: "credentialsMissing" });
-  expect(message).toBe("不可用: 请先保存凭据。");
+  expect(message).toBe("Không khả dụng: Hãy lưu thông tin xác thực trước.");
   expect(message).not.toContain("HTTP");
-  expect(message).not.toContain("认证成功");
 });
 it("localizes every service failure reason and explains skipped preview-mode checks", () => {
-  const reasons = ["credentialsMissing", "credentialsUnavailable", "credentialsServiceUnavailable", "credentialsAccessDenied", "textTranslationNotConfigured", "invalidConfiguration", "unsupportedLanguage", "localRecognitionOverloaded", "localRecognitionTimeout", "authenticationRejected", "serviceRejected", "timeout", "unreachable", "appleSpeechAssetsMissing", "appleSpeechPreparing", "appleSpeechStatusFailed", "appleSpeechLanguageUnsupported", "appleSpeechUnavailable", "appleSpeechRecognitionFailed"] as const;
-  for (const language of ["zh", "en", "ja"] as const) {
+  const reasons = ["credentialsMissing", "credentialsUnavailable", "credentialsServiceUnavailable", "credentialsAccessDenied", "textTranslationNotConfigured", "invalidConfiguration", "unsupportedLanguage", "authenticationRejected", "serviceRejected", "timeout", "unreachable", "appleSpeechAssetsMissing", "appleSpeechPreparing", "appleSpeechStatusFailed", "appleSpeechLanguageUnsupported", "appleSpeechUnavailable", "appleSpeechRecognitionFailed"] as const;
+  for (const language of ["en", "ja"] as const) {
     setStoredUiLanguage(language);
     for (const reason of reasons) {
       expect(connectionDiagnosticMessage({ credential: "present", service: "unavailable", reason })).toBe(`${diagnosticCopy().unavailable}: ${diagnosticCopy().reasons[reason]}`);
@@ -215,14 +187,13 @@ it("localizes every service failure reason and explains skipped preview-mode che
 });
 
 it("shows a short endpoint correction instead of the whole provider description", () => {
-  for (const language of ["en", "zh", "ja"] as const) {
+  for (const language of ["en", "ja"] as const) {
     setStoredUiLanguage(language);
     const message = profileErrorMessage("Use an HTTPS DeepLX endpoint (or HTTP on localhost), without URL credentials, query or fragment.");
     expect(message).toContain("HTTPS");
     expect(message).toContain("localhost");
     expect(message).toContain("?");
     expect(message).toContain("#");
-    expect(message).not.toContain("Audio 3.0");
   }
 });
 
@@ -232,13 +203,13 @@ it("never upgrades the former network-only contract to available", () => {
 });
 
 it("limits short storage recovery to the detected platform", () => {
-  setStoredUiLanguage("zh");
+  setStoredUiLanguage("vi");
   expect(diagnosticPlatform("Mozilla Mac OS X")).toBe("macos");
   expect(diagnosticPlatform("Mozilla Windows NT")).toBe("windows");
   expect(diagnosticPlatform("Mozilla Linux")).toBe("linux");
-  expect(diagnosticCopy("macos").reasons.credentialsAccessDenied).toContain("钥匙串");
-  expect(diagnosticCopy("windows").reasons.credentialsAccessDenied).toContain("凭据管理器");
-  expect(diagnosticCopy("linux").reasons.credentialsAccessDenied).toContain("密码存储");
+  expect(diagnosticCopy("macos").reasons.credentialsAccessDenied).toContain("Keychain");
+  expect(diagnosticCopy("windows").reasons.credentialsAccessDenied).toContain("Credential Manager");
+  expect(diagnosticCopy("linux").reasons.credentialsAccessDenied).toContain("kho mật khẩu");
   for (const platform of ["macos", "windows", "linux"] as const) {
     expect(diagnosticCopy(platform).reasons.credentialsAccessDenied).not.toMatch(/HTTP|Debian|测试模式/);
   }
@@ -246,7 +217,7 @@ it("limits short storage recovery to the detected platform", () => {
 
 it.each([
   ["en", "Install or enable", "Sign out and back in", "locked or access was denied", "Unlock it or allow", "No credentials configured"],
-  ["zh", "安装或启用", "注销并重新登录", "已锁定或访问被拒绝", "解锁密码存储或允许", "尚未配置凭据"],
+  ["vi", "cài hoặc bật", "Đăng xuất và đăng nhập lại", "đang khóa hoặc bị từ chối truy cập", "mở khóa hoặc cho phép", "Chưa cấu hình thông tin xác thực"],
   ["ja", "インストールするか有効", "ログアウトして再ログイン", "ロックされているか、アクセスが拒否", "解除するかシステムのアクセス許可を承認", "認証情報が未設定"],
 ] as const)("distinguishes missing Linux services, denied access and missing credentials in %s", (language, setup, login, denied, unlock, missing) => {
   setStoredUiLanguage(language);
@@ -282,8 +253,8 @@ it("uses local file recovery for ordinary storage errors on every platform", () 
 });
 
 it("shortens the known quota prefix without exposing trailing provider text or URLs", () => {
-  const error = "You exceeded your current quota, please check your plan and billing details. https://help.aliyun.com/synthetic-quota-help";
-  for (const language of ["en", "zh", "ja"] as const) {
+  const error = "You exceeded your current quota, please check your plan and billing details. https://example.com/synthetic-quota-help";
+  for (const language of ["en", "ja"] as const) {
     setStoredUiLanguage(language);
     expect(credentialErrorMessage(error)).toBe(diagnosticCopy().quota);
     expect(credentialErrorMessage(error)).not.toMatch(/https|billing|balance|余额/);
@@ -292,7 +263,7 @@ it("shortens the known quota prefix without exposing trailing provider text or U
   expect(credentialErrorMessage("You exceeded your current quota; synthetic different response")).toBeNull();
 });
 
-it.each(["en", "zh", "ja"] as const)("keeps credential recovery actionable even when the provider check was skipped in %s", language => {
+it.each(["en", "ja"] as const)("keeps credential recovery actionable even when the provider check was skipped in %s", language => {
   setStoredUiLanguage(language);
   for (const reason of ["credentialsMissing", null] as const) {
     const message = connectionDiagnosticMessage({ credential: "missing", service: "notTested", reason });
@@ -302,7 +273,7 @@ it.each(["en", "zh", "ja"] as const)("keeps credential recovery actionable even 
   }
 });
 
-it.each(["en", "zh", "ja"] as const)("ordinary file errors do not recommend native authorization in %s", (language) => {
+it.each(["en", "ja"] as const)("ordinary file errors do not recommend native authorization in %s", (language) => {
   setStoredUiLanguage(language);
   for (const platform of ["macos", "windows", "linux"] as const) {
     expect(credentialErrorMessage("credential_store_unavailable", platform)).not.toMatch(/Keychain|Keyring|Secret Service|Credential Manager|钥匙串|凭据管理器|キーチェーン/);
@@ -310,27 +281,8 @@ it.each(["en", "zh", "ja"] as const)("ordinary file errors do not recommend nati
   }
 });
 
-it.each(["en", "zh", "ja"] as const)("explains fixed Audio3 connection failures without exposing transport details in %s", language => {
-  setStoredUiLanguage(language);
-  const unreachable = [
-    "The speech recognition transport failed.",
-    "The speech recognition session is not connected.",
-    "The speech recognition connection closed.",
-  ];
-  const timeouts = [
-    "The speech recognition connection could not be established in time.",
-    "The speech recognition connection stopped responding.",
-  ];
-  for (const error of unreachable) expect(credentialErrorMessage(error)).toBe(diagnosticCopy().speechUnreachable);
-  for (const error of timeouts) expect(credentialErrorMessage(error)).toBe(diagnosticCopy().speechTimeout);
-  expect(diagnosticCopy().speechUnreachable).not.toBe(diagnosticCopy().unreachable);
-  for (const error of [...unreachable, ...timeouts]) {
-    expect(credentialErrorMessage(`${error} ws://synthetic-private-endpoint`)).toBeNull();
-  }
-  expect(credentialErrorMessage("IO error: connection refused at synthetic-private-endpoint")).toBeNull();
-});
 
-it.each(["zh", "en", "ja"] as const)("explains known language failures without exposing arbitrary IPC text in %s", locale => {
+it.each(["en", "ja"] as const)("explains known language failures without exposing arbitrary IPC text in %s", locale => {
   setStoredUiLanguage(locale);
   const messages = {
     source_switch_busy: I18N.settings.languageSwitchBusy,
@@ -351,7 +303,7 @@ it.each(["zh", "en", "ja"] as const)("explains known language failures without e
   expect(languageActionErrorMessage("synthetic-private-provider-body", "fallback")).toBe("fallback");
 });
 
-it.each(["en", "zh", "ja"] as const)("localizes profile switch restrictions without raw payloads in %s", language => {
+it.each(["en", "ja"] as const)("localizes profile switch restrictions without raw payloads in %s", language => {
   setStoredUiLanguage(language);
   expect(profileErrorMessage("profile_switch_recording_requires_stop")).toBe(I18N.settings.profileSwitchRecordingRequiresStop);
   expect(profileErrorMessage(new Error("profile_switch_busy"))).toBe(I18N.settings.profileSwitchBusy);
@@ -360,28 +312,27 @@ it.each(["en", "zh", "ja"] as const)("localizes profile switch restrictions with
 });
 
 
-it.each(["en", "zh", "ja"] as const)("keeps post-save reconnect failures actionable and private in %s", language => {
+it.each(["en", "ja"] as const)("keeps post-save reconnect failures actionable and private in %s", language => {
   setStoredUiLanguage(language);
   const labels = [
-    "audio3_error.setup.unsupported_language.UNSUPPORTED_LANGUAGE",
-    "audio3_error.setup.authentication.INVALID_API_KEY",
+    "gemini_transcribe_language_unsupported",
+    "custom_speech_authentication_failed",
   ];
   for (const label of labels) {
     for (const error of [label, new Error(label)]) {
-      expect(profileErrorMessage(error)).toBe(audio3ErrorMessage(label));
-      expect(languageActionErrorMessage(error, "fallback")).toBe(audio3ErrorMessage(label));
+      expect(profileErrorMessage(error)).toBe(credentialErrorMessage(label));
+      expect(languageActionErrorMessage(error, "fallback")).toBe(credentialErrorMessage(label));
     }
     expect(profileErrorMessage(`${label}: private-provider-body`)).toBe(I18N.settings.profileActionFailed);
     expect(languageActionErrorMessage(`${label}: private-provider-body`, "fallback")).toBe("fallback");
   }
-  expect(profileErrorMessage(new Error("The speech recognition transport failed."))).toBe(diagnosticCopy().speechUnreachable);
 });
 
 
-it.each(["en", "zh", "ja"] as const)("sanitizes paused-session recovery errors in %s", language => {
+it.each(["en", "ja"] as const)("sanitizes paused-session recovery errors in %s", language => {
   setStoredUiLanguage(language);
-  const error = "audio3_error.setup.unsupported_language.UNSUPPORTED_LANGUAGE";
-  expect(sessionActionErrorMessage(new Error(error), "fallback")).toBe(audio3ErrorMessage(error));
+  const error = "gemini_transcribe_language_unsupported";
+  expect(sessionActionErrorMessage(new Error(error), "fallback")).toBe(diagnosticCopy().reasons.unsupportedLanguage);
   expect(sessionActionErrorMessage("apple_speech_assets_missing", "fallback")).toBe(I18N.settings.appleSpeechAssetsMissing);
   expect(sessionActionErrorMessage(`${error}: private-provider-body`, "fallback")).toBe("fallback");
   expect(sessionActionErrorMessage(new Error("private-provider-body"), "fallback")).toBe("fallback");
@@ -401,8 +352,8 @@ it("routes only exact resource errors to Apple preparation and preserves other r
     expect(sessionErrorSettingsTarget(`prefix ${label}`)).toBeNull();
     expect(sessionErrorSettingsTarget({ message: label })).toBeNull();
   }
-  expect(sessionErrorSettingsTarget("audio3_error.setup.unsupported_language.UNSUPPORTED_LANGUAGE")).toBe("voice");
-  for (const label of ["apple_speech_recognition_failed", "apple_speech_unavailable", "audio3_error.recognition.timeout.LOCAL_TIMEOUT", "unknown"]) {
+  expect(sessionErrorSettingsTarget("gemini_transcribe_language_unsupported")).toBe("voice");
+  for (const label of ["apple_speech_recognition_failed", "apple_speech_unavailable", "custom_speech_setup_timeout", "unknown"]) {
     expect(sessionErrorSettingsTarget(label)).toBeNull();
   }
 });
@@ -413,7 +364,7 @@ it.each(UI_LANGUAGES)("keeps safe provider failures actionable across session, l
   const labels = diagnosticCopy();
   const rejected = `${labels.reasons.serviceRejected} ${labels.reasons.invalidConfiguration}`;
   const cases: [string, string][] = [];
-  for (const provider of ["OpenAI Realtime Translation", "Gemini Live Translation", "Azure OpenAI Realtime Translation", "xAI Grok Voice", "Tencent Cloud realtime translation", "Baidu realtime translation"]) {
+  for (const provider of ["OpenAI Realtime Translation", "Gemini Live Translation", "Azure OpenAI Realtime Translation", "xAI Grok Voice"]) {
     cases.push(
       [`The ${provider} connection failed.`, labels.unreachable],
       [`The ${provider} session is not connected.`, labels.unreachable],
@@ -423,52 +374,13 @@ it.each(UI_LANGUAGES)("keeps safe provider failures actionable across session, l
       [`${provider} returned an invalid response.`, labels.translationTemporary],
       [`${provider} requires a translated output language.`, I18N.settings.languageSwitchUnsupported],
     );
-    const setup = provider === "Tencent Cloud realtime translation" || provider === "Baidu realtime translation"
-      ? "session" : "session configuration";
-    cases.push([`${provider} did not confirm the ${setup} in time.`, labels.timeout]);
+    cases.push([`${provider} did not confirm the session configuration in time.`, labels.timeout]);
   }
   cases.push(
-    ["The live translation transport failed.", labels.unreachable],
-    ["The live translation session is not connected.", labels.unreachable],
-    ["The live translation connection closed.", labels.unreachable],
-    ["The live translation connection could not be established in time.", labels.timeout],
-    ["The live translation connection stopped responding.", labels.timeout],
-    ["The live translation session setup timed out.", labels.timeout],
-    ["The live translation session setup was rejected.", rejected],
-    ["The live translation service returned invalid data.", labels.translationTemporary],
-    ["live_translate_unexpected_session_end", labels.translationTemporary],
-    ["The live translation session ended unexpectedly.", labels.translationTemporary],
-    ["alibaba_realtime_service_unavailable", labels.translationTemporary],
-    ["The Alibaba realtime service is temporarily unavailable.", labels.translationTemporary],
-    ["alibaba_realtime_idle_timeout", labels.translationTemporary],
     ["gemini_live_service_unavailable", labels.translationTemporary],
-    ["The Alibaba realtime session timed out while idle.", labels.translationTemporary],
-    ["alibaba_realtime_response_failed", labels.translationTemporary],
-    ["The Alibaba realtime response failed.", labels.translationTemporary],
-    ["alibaba_realtime_provider_error", labels.reasons.serviceRejected],
     ["openai_realtime_provider_error", labels.reasons.serviceRejected],
     ["xai_realtime_provider_error", labels.reasons.serviceRejected],
     ["gemini_live_provider_error", labels.reasons.serviceRejected],
-    ["baidu_realtime_provider_error", labels.reasons.serviceRejected],
-    ["audio3_provider_error", labels.reasons.serviceRejected],
-    ["The Alibaba realtime service rejected the request.", labels.reasons.serviceRejected],
-    ["The Volcano Engine connection failed.", labels.unreachable],
-    ["The Volcano Engine transport failed.", labels.unreachable],
-    ["The Volcano Engine translation session is not connected.", labels.unreachable],
-    ["The Volcano Engine connection stopped responding.", labels.timeout],
-    ["The Volcano Engine connection could not be established in time.", labels.timeout],
-    ["Volcano Engine did not confirm the session configuration in time.", labels.timeout],
-    ["Volcano Engine rejected the session configuration.", rejected],
-    ["Volcano Engine rejected the translation session.", rejected],
-    ["Volcano Engine returned an invalid response.", labels.translationTemporary],
-    ["Volcano Engine ended the translation session unexpectedly.", labels.translationTemporary],
-    ["Volcano Engine requires an explicit Chinese, English, or Japanese source language.", I18N.settings.languageSwitchUnsupported],
-    ["Volcano Engine requires a Chinese, English, or Japanese translation language.", I18N.settings.languageSwitchUnsupported],
-    ["Volcano Engine requires an explicit supported source language.", I18N.settings.languageSwitchUnsupported],
-    ["Volcano Engine does not support this translation direction.", I18N.settings.languageSwitchUnsupported],
-    ["Baidu realtime translation requires an explicit supported source language.", I18N.settings.languageSwitchUnsupported],
-    ["Baidu realtime translation ended the session unexpectedly.", labels.translationTemporary],
-    ["Tencent Cloud realtime translation ended the session unexpectedly.", labels.translationTemporary],
     ["xAI Grok Voice did not finish the final turn in time.", labels.timeout],
     ["xAI Grok Voice did not complete the current turn.", labels.translationTemporary],
     ["credential_authentication_failed", labels.auth],
@@ -479,14 +391,10 @@ it.each(UI_LANGUAGES)("keeps safe provider failures actionable across session, l
     ["text_translation_credentials_missing", labels.missing],
   );
   for (const error of [
-    "Add an Alibaba Cloud Model Studio API key in Settings.",
     "Add an OpenAI API key in Settings.",
     "Add a Google Gemini API key in Settings.",
     "Add an Azure OpenAI API key in Settings.",
     "Add an xAI API key in Settings.",
-    "Add a Tencent Cloud AppID, SecretID, and SecretKey in Settings.",
-    "Add a Baidu Cloud AppID and AppKey in Settings.",
-    "Add a Volcano Engine API key in Settings.",
   ]) cases.push([error, labels.missing]);
   for (const error of [
     "Enter a valid Azure OpenAI resource endpoint in Settings.",
@@ -512,34 +420,10 @@ it.each(UI_LANGUAGES)("keeps safe provider failures actionable across session, l
     }
   }
   expect(credentialErrorMessage("The unknown provider connection failed.")).toBeNull();
-  expect(credentialErrorMessage("Baidu realtime translation rejected the session: private-provider-body")).toBeNull();
-  expect(sessionActionErrorMessage({ message: "The Baidu realtime translation connection failed." }, "fallback")).toBe("fallback");
+  expect(credentialErrorMessage("OpenAI Realtime Translation rejected the session: private-provider-body")).toBeNull();
+  expect(sessionActionErrorMessage({ message: "The OpenAI Realtime Translation connection failed." }, "fallback")).toBe("fallback");
 });
 
-it.each(["en", "zh", "ja"] as const)("retains only a canonical bounded Baidu setup code in %s", language => {
-  setStoredUiLanguage(language);
-  const labels = diagnosticCopy();
-  const rejected = `${labels.reasons.serviceRejected} ${labels.reasons.invalidConfiguration}`;
-  for (const code of ["0", "31003", "-1", "9223372036854775807", "-9223372036854775808"]) {
-    const error = `Baidu realtime translation rejected the session configuration (code ${code}).`;
-    const expected = `${rejected} (${code})`;
-    expect(sessionErrorSettingsTarget(error)).toBeNull();
-    expect(credentialErrorMessage(error)).toBe(expected);
-    expect(languageActionErrorMessage(new Error(error), "fallback")).toBe(expected);
-    expect(profileErrorMessage(error)).toBe(expected);
-    expect(sessionActionErrorMessage(error, "fallback")).toBe(expected);
-  }
-  for (const code of ["9223372036854775808", "-9223372036854775809", "99999999999999999999", "-0", "01", "+1", "1.5", "1e3", "31003 private-token", "https://private-endpoint"]) {
-    expect(credentialErrorMessage(`Baidu realtime translation rejected the session configuration (code ${code}).`)).toBeNull();
-  }
-  const exact = "Baidu realtime translation rejected the session configuration (code 31003).";
-  for (const unsafe of [`${exact}\n`, `${exact}\r\n`, `${exact} private-token`, `private-token ${exact}`, exact.replace("31003", "31003) private-token ("), "Other service rejected the session configuration (code 31003). "]) {
-    expect(credentialErrorMessage(unsafe)).toBeNull();
-    expect(languageActionErrorMessage(unsafe, "fallback")).toBe("fallback");
-    expect(sessionActionErrorMessage(unsafe, "fallback")).toBe("fallback");
-    expect(profileErrorMessage(unsafe)).toBe(I18N.settings.profileActionFailed);
-  }
-});
 
 it("routes exact language failures to Audio & Languages without accepting provider text", () => {
   for (const label of ["apple_speech_language_unsupported", "apple_speech_translation_language_unsupported", "translation_source_unsupported"]) {

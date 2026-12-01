@@ -24,7 +24,7 @@ def is_editorial_document(path):
     return path in {
         "AGENTS.md", "README.md", "README_EN.md",
         ".github/CONTRIBUTING.md", ".github/SECURITY.md",
-        "docs/usage.md", "docs/usage.zh-CN.md", "docs/usage.ja.md",
+        "docs/usage.md", "docs/usage.vi.md", "docs/usage.ja.md",
     } or (path.endswith(".md")
           and path.startswith(("docs/development/", "docs/plans/", "docs/qa/", "docs/readme/"))
           and path not in NATIVE_DOCUMENT_INPUTS)
@@ -44,8 +44,7 @@ def plan(paths, full=False, package="none", release=False):
         elif path.startswith(("src-tauri/src/audio/linux/", "scripts/linux/")):
             affected.add("ubuntu-22.04")
         elif path in NATIVE_DOCUMENT_INPUTS or path.startswith((
-                "src-tauri/", "scripts/", ".github/workflows/", "shared/",
-                "android/app/src/main/java/app/yuxino/mimi/android/provider/")):
+                "src-tauri/", "scripts/", ".github/workflows/", "shared/")):
             affected.update(ALL_OS)
     bundles = ALL_OS[:] if package == "all" else [PACKAGES[package]] if package in PACKAGES else []
     affected.update(bundles)

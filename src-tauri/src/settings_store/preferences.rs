@@ -104,7 +104,7 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             source_language: SourceLanguage::Automatic,
-            target_language: TargetLanguage::SimplifiedChinese,
+            target_language: TargetLanguage::Vietnamese,
             translation_mode: TranslationMode::Turbo,
             font_size: DEFAULT_FONT_SIZE,
             subtitle_font_family: String::new(),

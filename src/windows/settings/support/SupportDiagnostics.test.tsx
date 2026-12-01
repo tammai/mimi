@@ -96,7 +96,7 @@ it("keeps the existing reviewed public feedback action", async () => {
   expect(host.querySelector('[role="status"]')?.textContent).toContain("Review the report");
 });
 
-it.each(["zh", "zh-TW", "en", "ja", "de", "fr", "ko", "th", "ru"] as const)("keeps refresh, copy and feedback actions labeled and keyboard-reachable in %s", async (language) => {
+it.each(["vi", "en", "ja", "de", "fr", "ko", "th", "ru"] as const)("keeps refresh, copy and feedback actions labeled and keyboard-reachable in %s", async (language) => {
   setStoredUiLanguage(language);
   await mount();
   expect(host.querySelector(".settings-diagnostic-privacy")).toBeNull();
@@ -358,8 +358,7 @@ it("keeps the previous snapshot identified after a failed refresh and clears tha
 it.each(UI_LANGUAGES)("renders a runtime recognition failure with a neutral status and local category in %s", async language => {
   setStoredUiLanguage(language);
   const expected = {
-    zh: ["字幕发生错误", "语音识别失败"],
-    "zh-TW": ["字幕發生錯誤", "語音辨識失敗"],
+    vi: ["Lỗi phụ đề", "Nhận dạng giọng nói thất bại"],
     en: ["Subtitle error", "Speech recognition failed"],
     ja: ["字幕でエラーが発生しました", "音声認識に失敗"],
     de: ["Untertitelfehler", "Spracherkennung fehlgeschlagen"],

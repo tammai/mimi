@@ -58,7 +58,7 @@ async fn final_and_disconnect_cancel_inflight_http_and_its_latest_queued_preview
         client.stable_draft_delay = Duration::from_secs(60);
         client.maximum_wait_delay = Duration::from_secs(60);
         client
-            .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+            .handle_asr_event(RealtimeServerEvent::SourceDraft {
                 text: "In-flight synthetic source".into(),
                 language: Some("en".into()),
             })
@@ -76,9 +76,9 @@ async fn final_and_disconnect_cancel_inflight_http_and_its_latest_queued_preview
             .unwrap()
             .unwrap();
         let preview_id = client.state.lock().await.preview_task.as_ref().unwrap().id;
-        let late_partial = client.preview_partial_handler(preview_id);
+        let late_partial = client.late_preview_emitter(preview_id);
         client
-            .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+            .handle_asr_event(RealtimeServerEvent::SourceDraft {
                 text: "Queued synthetic candidate".into(),
                 language: Some("en".into()),
             })
@@ -98,7 +98,7 @@ async fn final_and_disconnect_cancel_inflight_http_and_its_latest_queued_preview
         while events.try_recv().is_ok() {}
         if final_arrives {
             client
-                .handle_asr_event(LiveTranslateServerEvent::SourceFinal {
+                .handle_asr_event(RealtimeServerEvent::SourceFinal {
                     text: "Authoritative synthetic final".into(),
                     language: Some("en".into()),
                 })
@@ -118,11 +118,11 @@ async fn final_and_disconnect_cancel_inflight_http_and_its_latest_queued_preview
         let mut confirmed = 0;
         while let Ok(event) = events.try_recv() {
             match event {
-                LiveTranslateServerEvent::SubtitlePreviewPair { .. } => {
+                RealtimeServerEvent::SubtitlePreviewPair { .. } => {
                     panic!("cancelled preview must not publish a late pair")
                 }
-                LiveTranslateServerEvent::TranslationDraft(text) => assert!(text.is_empty()),
-                LiveTranslateServerEvent::SubtitleConfirmedPair {
+                RealtimeServerEvent::TranslationDraft(text) => assert!(text.is_empty()),
+                RealtimeServerEvent::SubtitleConfirmedPair {
                     source,
                     translation,
                     ..
@@ -207,7 +207,7 @@ async fn openai_compatible_final_and_disconnect_cancel_inflight_and_queued_previ
         client.stable_draft_delay = Duration::from_secs(60);
         client.maximum_wait_delay = Duration::from_secs(60);
         client
-            .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+            .handle_asr_event(RealtimeServerEvent::SourceDraft {
                 text: "In-flight synthetic source".into(),
                 language: Some("en".into()),
             })
@@ -225,9 +225,9 @@ async fn openai_compatible_final_and_disconnect_cancel_inflight_and_queued_previ
             .unwrap()
             .unwrap();
         let preview_id = client.state.lock().await.preview_task.as_ref().unwrap().id;
-        let late_partial = client.preview_partial_handler(preview_id);
+        let late_partial = client.late_preview_emitter(preview_id);
         client
-            .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+            .handle_asr_event(RealtimeServerEvent::SourceDraft {
                 text: "Queued synthetic candidate".into(),
                 language: Some("en".into()),
             })
@@ -247,7 +247,7 @@ async fn openai_compatible_final_and_disconnect_cancel_inflight_and_queued_previ
         while events.try_recv().is_ok() {}
         if final_arrives {
             client
-                .handle_asr_event(LiveTranslateServerEvent::SourceFinal {
+                .handle_asr_event(RealtimeServerEvent::SourceFinal {
                     text: "Authoritative synthetic final".into(),
                     language: Some("en".into()),
                 })
@@ -267,11 +267,11 @@ async fn openai_compatible_final_and_disconnect_cancel_inflight_and_queued_previ
         let mut confirmed = 0;
         while let Ok(event) = events.try_recv() {
             match event {
-                LiveTranslateServerEvent::SubtitlePreviewPair { .. } => {
+                RealtimeServerEvent::SubtitlePreviewPair { .. } => {
                     panic!("cancelled preview must not publish a late pair")
                 }
-                LiveTranslateServerEvent::TranslationDraft(text) => assert!(text.is_empty()),
-                LiveTranslateServerEvent::SubtitleConfirmedPair {
+                RealtimeServerEvent::TranslationDraft(text) => assert!(text.is_empty()),
+                RealtimeServerEvent::SubtitleConfirmedPair {
                     source,
                     translation,
                     ..
@@ -337,15 +337,15 @@ async fn a_revised_final_clears_the_displayed_preview_before_its_translation_arr
     )
     .unwrap();
     let mut controller = TranslationSessionController::default();
-    controller.handle(LiveTranslateServerEvent::SourceDraft {
+    controller.handle(RealtimeServerEvent::SourceDraft {
         text: "Provisional recognition".into(),
         language: Some("en".into()),
     });
-    controller.handle(LiveTranslateServerEvent::TranslationDraft(
+    controller.handle(RealtimeServerEvent::TranslationDraft(
         "Provisional translation".into(),
     ));
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceFinal {
+        .handle_asr_event(RealtimeServerEvent::SourceFinal {
             text: "Corrected recognition.".into(),
             language: Some("en".into()),
         })
@@ -358,7 +358,7 @@ async fn a_revised_final_clears_the_displayed_preview_before_its_translation_arr
             let event = events.recv().await.unwrap();
             assert!(!matches!(
                 event,
-                LiveTranslateServerEvent::SubtitleConfirmedPair { .. }
+                RealtimeServerEvent::SubtitleConfirmedPair { .. }
             ));
             controller.handle(event);
             if controller.state.subtitles.source.text == "Corrected recognition."
@@ -380,7 +380,7 @@ async fn a_revised_final_clears_the_displayed_preview_before_its_translation_arr
         .unwrap();
     assert!(matches!(
         final_event,
-        LiveTranslateServerEvent::SubtitleConfirmedPair { .. }
+        RealtimeServerEvent::SubtitleConfirmedPair { .. }
     ));
     controller.handle(final_event);
     assert_eq!(controller.state.subtitles.history.len(), 1);
@@ -395,7 +395,7 @@ async fn a_revised_final_clears_the_displayed_preview_before_its_translation_arr
 async fn original_mode_commits_server_final_as_one_atomic_pair() {
     let (client, mut events) = test_client(TargetLanguage::Original, 20);
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceFinal {
+        .handle_asr_event(RealtimeServerEvent::SourceFinal {
             text: "今日は晴れです。".into(),
             language: Some("ja".into()),
         })
@@ -403,7 +403,7 @@ async fn original_mode_commits_server_final_as_one_atomic_pair() {
 
     assert_eq!(
         events.recv().await,
-        Some(LiveTranslateServerEvent::SubtitleConfirmedPair {
+        Some(RealtimeServerEvent::SubtitleConfirmedPair {
             source_utterance_id: None,
             utterance_id: 1,
             source: "今日は晴れです。".into(),
@@ -417,7 +417,7 @@ async fn original_mode_commits_server_final_as_one_atomic_pair() {
 async fn server_final_cancels_timers_and_invalidates_an_inflight_preview() {
     let (client, _events) = test_client(TargetLanguage::SimplifiedChinese, 20);
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceDraft {
             text: "今日は晴れです。".into(),
             language: Some("ja".into()),
         })
@@ -448,12 +448,12 @@ async fn server_final_cancels_timers_and_invalidates_an_inflight_preview() {
 async fn server_final_discards_late_source_partial_and_completed_previews() {
     let (client, mut events) = test_client(TargetLanguage::SimplifiedChinese, 20);
     let preview_id = client.advance_preview_epoch();
-    let partial = client.preview_partial_handler(preview_id);
+    let partial = client.late_preview_emitter(preview_id);
     assert!(client
         .prepare_server_final("confirmed", None)
         .await
         .is_some());
-    let final_pair = LiveTranslateServerEvent::SubtitleConfirmedPair {
+    let final_pair = RealtimeServerEvent::SubtitleConfirmedPair {
         source_utterance_id: None,
         utterance_id: 0,
         source: "confirmed".into(),
@@ -464,7 +464,7 @@ async fn server_final_discards_late_source_partial_and_completed_previews() {
 
     client.emit_preview(
         preview_id,
-        LiveTranslateServerEvent::SourceDraft {
+        RealtimeServerEvent::SourceDraft {
             text: "obsolete source".into(),
             language: Some("en".into()),
         },
@@ -472,11 +472,11 @@ async fn server_final_discards_late_source_partial_and_completed_previews() {
     partial("obsolete partial".into());
     client.emit_preview(
         preview_id,
-        LiveTranslateServerEvent::TranslationDraft("obsolete completion".into()),
+        RealtimeServerEvent::TranslationDraft("obsolete completion".into()),
     );
     client.emit_preview(
         preview_id,
-        LiveTranslateServerEvent::SubtitlePreviewPair {
+        RealtimeServerEvent::SubtitlePreviewPair {
             source_utterance_id: None,
             source: "obsolete source".into(),
             language: Some("en".into()),
@@ -485,13 +485,13 @@ async fn server_final_discards_late_source_partial_and_completed_previews() {
     );
     client.emit_preview(
         preview_id,
-        LiveTranslateServerEvent::PreviewTranslationStarted {
+        RealtimeServerEvent::PreviewTranslationStarted {
             request_id: preview_id,
         },
     );
     client.emit_preview(
         preview_id,
-        LiveTranslateServerEvent::PreviewTranslationFinished {
+        RealtimeServerEvent::PreviewTranslationFinished {
             request_id: preview_id,
         },
     );
@@ -522,7 +522,7 @@ async fn active_final_defers_preview_until_the_final_lane_is_idle() {
     }
 
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceDraft {
             text: "まだ話し続けています".into(),
             language: Some("ja".into()),
         })
@@ -556,7 +556,7 @@ async fn active_final_defers_preview_until_the_final_lane_is_idle() {
 #[tokio::test]
 async fn identical_server_final_is_only_deduplicated_without_a_new_draft() {
     let (client, mut events) = test_client(TargetLanguage::Original, 20);
-    let final_event = LiveTranslateServerEvent::SourceFinal {
+    let final_event = RealtimeServerEvent::SourceFinal {
         text: "はい。".into(),
         language: Some("ja".into()),
     };
@@ -564,12 +564,12 @@ async fn identical_server_final_is_only_deduplicated_without_a_new_draft() {
     client.handle_asr_event(final_event.clone()).await;
     assert!(matches!(
         events.recv().await,
-        Some(LiveTranslateServerEvent::SubtitleConfirmedPair { .. })
+        Some(RealtimeServerEvent::SubtitleConfirmedPair { .. })
     ));
     assert!(events.try_recv().is_err());
 
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceDraft {
             text: "はい".into(),
             language: Some("ja".into()),
         })
@@ -579,27 +579,19 @@ async fn identical_server_final_is_only_deduplicated_without_a_new_draft() {
     client.handle_asr_event(final_event).await;
     assert!(matches!(
         events.recv().await,
-        Some(LiveTranslateServerEvent::SubtitleConfirmedPair { .. })
+        Some(RealtimeServerEvent::SubtitleConfirmedPair { .. })
     ));
 }
 
 #[tokio::test]
 async fn an_older_final_keeps_an_already_received_new_sentence_candidate() {
-    use crate::core::protocols::recognition::audio3::Audio3ASRServerEventDecoder;
-
     let (client, _events) = test_client(TargetLanguage::Original, 20);
-    let frame = serde_json::json!({
-        "header": {"event": "result-generated"},
-        "payload": {"output": {"sentence": {
-            "sentence_id": 8, "text": "Synthetic next sentence", "sentence_end": false
-        }}}
-    });
     client
-        .handle_asr_event(
-            Audio3ASRServerEventDecoder::decode(&frame.to_string())
-                .unwrap()
-                .subtitle_event(SourceLanguage::English),
-        )
+        .handle_asr_event(RealtimeServerEvent::SourceUtteranceDraft {
+            utterance_id: 8,
+            text: "Synthetic next sentence".into(),
+            language: Some("en".into()),
+        })
         .await;
     assert!(client
         .prepare_server_final("Synthetic previous sentence", Some(7))
@@ -665,7 +657,7 @@ async fn final_queue_has_a_hard_limit_and_reports_overload_once() {
     drop(inner);
     assert_eq!(
         events.recv().await,
-        Some(LiveTranslateServerEvent::Error {
+        Some(RealtimeServerEvent::Error {
             code: OVERLOAD_ERROR_CODE.into(),
             message: OVERLOAD_ERROR_MESSAGE.into(),
         })
@@ -678,12 +670,12 @@ async fn final_queue_has_a_hard_limit_and_reports_overload_once() {
 async fn apple_translation_and_http_rejection_codes_preserve_classification_without_raw_upstream_text(
 ) {
     let (client, mut events) = test_client(TargetLanguage::SimplifiedChinese, 20);
-    client.handle_translation_failure(&QwenMTClientError::Apple(
+    client.handle_translation_failure(&TextTranslationError::Apple(
         "apple_translation_assets_missing",
     ));
     assert_eq!(
         events.recv().await,
-        Some(LiveTranslateServerEvent::Error {
+        Some(RealtimeServerEvent::Error {
             code: "apple_translation_assets_missing".into(),
             message: "apple_translation_assets_missing".into(),
         })
@@ -695,15 +687,15 @@ async fn apple_translation_and_http_rejection_codes_preserve_classification_with
         "invalid_configuration"
     );
 
-    client.handle_translation_failure(&QwenMTClientError::RequestFailed {
+    client.handle_translation_failure(&TextTranslationError::RequestFailed {
         status_code: 400,
         message: "sensitive-raw-body".into(),
     });
     assert_eq!(
         events.recv().await,
-        Some(LiveTranslateServerEvent::Error {
+        Some(RealtimeServerEvent::Error {
             code: "translation_failed".into(),
-            message: "Qwen-MT request failed with HTTP 400.".into(),
+            message: "The translation request failed with HTTP 400.".into(),
         })
     );
 }

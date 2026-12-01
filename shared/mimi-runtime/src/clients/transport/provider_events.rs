@@ -6,7 +6,7 @@
 //! dropping a final or growing an unbounded queue.
 
 use crate::core::models::UtteranceRole;
-use crate::core::protocols::realtime::live_translate::LiveTranslateServerEvent;
+use crate::core::protocols::realtime::server_event::RealtimeServerEvent;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::{mpsc, watch};
@@ -23,7 +23,7 @@ struct SequencedEvent {
     // inferred from opaque provider IDs or from delivery order.
     source_ordinal: Option<u64>,
     starts_translation: bool,
-    event: LiveTranslateServerEvent,
+    event: RealtimeServerEvent,
 }
 
 struct IdentifiedFinal {
@@ -49,7 +49,7 @@ pub struct ProviderEvent {
     #[cfg(any(test, feature = "development-debugger"))]
     pub transport_sequence: Option<u64>,
     pub content_revision: u64,
-    pub event: LiveTranslateServerEvent,
+    pub event: RealtimeServerEvent,
     source_ordinal: Option<u64>,
     starts_translation: bool,
 }
@@ -60,7 +60,7 @@ impl ProviderEvent {
     }
 
     /// Local controls and fixtures have no aligner ordering evidence.
-    pub fn unsequenced(event: LiveTranslateServerEvent, content_revision: u64) -> Self {
+    pub fn unsequenced(event: RealtimeServerEvent, content_revision: u64) -> Self {
         Self {
             #[cfg(any(test, feature = "development-debugger"))]
             transport_sequence: None,
@@ -95,14 +95,14 @@ impl ProviderEvent {
     }
 }
 
-pub fn is_content_event(event: &LiveTranslateServerEvent) -> bool {
+pub fn is_content_event(event: &RealtimeServerEvent) -> bool {
     !matches!(
         event,
-        LiveTranslateServerEvent::SessionCreated
-            | LiveTranslateServerEvent::SessionUpdated
-            | LiveTranslateServerEvent::SessionFinished
-            | LiveTranslateServerEvent::Error { .. }
-            | LiveTranslateServerEvent::Ignored { .. }
+        RealtimeServerEvent::SessionCreated
+            | RealtimeServerEvent::SessionUpdated
+            | RealtimeServerEvent::SessionFinished
+            | RealtimeServerEvent::Error { .. }
+            | RealtimeServerEvent::Ignored { .. }
     )
 }
 
@@ -249,7 +249,7 @@ impl ProviderEventSender {
     #[cfg(any(test, feature = "development-debugger"))]
     fn debug_event(
         &self,
-        event: &LiveTranslateServerEvent,
+        event: &RealtimeServerEvent,
         admission: crate::core::development::development_debug::Admission,
         sequence: Option<u64>,
     ) {
@@ -305,7 +305,7 @@ impl ProviderEventSender {
     #[cfg(not(any(test, feature = "development-debugger")))]
     fn debug_event(
         &self,
-        _event: &LiveTranslateServerEvent,
+        _event: &RealtimeServerEvent,
         _admission: crate::core::development::development_debug::Admission,
         _sequence: Option<u64>,
     ) {
@@ -332,31 +332,13 @@ impl ProviderEventSender {
     pub fn send_content(
         &self,
         expected_revision: u64,
-        event: LiveTranslateServerEvent,
+        event: RealtimeServerEvent,
     ) -> Result<(), ProviderEventSendError> {
         self.send_if(event, || self.content_revision() == expected_revision)
     }
 
-    pub fn send(&self, event: LiveTranslateServerEvent) -> Result<(), ProviderEventSendError> {
+    pub fn send(&self, event: RealtimeServerEvent) -> Result<(), ProviderEventSendError> {
         self.send_if(event, || true)
-    }
-
-    pub(crate) fn send_with_source_order(
-        &self,
-        event: LiveTranslateServerEvent,
-        source_ordinal: Option<u64>,
-    ) -> Result<(), ProviderEventSendError> {
-        self.send_if_with_source_order(event, source_ordinal, false, || true)
-    }
-
-    /// Commit source text and its activity hint in one publication. The
-    /// controller still decides whether this identity can start a new wait.
-    pub(crate) fn send_translating_source_final(
-        &self,
-        event: LiveTranslateServerEvent,
-        source_ordinal: Option<u64>,
-    ) -> Result<(), ProviderEventSendError> {
-        self.send_if_with_source_order(event, source_ordinal, true, || true)
     }
 
     /// Checks validity in the same critical section as sequence allocation and
@@ -364,7 +346,7 @@ impl ProviderEventSender {
     /// re-enter this sender. An obsolete event is discarded without error.
     pub fn send_if(
         &self,
-        event: LiveTranslateServerEvent,
+        event: RealtimeServerEvent,
         is_current: impl FnOnce() -> bool,
     ) -> Result<(), ProviderEventSendError> {
         self.send_if_with_source_order(event, None, false, is_current)
@@ -372,7 +354,7 @@ impl ProviderEventSender {
 
     fn send_if_with_source_order(
         &self,
-        event: LiveTranslateServerEvent,
+        event: RealtimeServerEvent,
         source_ordinal: Option<u64>,
         starts_translation: bool,
         is_current: impl FnOnce() -> bool,
@@ -399,7 +381,7 @@ impl ProviderEventSender {
             );
             return Err(ProviderEventSendError::Backpressure);
         }
-        if matches!(event, LiveTranslateServerEvent::Ignored { .. }) {
+        if matches!(event, RealtimeServerEvent::Ignored { .. }) {
             return Ok(());
         }
         // Reject before retaining a draft/queued caption. The fixed error uses
@@ -413,7 +395,7 @@ impl ProviderEventSender {
             );
         }
         let event = if rejected_text {
-            LiveTranslateServerEvent::text_limit_error()
+            RealtimeServerEvent::text_limit_error()
         } else {
             event
         };
@@ -423,7 +405,7 @@ impl ProviderEventSender {
             starts_translation: starts_translation
                 && matches!(
                     &event,
-                    LiveTranslateServerEvent::UtteranceText {
+                    RealtimeServerEvent::UtteranceText {
                         role: UtteranceRole::Source,
                         is_final: true,
                         ..
@@ -439,11 +421,11 @@ impl ProviderEventSender {
         self.debug_event(
             &event.event,
             match &event.event {
-                LiveTranslateServerEvent::SourceDraft { .. }
-                | LiveTranslateServerEvent::SourceUtteranceDraft { .. }
-                | LiveTranslateServerEvent::SubtitleIdentifiedPreviewPair { .. }
-                | LiveTranslateServerEvent::TranslationDraft(_)
-                | LiveTranslateServerEvent::UtteranceText {
+                RealtimeServerEvent::SourceDraft { .. }
+                | RealtimeServerEvent::SourceUtteranceDraft { .. }
+                | RealtimeServerEvent::SubtitleIdentifiedPreviewPair { .. }
+                | RealtimeServerEvent::TranslationDraft(_)
+                | RealtimeServerEvent::UtteranceText {
                     is_final: false, ..
                 } => crate::core::development::development_debug::Admission::QueueDraftAttempt,
                 _ => crate::core::development::development_debug::Admission::QueueReliableAttempt,
@@ -451,9 +433,9 @@ impl ProviderEventSender {
             Some(event.sequence),
         );
         let result = match &event.event {
-            LiveTranslateServerEvent::SourceDraft { .. }
-            | LiveTranslateServerEvent::SourceUtteranceDraft { .. }
-            | LiveTranslateServerEvent::SubtitleIdentifiedPreviewPair { .. } => {
+            RealtimeServerEvent::SourceDraft { .. }
+            | RealtimeServerEvent::SourceUtteranceDraft { .. }
+            | RealtimeServerEvent::SubtitleIdentifiedPreviewPair { .. } => {
                 if self.inner.source_draft.receiver_count() == 0 {
                     self.debug_event(
                         &event.event,
@@ -465,7 +447,7 @@ impl ProviderEventSender {
                 self.inner.source_draft.send_replace(Some(event));
                 Ok(())
             }
-            LiveTranslateServerEvent::TranslationDraft(_) => {
+            RealtimeServerEvent::TranslationDraft(_) => {
                 if self.inner.translation_draft.receiver_count() == 0 {
                     self.debug_event(
                         &event.event,
@@ -482,7 +464,7 @@ impl ProviderEventSender {
             // recognition or translation update would occupy the bounded
             // reliable lane and could starve finals and lifecycle events.
             // Only finals stay on the reliable lane.
-            LiveTranslateServerEvent::UtteranceText {
+            RealtimeServerEvent::UtteranceText {
                 role,
                 is_final: false,
                 ..
@@ -542,7 +524,7 @@ impl ProviderEventReceiver {
     }
 
     #[cfg(test)]
-    pub fn try_recv(&mut self) -> Result<LiveTranslateServerEvent, mpsc::error::TryRecvError> {
+    pub fn try_recv(&mut self) -> Result<RealtimeServerEvent, mpsc::error::TryRecvError> {
         self.try_recv_with_revision().map(|event| event.event)
     }
 
@@ -590,7 +572,7 @@ impl ProviderEventReceiver {
     }
 
     #[cfg(test)]
-    pub async fn recv(&mut self) -> Option<LiveTranslateServerEvent> {
+    pub async fn recv(&mut self) -> Option<RealtimeServerEvent> {
         self.recv_with_revision().await.map(|event| event.event)
     }
 
@@ -608,7 +590,7 @@ impl ProviderEventReceiver {
             || event.content_revision == self.content_revision.load(Ordering::SeqCst)
     }
 
-    fn control_event(&self, event: LiveTranslateServerEvent) -> ProviderEvent {
+    fn control_event(&self, event: RealtimeServerEvent) -> ProviderEvent {
         ProviderEvent::unsequenced(event, self.content_revision.load(Ordering::SeqCst))
     }
 
@@ -700,7 +682,7 @@ impl ProviderEventReceiver {
 
     fn take_reliable_event_or_recognition_tail(&mut self, event: SequencedEvent) -> ProviderEvent {
         if self.recognition_finish_drain
-            && matches!(event.event, LiveTranslateServerEvent::SessionFinished)
+            && matches!(event.event, RealtimeServerEvent::SessionFinished)
         {
             refresh_pending(
                 &mut self.source_draft,
@@ -712,8 +694,8 @@ impl ProviderEventReceiver {
                     && draft.content_revision == self.content_revision.load(Ordering::SeqCst)
                     && matches!(
                         draft.event,
-                        LiveTranslateServerEvent::SourceDraft { .. }
-                            | LiveTranslateServerEvent::SourceUtteranceDraft { .. }
+                        RealtimeServerEvent::SourceDraft { .. }
+                            | RealtimeServerEvent::SourceUtteranceDraft { .. }
                     )
                     && !self.source_draft_is_obsolete(draft)
             });
@@ -731,7 +713,7 @@ impl ProviderEventReceiver {
     fn take_reliable_event(&mut self, event: SequencedEvent) -> ProviderEvent {
         self.note_delivered_source(&event);
         match &event.event {
-            LiveTranslateServerEvent::SubtitlePreviewWithdrawn {
+            RealtimeServerEvent::SubtitlePreviewWithdrawn {
                 source_utterance_id,
             } => {
                 // Reliable controls are read before latest-value drafts. Consume
@@ -745,10 +727,10 @@ impl ProviderEventReceiver {
                 drop(self.source_pending.take_if(|draft| {
                     draft.content_revision == event.content_revision
                         && draft.sequence <= event.sequence
-                        && matches!(draft.event, LiveTranslateServerEvent::SourceUtteranceDraft { utterance_id, .. } if utterance_id == *source_utterance_id)
+                        && matches!(draft.event, RealtimeServerEvent::SourceUtteranceDraft { utterance_id, .. } if utterance_id == *source_utterance_id)
                 }));
             }
-            LiveTranslateServerEvent::SubtitleIdentifiedFinalPair { utterance_id, .. } => {
+            RealtimeServerEvent::SubtitleIdentifiedFinalPair { utterance_id, .. } => {
                 self.last_identified_final = Some(IdentifiedFinal {
                     sequence: event.sequence,
                     content_revision: event.content_revision,
@@ -756,8 +738,8 @@ impl ProviderEventReceiver {
                     source_ordinal: event.source_ordinal,
                 });
             }
-            LiveTranslateServerEvent::SourceUtteranceFinal { utterance_id, .. }
-            | LiveTranslateServerEvent::SubtitleConfirmedPair {
+            RealtimeServerEvent::SourceUtteranceFinal { utterance_id, .. }
+            | RealtimeServerEvent::SubtitleConfirmedPair {
                 source_utterance_id: Some(utterance_id),
                 ..
             } => {
@@ -771,14 +753,14 @@ impl ProviderEventReceiver {
         // must not make that successful draft obsolete before it is read.
         if !matches!(
             event.event,
-            LiveTranslateServerEvent::PreviewTranslationStarted { .. }
-                | LiveTranslateServerEvent::PreviewTranslationFinished { .. }
-                | LiveTranslateServerEvent::SubtitlePreviewPair { .. }
-                | LiveTranslateServerEvent::SubtitlePreviewCleared
-                | LiveTranslateServerEvent::SubtitlePreviewWithdrawn { .. }
-                | LiveTranslateServerEvent::TranslationStarted
-                | LiveTranslateServerEvent::TranslationDeferred(_)
-                | LiveTranslateServerEvent::UtteranceRegistered { .. }
+            RealtimeServerEvent::PreviewTranslationStarted { .. }
+                | RealtimeServerEvent::PreviewTranslationFinished { .. }
+                | RealtimeServerEvent::SubtitlePreviewPair { .. }
+                | RealtimeServerEvent::SubtitlePreviewCleared
+                | RealtimeServerEvent::SubtitlePreviewWithdrawn { .. }
+                | RealtimeServerEvent::TranslationStarted
+                | RealtimeServerEvent::TranslationDeferred(_)
+                | RealtimeServerEvent::UtteranceRegistered { .. }
         ) {
             self.last_delivered_sequence = self.last_delivered_sequence.max(event.sequence);
         }
@@ -839,7 +821,7 @@ impl ProviderEventReceiver {
             return obsolete;
         }
         if let (
-            LiveTranslateServerEvent::SubtitleIdentifiedPreviewPair { utterance_id, .. },
+            RealtimeServerEvent::SubtitleIdentifiedPreviewPair { utterance_id, .. },
             Some(final_event),
         ) = (&event.event, &self.last_identified_final)
         {
@@ -862,13 +844,13 @@ impl ProviderEventReceiver {
         // all other reliable content/lifecycle barriers retain their old rules.
         !matches!(
             (&event.event, self.last_source_final),
-            (LiveTranslateServerEvent::SourceUtteranceDraft { utterance_id, .. }, Some((sequence, final_id)))
+            (RealtimeServerEvent::SourceUtteranceDraft { utterance_id, .. }, Some((sequence, final_id)))
                 if sequence == self.last_delivered_sequence && *utterance_id > final_id
         )
     }
 
     fn stamped_draft_is_obsolete(&self, event: &SequencedEvent) -> Option<bool> {
-        let LiveTranslateServerEvent::UtteranceText {
+        let RealtimeServerEvent::UtteranceText {
             utterance_id,
             role,
             is_final: false,
@@ -921,15 +903,15 @@ impl ProviderEventReceiver {
             return;
         };
         let (source_final, pair_final) = match &event.event {
-            LiveTranslateServerEvent::UtteranceText {
+            RealtimeServerEvent::UtteranceText {
                 role: UtteranceRole::Source,
                 is_final,
                 ..
             } => (*is_final, false),
             // A known ordinal also proves that a translation's source was
             // observed by the aligner, even if its source draft coalesced.
-            LiveTranslateServerEvent::UtteranceText { .. } => (false, false),
-            LiveTranslateServerEvent::SubtitleIdentifiedFinalPair { .. } => (true, true),
+            RealtimeServerEvent::UtteranceText { .. } => (false, false),
+            RealtimeServerEvent::SubtitleIdentifiedFinalPair { .. } => (true, true),
             _ => return,
         };
         match &mut self.latest_delivered_source {
@@ -975,8 +957,8 @@ fn refresh_pending(
     }
 }
 
-fn overflow_event() -> LiveTranslateServerEvent {
-    LiveTranslateServerEvent::Error {
+fn overflow_event() -> RealtimeServerEvent {
+    RealtimeServerEvent::Error {
         code: OVERFLOW_CODE.into(),
         message: OVERFLOW_MESSAGE.into(),
     }

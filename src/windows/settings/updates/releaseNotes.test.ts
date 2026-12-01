@@ -31,6 +31,7 @@ describe("localized release notes", () => {
   });
 
   it.each([
+    ["vi", ["Tiếng Việt", "Vietnamese", "VI"]],
     ["ru", ["Русский", "Russian", "RU"]],
     ["th", ["ภาษาไทย", "ไทย", "Thai", "TH"]],
   ] as const)("recognizes native, English and code headings for %s as section boundaries", (language, headings) => {
@@ -49,7 +50,7 @@ describe("localized release notes", () => {
 
   it.each([
     ["en", "### Changes\n- **Fixed** startup."],
-    ["zh", "### 改进\n- **修复**启动问题。"],
+    ["vi", "### Changes\n- **Fixed** startup."],
     ["ja", "### Changes\n- **Fixed** startup."],
   ] as const)("selects %s content with English fallback", (language, expected) => {
     expect(selectLocalizedReleaseNotes(bilingual, language)).toBe(expected);
@@ -67,18 +68,19 @@ describe("localized release notes", () => {
   it("uses Japanese notes when supplied and falls back from empty sections", () => {
     expect(selectLocalizedReleaseNotes(`${bilingual}\n## 日本語\n起動を修正。`, "ja")).toBe("起動を修正。");
     expect(selectLocalizedReleaseNotes(`${bilingual}\n## 日本語\n  `, "ja")).toContain("Fixed");
-    expect(selectLocalizedReleaseNotes("## 中文\n修复。", "en")).toBe("修复。");
+    // Chinese sections are recognized but never shown, nor merged into English.
+    expect(selectLocalizedReleaseNotes("## 中文\n修复。", "en")).toBe("");
   });
 
   it("keeps an unsectioned release readable and ignores language headings inside code", () => {
     const unsectioned = "### Fixes\r\n\r\nA normal release.\r\n```md\r\n## 中文\r\n```";
-    expect(selectLocalizedReleaseNotes(unsectioned, "zh")).toBe(unsectioned.replace(/\r\n/g, "\n"));
+    expect(selectLocalizedReleaseNotes(unsectioned, "vi")).toBe(unsectioned.replace(/\r\n/g, "\n"));
     expect(parseReleaseNotes(unsectioned, "en").at(-1)).toEqual({ kind: "code", text: "## 中文" });
   });
 
   it("selects a late translation before limiting the displayed body", () => {
-    const notes = normalizeReleaseNotes(`## English\n${"Long. ".repeat(1_600)}\n## 中文\n完整的中文说明。`);
-    expect(selectLocalizedReleaseNotes(notes, "zh")).toBe("完整的中文说明。");
+    const notes = normalizeReleaseNotes(`## English\n${"Long. ".repeat(1_600)}\n## Tiếng Việt\nGhi chú đầy đủ.`);
+    expect(selectLocalizedReleaseNotes(notes, "vi")).toBe("Ghi chú đầy đủ.");
     expect(selectLocalizedReleaseNotes(notes, "en")).toHaveLength(8_000);
     expect(selectLocalizedReleaseNotes("x".repeat(50_000), "ja")).toHaveLength(8_000);
   });
@@ -142,11 +144,11 @@ describe("published bilingual release history", () => {
     // `?raw` imports keep the working copy's line endings; compare against the
     // same normalized form the component reads.
     const notes = rawNotes.replace(/\r\n/g, "\n");
-    const [english, chinese] = notes.replace("## English", "").split("## 中文").map(section => section.trim());
+    const [english] = notes.replace("## English", "").split("## 中文").map(section => section.trim());
     expect(selectLocalizedReleaseNotes(normalizeReleaseNotes(notes), "en")).toBe(english);
-    expect(selectLocalizedReleaseNotes(normalizeReleaseNotes(notes), "zh")).toBe(chinese);
+    expect(selectLocalizedReleaseNotes(normalizeReleaseNotes(notes), "vi")).toBe(english);
     expect(selectLocalizedReleaseNotes(normalizeReleaseNotes(notes), "ja")).toBe(english);
-    for (const language of ["zh", "en", "ja"] as const) {
+    for (const language of ["en", "ja"] as const) {
       const html = renderToStaticMarkup(createElement(ReleaseNotes, { notes, language }));
       expect(html).toContain("<ul>");
       expect(html).toContain("<code>");
@@ -156,9 +158,9 @@ describe("published bilingual release history", () => {
 });
 
 
-it("selects distinct traditional and simplified Chinese release notes", () => {
-  const notes = "## English\nEnglish changes\n## 中文\n简体更新\n## 繁體中文\n繁體更新";
-  expect(selectLocalizedReleaseNotes(notes, "zh-TW")).toBe("繁體更新");
-  expect(selectLocalizedReleaseNotes(notes, "zh")).toBe("简体更新");
-  expect(selectLocalizedReleaseNotes("## English\nFallback\n## 中文\n简体", "zh-TW")).toBe("Fallback");
+it("selects Vietnamese release notes and never shows Chinese sections", () => {
+  const notes = "## English\nEnglish changes\n## 中文\n简体更新\n## Tiếng Việt\nCập nhật";
+  expect(selectLocalizedReleaseNotes(notes, "vi")).toBe("Cập nhật");
+  expect(selectLocalizedReleaseNotes(notes, "en")).toBe("English changes");
+  expect(selectLocalizedReleaseNotes("## English\nFallback\n## 繁體中文\n繁體", "vi")).toBe("Fallback");
 });

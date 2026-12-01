@@ -499,9 +499,7 @@ mod tests {
                 .unwrap();
         });
         let (mut socket, _) = websocket_with_message_limit(
-            format!("ws://{address}/audio3")
-                .into_client_request()
-                .unwrap(),
+            format!("ws://{address}/asr").into_client_request().unwrap(),
             &direct(),
             256,
         )

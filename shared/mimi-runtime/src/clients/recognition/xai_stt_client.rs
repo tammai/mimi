@@ -4,7 +4,7 @@ use crate::clients::transport::provider_events::ProviderEventSender;
 use crate::clients::transport::provider_network::{ProviderNetwork, ProviderNetworkError};
 use crate::core::audio::pending_pcm::PendingPcmGate;
 use crate::core::models::SourceLanguage;
-use crate::core::protocols::realtime::live_translate::LiveTranslateServerEvent;
+use crate::core::protocols::realtime::server_event::RealtimeServerEvent;
 use crate::core::protocols::recognition::xai_stt::{self, ServerEvent, TranscriptAssembler};
 use futures_util::{SinkExt, StreamExt};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -366,7 +366,7 @@ impl XaiSttClient {
             };
             let _ = tokio::time::timeout(timeout, operation).await;
             let generation = self.inner.generation.load(Ordering::SeqCst);
-            self.emit(LiveTranslateServerEvent::SessionFinished, generation);
+            self.emit(RealtimeServerEvent::SessionFinished, generation);
         }
         self.disconnect_locked().await;
     }
@@ -454,7 +454,7 @@ impl XaiSttClient {
             match event {
                 ServerEvent::Created if !created => {
                     created = true;
-                    self.emit(LiveTranslateServerEvent::SessionCreated, generation);
+                    self.emit(RealtimeServerEvent::SessionCreated, generation);
                     let _ = setup.send(Setup::Ready);
                 }
                 ServerEvent::Created => {
@@ -489,13 +489,13 @@ impl XaiSttClient {
                             let language = (self.source != SourceLanguage::Automatic)
                                 .then(|| self.source.raw_value().to_owned());
                             let event = if output.is_final {
-                                LiveTranslateServerEvent::SourceUtteranceFinal {
+                                RealtimeServerEvent::SourceUtteranceFinal {
                                     utterance_id: output.sequence,
                                     text: output.text,
                                     language,
                                 }
                             } else {
-                                LiveTranslateServerEvent::SourceUtteranceDraft {
+                                RealtimeServerEvent::SourceUtteranceDraft {
                                     utterance_id: output.sequence,
                                     text: output.text,
                                     language,
@@ -543,7 +543,7 @@ impl XaiSttClient {
     fn current(&self, generation: u64) -> bool {
         self.inner.generation.load(Ordering::SeqCst) == generation
     }
-    fn emit(&self, event: LiveTranslateServerEvent, generation: u64) {
+    fn emit(&self, event: RealtimeServerEvent, generation: u64) {
         if let Some(events) = self.inner.events.lock().unwrap().as_ref() {
             let _ = events.send_if(event, || self.current(generation));
         }
@@ -555,7 +555,7 @@ impl XaiSttClient {
         self.inner.ready.store(false, Ordering::SeqCst);
         *self.inner.failure.lock().unwrap() = Some(error.clone());
         self.emit(
-            LiveTranslateServerEvent::Error {
+            RealtimeServerEvent::Error {
                 code: error.to_string(),
                 message: error.to_string(),
             },
@@ -708,7 +708,7 @@ mod tests {
         connecting.await.unwrap().unwrap();
         client.send_audio(&[1, 0, 2, 0]).await.unwrap();
         assert!(
-            matches!(next_content(&mut receiver).await.event, LiveTranslateServerEvent::SourceUtteranceFinal { utterance_id:1, text, language:Some(language) } if text == "synthetic chunk" && language == "en")
+            matches!(next_content(&mut receiver).await.event, RealtimeServerEvent::SourceUtteranceFinal { utterance_id:1, text, language:Some(language) } if text == "synthetic chunk" && language == "en")
         );
         client.finish(Duration::from_secs(1)).await;
         server.await.unwrap();
@@ -750,7 +750,7 @@ mod tests {
             advance.send(()).await.unwrap();
             let event = next_content(&mut receiver).await.event;
             match event {
-                LiveTranslateServerEvent::SourceUtteranceDraft {
+                RealtimeServerEvent::SourceUtteranceDraft {
                     utterance_id,
                     text: actual,
                     ..
@@ -758,7 +758,7 @@ mod tests {
                     assert_eq!(utterance_id, id);
                     assert_eq!(actual, text);
                 }
-                LiveTranslateServerEvent::SourceUtteranceFinal {
+                RealtimeServerEvent::SourceUtteranceFinal {
                     utterance_id,
                     text: actual,
                     ..
@@ -772,11 +772,11 @@ mod tests {
         advance.send(()).await.unwrap();
         advance.send(()).await.unwrap();
         assert!(
-            matches!(next_content(&mut receiver).await.event, LiveTranslateServerEvent::SourceUtteranceFinal { utterance_id:3, text,.. } if text == "third")
+            matches!(next_content(&mut receiver).await.event, RealtimeServerEvent::SourceUtteranceFinal { utterance_id:3, text,.. } if text == "third")
         );
         client.finish(Duration::from_secs(1)).await;
         assert!(
-            matches!(next_content(&mut receiver).await.event, LiveTranslateServerEvent::SourceUtteranceFinal { utterance_id:4, text,.. } if text == "tail")
+            matches!(next_content(&mut receiver).await.event, RealtimeServerEvent::SourceUtteranceFinal { utterance_id:4, text,.. } if text == "tail")
         );
         server.await.unwrap();
     }
@@ -814,18 +814,18 @@ mod tests {
         client.connect("fixture").await.unwrap();
         assert!(matches!(
             next_content(&mut receiver).await.event,
-            LiveTranslateServerEvent::SourceUtteranceDraft {
+            RealtimeServerEvent::SourceUtteranceDraft {
                 utterance_id: 1,
                 ..
             }
         ));
         advance.send(()).unwrap();
         assert!(
-            matches!(next_content(&mut receiver).await.event, LiveTranslateServerEvent::SourceUtteranceFinal { utterance_id:1,text,.. } if text.is_empty())
+            matches!(next_content(&mut receiver).await.event, RealtimeServerEvent::SourceUtteranceFinal { utterance_id:1,text,.. } if text.is_empty())
         );
         client.finish(Duration::from_secs(1)).await;
         assert!(
-            matches!(next_content(&mut receiver).await.event, LiveTranslateServerEvent::SourceUtteranceFinal { utterance_id:2,text,.. } if text == "last")
+            matches!(next_content(&mut receiver).await.event, RealtimeServerEvent::SourceUtteranceFinal { utterance_id:2,text,.. } if text == "last")
         );
         while let Ok(Some(event)) =
             tokio::time::timeout(Duration::from_millis(20), receiver.recv_with_revision()).await
@@ -871,7 +871,7 @@ mod tests {
         let event = next_content(&mut receiver).await;
         assert_eq!(event.content_revision, 1);
         assert!(
-            matches!(event.event,LiveTranslateServerEvent::SourceUtteranceFinal{utterance_id:2,text,..} if text == "new final")
+            matches!(event.event,RealtimeServerEvent::SourceUtteranceFinal{utterance_id:2,text,..} if text == "new final")
         );
         client.disconnect().await;
         server.await.unwrap();
@@ -902,7 +902,7 @@ mod tests {
             assert!(!error.to_string().contains("private"));
             let event = receiver.recv_with_revision().await.unwrap();
             assert!(
-                matches!(event.event,LiveTranslateServerEvent::Error { code,message } if code == error.to_string() && message == code)
+                matches!(event.event,RealtimeServerEvent::Error { code,message } if code == error.to_string() && message == code)
             );
             server.await.unwrap();
         }
@@ -942,7 +942,7 @@ mod tests {
         let _ = connecting.await;
         client.connect("retry").await.unwrap();
         assert!(
-            matches!(next_content(&mut receiver).await.event,LiveTranslateServerEvent::SourceUtteranceFinal {text,..} if text == "recovered")
+            matches!(next_content(&mut receiver).await.event,RealtimeServerEvent::SourceUtteranceFinal {text,..} if text == "recovered")
         );
         client.disconnect().await;
         server.await.unwrap();

@@ -8,19 +8,12 @@ interface RecordingStatusText {
 }
 
 export const recordingStatusCopy: Record<ResolvedUiLanguage, Record<VisibleRecordingStatus, RecordingStatusText>> = {
-  zh: {
-    starting: { short: "录音准备", label: "正在准备录音" },
-    recording: { short: "录音", label: "正在录音" },
-    paused: { short: "录音暂停", label: "录音已暂停" },
-    limited: { short: "录音已满", label: "录音已达到保存上限" },
-    error: { short: "录音异常", label: "录音出现错误" },
-  },
-  "zh-TW": {
-    starting: { short: "錄音準備", label: "正在準備錄音" },
-    recording: { short: "錄音", label: "正在錄音" },
-    paused: { short: "錄音暫停", label: "錄音已暫停" },
-    limited: { short: "錄音已滿", label: "錄音已達儲存上限" },
-    error: { short: "錄音異常", label: "錄音發生錯誤" },
+  vi: {
+    starting: { short: "Chuẩn bị ghi", label: "Đang chuẩn bị ghi âm" },
+    recording: { short: "Đang ghi", label: "Đang ghi âm" },
+    paused: { short: "Tạm dừng ghi", label: "Đã tạm dừng ghi âm" },
+    limited: { short: "Hết dung lượng", label: "Ghi âm đã đạt giới hạn lưu trữ" },
+    error: { short: "Lỗi ghi âm", label: "Ghi âm gặp lỗi" },
   },
   en: {
     starting: { short: "Preparing", label: "Preparing audio recording" },

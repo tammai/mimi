@@ -174,7 +174,7 @@ export interface NetworkProxyConfig {
   url: string | null;
 }
 
-export type UiLanguage = "system" | "zh" | "zh-TW" | "en" | "ja" | "de" | "fr" | "ko" | "th" | "ru";
+export type UiLanguage = "system" | "vi" | "en" | "ja" | "de" | "fr" | "ko" | "th" | "ru";
 export type AudioSource = "system" | "microphone";
 export type AudioInput = AudioSource | "both";
 export type SystemAudioTarget = { kind: "system" } | { kind: "application"; id: string; name: string };
@@ -219,25 +219,19 @@ export interface SettingsDraft {
 
 export type ServiceProvider =
   | "appleSpeech"
-  | "alibabaCloud"
   | "openAIRealtime"
   | "googleGeminiLive"
   | "azureOpenAIRealtime"
-  | "volcanoEngine"
-  | "tencentCloud"
-  | "baiduTranslate"
   | "xAIRealtime"
-  | "customDashScopeASR"
-  | "customOpenAIASR"
-  | "deepLX";
+  | "customOpenAIASR";
 
 export type TextTranslation = "followService" | "apple" | "deepL" | "deepLX" | "openAICompatible" | "chatMock" | "xAI";
 
 /** Write-only payload sent to the native secure credential store. */
 export type ProviderCredentialsInput =
   | { kind: "customSpeech"; endpoint: string; model: string; apiKey: string }
-  | { kind: "alibabaTranslation"; apiKey: string; textTranslation: TextTranslation; endpoint: string; token: string; model: string; clearToken?: boolean }
-  | { kind: "deepLX"; asrApiKey: string; endpoint: string; token: string }
+  /** Independent text translation destination; never carries a recognition key. */
+  | { kind: "textTranslation"; textTranslation: TextTranslation; endpoint: string; token: string; model: string; clearToken?: boolean }
   | { kind: "apiKey"; apiKey: string }
   | {
       kind: "azureOpenAI";
@@ -245,14 +239,7 @@ export type ProviderCredentialsInput =
       deployment: string;
       transcriptionDeployment: string;
       apiKey: string;
-    }
-  | {
-      kind: "tencentCloud";
-      appId: string;
-      secretId: string;
-      secretKey: string;
-    }
-  | { kind: "baiduTranslate"; appId: string; appKey: string };
+    };
 
 /**
  * Sanitized keychain state returned by native snapshots. A replacement key
@@ -264,20 +251,13 @@ export type CredentialState = "present" | "missing" | "unavailable";
 export type ProfileNetworkProxyDraft = Partial<Pick<ServiceProfile, "speechNetworkProxy" | "textNetworkProxy">>;
 export type XAISpeechMode = "voice" | "asrMt";
 export type SpeechTranslationMode = "simultaneous" | "asrMt";
-export type AlibabaRealtimeMode = "disabled" | "liveTranslate";
-export type QwenMTModel = "lite" | "flash" | "plus";
 export type TextTranslationNameDraft = { route: Exclude<TextTranslation, "followService">; name: string };
 export type ProfileLanguagePreset = { sourceLanguage: SourceLanguage; targetLanguage: TargetLanguage };
 export type ProfileOptionsDraft = ProfileNetworkProxyDraft & {
-  qwenMtModel?: QwenMTModel;
   /** Historical profiles keep Grok Voice; new profiles explicitly select ASR + text translation. */
   xaiSpeechMode?: XAISpeechMode;
   /** OpenAI, Gemini and Azure use simultaneous translation when absent. */
   speechTranslationMode?: SpeechTranslationMode;
-  /** Opt-in integrated audio route; historical profiles keep ASR + MT. */
-  alibabaRealtimeMode?: AlibabaRealtimeMode;
-  /** Non-secret Beijing workspace identifier; required by experimental realtime models. */
-  alibabaWorkspaceId?: string;
   languagePreset?: ProfileLanguagePreset | null;
   speechRecognitionName?: string;
   textTranslationName?: TextTranslationNameDraft;
@@ -290,18 +270,12 @@ export interface ServiceProfile {
   id: string;
   name: string;
   provider: ServiceProvider;
-  /** Built-in Alibaba translation; historical snapshots default to Lite. */
-  qwenMtModel?: QwenMTModel;
   /** Historical profiles keep Grok Voice; new profiles explicitly select ASR + text translation. */
   xaiSpeechMode?: XAISpeechMode;
   /** OpenAI, Gemini and Azure use simultaneous translation when absent. */
   speechTranslationMode?: SpeechTranslationMode;
   /** Read compatibility only; text models belong to the independent translation configuration. */
   xaiTextModel?: string;
-  /** Opt-in integrated audio route; historical profiles keep ASR + MT. */
-  alibabaRealtimeMode?: AlibabaRealtimeMode;
-  /** Non-secret Beijing workspace identifier; required by experimental realtime models. */
-  alibabaWorkspaceId?: string;
   /** Applied on activation only; temporary session changes leave it intact. */
   languagePreset?: ProfileLanguagePreset | null;
   credentialState: CredentialState;
@@ -348,8 +322,6 @@ export interface LanguageCapabilitiesSnapshot {
   xaiSpeechMode?: XAISpeechMode;
   /** OpenAI, Gemini and Azure use simultaneous translation when absent. */
   speechTranslationMode?: SpeechTranslationMode;
-  /** Selected model used to derive this native catalog. */
-  qwenMtModel?: QwenMTModel;
   profileId: string;
   provider: ServiceProvider;
   textTranslation: TextTranslation;
@@ -365,18 +337,6 @@ export interface LanguageCapabilitiesSnapshot {
 // ---------------------------------------------------------------------------
 // Languages
 // ---------------------------------------------------------------------------
-
-/** Verified Audio 3.0 language_hints codes; Automatic omits the hint. */
-export const AUDIO3_RECOGNITION_LANGUAGE_CODES = Object.freeze([
-  "zh", "en", "ja", "ko", "vi", "th", "id", "ms", "tl", "hi", "ar", "fr", "de", "es", "pt",
-  "ru", "it", "nl", "sv", "da", "fi", "no", "el", "pl", "cs", "hu", "ro", "bg", "hr", "sk",
-] as const);
-
-/** The current Qwen-MT Lite table, not another model's larger language range. */
-export const QWEN_MT_LITE_TRANSLATION_LANGUAGE_CODES = Object.freeze([
-  "en", "zh", "zh_tw", "ru", "ja", "ko", "es", "fr", "pt", "de", "it", "th", "vi", "id", "ms",
-  "ar", "hi", "he", "ur", "bn", "pl", "nl", "tr", "km", "cs", "sv", "hu", "da", "fi", "tl", "fa",
-] as const);
 
 /** Serializable source codes. Provider capabilities determine which choices are supported. */
 export const SOURCE_LANGUAGE_CODES = Object.freeze([
@@ -415,31 +375,7 @@ export const TRANSLATION_MODE_CASES: readonly TranslationMode[] = [
 type LanguageDisplayCode = Exclude<SourceLanguage, "auto"> | Exclude<TargetLanguage, "original">;
 type LanguageDisplayLocale = Exclude<UiLanguage, "system">;
 
-const LANGUAGE_DISPLAY_NAMES: Record<"zh" | "en" | "ja", Record<LanguageDisplayCode, string>> = {
-  zh: {
-    zh: "中文", zh_tw: "繁体中文", en: "英语", ja: "日语", ko: "韩语", vi: "越南语",
-    th: "泰语", id: "印尼语", ms: "马来语", tl: "菲律宾语", hi: "印地语", ar: "阿拉伯语",
-    fr: "法语", de: "德语", es: "西班牙语", pt: "葡萄牙语", ru: "俄语", it: "意大利语",
-    nl: "荷兰语", sv: "瑞典语", da: "丹麦语", fi: "芬兰语", no: "挪威语", el: "希腊语",
-    pl: "波兰语", cs: "捷克语", hu: "匈牙利语", ro: "罗马尼亚语", bg: "保加利亚语",
-    hr: "克罗地亚语", sk: "斯洛伐克语", he: "希伯来语", ur: "乌尔都语", bn: "孟加拉语",
-    tr: "土耳其语", km: "高棉语", fa: "波斯语",
-    "wuu": "上海话", "ast": "阿斯图里亚斯语", "ace": "亚齐语", "af": "南非荷兰语", "ak": "阿肯语", "am": "阿姆哈拉语", "an": "阿拉贡语", "ar-AE": "阿拉伯语（阿拉伯联合酋长国）",
-    "ar-EG": "阿拉伯语（埃及）", "ar-SA": "阿拉伯语（沙特阿拉伯）", "as": "阿萨姆语", "ay": "艾马拉语", "az": "阿塞拜疆语", "ba": "巴什基尔语",
-    "be": "白俄罗斯语", "bho": "博杰普尔语", "br": "布列塔尼语", "bs": "波斯尼亚语", "ca": "加泰罗尼亚语", "ceb": "宿务语",
-    "ckb": "中库尔德语", "cy": "威尔士语", "en-GB": "英国英语", "en-US": "美国英语", "eo": "世界语", "es-419": "拉丁美洲西班牙语",
-    "es-ES": "欧洲西班牙语", "es-MX": "墨西哥西班牙语", "et": "爱沙尼亚语", "eu": "巴斯克语", "ga": "爱尔兰语", "gl": "加利西亚语",
-    "gn": "瓜拉尼语", "gom": "孔卡尼语", "gu": "古吉拉特语", "ha": "豪萨语", "ht": "海地克里奥尔语", "hy": "亚美尼亚语", "ig": "伊博语",
-    "is": "冰岛语", "jv": "爪哇语", "ka": "格鲁吉亚语", "kk": "哈萨克语", "kmr": "北库尔德语", "kn": "卡纳达语", "ky": "柯尔克孜语",
-    "la": "拉丁语", "lb": "卢森堡语", "lmo": "伦巴第语", "ln": "林加拉语", "lo": "老挝语", "lt": "立陶宛语", "lv": "拉脱维亚语",
-    "mai": "迈蒂利语", "mg": "马拉加斯语", "mi": "毛利语", "mk": "马其顿语", "ml": "马拉雅拉姆语", "mn": "蒙古语", "mr": "马拉地语",
-    "mt": "马耳他语", "my": "缅甸语", "ne": "尼泊尔语", "oc": "奥克语", "om": "奥罗莫语", "pa": "旁遮普语", "pag": "邦阿西南语",
-    "pam": "邦板牙语", "prs": "达里语", "ps": "普什图语", "pt-BR": "巴西葡萄牙语", "pt-PT": "欧洲葡萄牙语", "qu": "克丘亚语",
-    "rw": "卢旺达语", "sa": "梵语", "scn": "西西里语", "sd": "信德语", "si": "僧伽罗语", "sl": "斯洛文尼亚语", "sq": "阿尔巴尼亚语",
-    "sr": "塞尔维亚语", "st": "南索托语", "su": "巽他语", "sw": "斯瓦希里语", "ta": "泰米尔语", "te": "泰卢固语", "tg": "塔吉克语",
-    "tk": "土库曼语", "tn": "茨瓦纳语", "ts": "聪加语", "tt": "鞑靼语", "uk": "乌克兰语", "uz": "乌兹别克语", "wo": "沃洛夫语",
-    "xh": "科萨语", "yi": "意第绪语", "yue": "粤语", "zh_en": "中英混合", "zu": "祖鲁语",
-  },
+const LANGUAGE_DISPLAY_NAMES: Record<"en" | "ja", Record<LanguageDisplayCode, string>> = {
   en: {
     zh: "Chinese", zh_tw: "Traditional Chinese", en: "English", ja: "Japanese", ko: "Korean",
     vi: "Vietnamese", th: "Thai", id: "Indonesian", ms: "Malay", tl: "Filipino", hi: "Hindi",
@@ -501,7 +437,7 @@ const LANGUAGE_DISPLAY_NAMES: Record<"zh" | "en" | "ja", Record<LanguageDisplayC
 const languageNameCache = new Map<LanguageDisplayLocale, Record<LanguageDisplayCode, string>>();
 
 function languageDisplayNames(locale: LanguageDisplayLocale): Record<LanguageDisplayCode, string> {
-  if (locale === "zh" || locale === "en" || locale === "ja") return LANGUAGE_DISPLAY_NAMES[locale];
+  if (locale === "en" || locale === "ja") return LANGUAGE_DISPLAY_NAMES[locale];
   const cached = languageNameCache.get(locale);
   if (cached) return cached;
   const names = new Intl.DisplayNames([locale], { type: "language" });
@@ -528,16 +464,16 @@ function languageNamesForCodes<Code extends LanguageDisplayCode>(
 
 export function sourceLanguageDisplayName(language: SourceLanguage, locale = languageDisplayLocale()): string {
   return language === "auto"
-    ? { "zh-TW": "自動辨識", zh: "自动识别", en: "Auto Detect", ja: "自動認識", de: "Automatisch", fr: "Détection auto", ko: "자동 감지", th: "ตรวจจับอัตโนมัติ", ru: "Автоопределение" }[locale]
+    ? { vi: "Tự nhận diện", en: "Auto Detect", ja: "自動認識", de: "Automatisch", fr: "Détection auto", ko: "자동 감지", th: "ตรวจจับอัตโนมัติ", ru: "Автоопределение" }[locale]
     : languageDisplayNames(locale)[language];
 }
 
 export function targetLanguageDisplayName(language: TargetLanguage, locale = languageDisplayLocale()): string {
   if (language === "original") {
-    return { "zh-TW": "只顯示原文", zh: "只显示原文", en: "Original only", ja: "原文のみ", de: "Nur Original", fr: "Original uniquement", ko: "원문만", th: "แสดงต้นฉบับเท่านั้น", ru: "Только оригинал" }[locale];
+    return { vi: "Chỉ bản gốc", en: "Original only", ja: "原文のみ", de: "Nur Original", fr: "Original uniquement", ko: "원문만", th: "แสดงต้นฉบับเท่านั้น", ru: "Только оригинал" }[locale];
   }
-  if (language === "zh") return { "zh-TW": "簡體中文", zh: "简体中文", en: "Simplified Chinese", ja: "簡体中国語", de: "Chinesisch (vereinfacht)", fr: "Chinois simplifié", ko: "중국어 간체", th: "จีนตัวย่อ", ru: "Китайский (упрощённый)" }[locale];
-  if (language === "tl") return { "zh-TW": "塔加洛語", zh: "塔加洛语", en: "Tagalog", ja: "タガログ語", de: "Tagalog", fr: "Tagalog", ko: "타갈로그어", th: "ตากาล็อก", ru: "Тагальский" }[locale];
+  if (language === "zh") return { vi: "Tiếng Trung (giản thể)", en: "Simplified Chinese", ja: "簡体中国語", de: "Chinesisch (vereinfacht)", fr: "Chinois simplifié", ko: "중국어 간체", th: "จีนตัวย่อ", ru: "Китайский (упрощённый)" }[locale];
+  if (language === "tl") return { vi: "Tiếng Tagalog", en: "Tagalog", ja: "タガログ語", de: "Tagalog", fr: "Tagalog", ko: "타갈로그어", th: "ตากาล็อก", ru: "Тагальский" }[locale];
   return languageDisplayNames(locale)[language];
 }
 

@@ -113,8 +113,6 @@ export default defineConfig(({ command, mode }) => {
           "**/shared/target/**",
           "**/.cargo-home/**",
           "**/.npm-cache/**",
-          "**/android/**/build/**",
-          "**/android/.gradle/**",
         ],
       },
     },

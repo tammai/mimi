@@ -5,7 +5,7 @@ use crate::clients::transport::provider_events::provider_event_channel;
 use crate::clients::transport::provider_network::ProviderNetwork;
 use crate::core::models::TargetLanguage;
 use crate::core::protocols::realtime::gemini_live::GeminiLiveEndpoint;
-use crate::core::protocols::realtime::live_translate::LiveTranslateServerEvent;
+use crate::core::protocols::realtime::server_event::RealtimeServerEvent;
 use crate::core::services::provider::ProviderKind;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -53,13 +53,13 @@ struct Evidence {
 }
 
 impl Evidence {
-    fn observe(&mut self, event: LiveTranslateServerEvent, started: Instant) {
+    fn observe(&mut self, event: RealtimeServerEvent, started: Instant) {
         match event {
-            LiveTranslateServerEvent::SourceDraft {
+            RealtimeServerEvent::SourceDraft {
                 ref text,
                 ref language,
             }
-            | LiveTranslateServerEvent::SourceUtteranceDraft {
+            | RealtimeServerEvent::SourceUtteranceDraft {
                 ref text,
                 ref language,
                 ..
@@ -75,7 +75,7 @@ impl Evidence {
                         .get_or_insert(started.elapsed().as_millis());
                 }
             }
-            LiveTranslateServerEvent::TranslationDraft(ref text) => {
+            RealtimeServerEvent::TranslationDraft(ref text) => {
                 self.last_translation_draft = Some(
                     json!({"text":text.chars().take(4096).collect::<String>(),
                     "truncated":text.chars().count() > 4096,"elapsedMs":started.elapsed().as_millis()}),
@@ -88,7 +88,7 @@ impl Evidence {
                         .get_or_insert(started.elapsed().as_millis());
                 }
             }
-            LiveTranslateServerEvent::SubtitleFinalPair {
+            RealtimeServerEvent::SubtitleFinalPair {
                 source,
                 language,
                 translation,
@@ -106,7 +106,7 @@ impl Evidence {
                 self.last_final_ms = Some(elapsed);
                 self.finals.push(json!({"source":source,"language":language,"translation":translation,"elapsedMs":elapsed}));
             }
-            LiveTranslateServerEvent::Error { code, .. } => self.errors.push(code),
+            RealtimeServerEvent::Error { code, .. } => self.errors.push(code),
             _ => {}
         }
     }
@@ -258,7 +258,7 @@ fn evidence_distinguishes_lexical_drafts_from_confirmations() {
     let started = Instant::now();
     for text in ["", " ... ", "Synthetic draft"] {
         evidence.observe(
-            LiveTranslateServerEvent::SourceDraft {
+            RealtimeServerEvent::SourceDraft {
                 text: text.into(),
                 language: None,
             },
@@ -266,10 +266,7 @@ fn evidence_distinguishes_lexical_drafts_from_confirmations() {
         );
     }
     for text in ["", " ... ", "合成预览"] {
-        evidence.observe(
-            LiveTranslateServerEvent::TranslationDraft(text.into()),
-            started,
-        );
+        evidence.observe(RealtimeServerEvent::TranslationDraft(text.into()), started);
     }
     assert_eq!(evidence.source_draft_events, 3);
     assert_eq!(evidence.source_lexical_draft_events, 1);
@@ -281,7 +278,7 @@ fn evidence_distinguishes_lexical_drafts_from_confirmations() {
         "zero finals does not imply zero drafts"
     );
     evidence.observe(
-        LiveTranslateServerEvent::SubtitleFinalPair {
+        RealtimeServerEvent::SubtitleFinalPair {
             source: "Synthetic confirmation".into(),
             language: None,
             translation: "合成确认".into(),

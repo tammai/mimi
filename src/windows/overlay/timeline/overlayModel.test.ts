@@ -20,18 +20,17 @@ import {
 
 describe("atomic subtitle preview capability", () => {
   // These families match the current Rust TranslationClient factory, including
-  // custom ASR's independent text destination and Alibaba's text alternatives.
+  // custom ASR's independent text destination.
   it.each<[ServiceProvider, boolean]>([
-    ["alibabaCloud", true], ["deepLX", true],
-    ["customDashScopeASR", true], ["customOpenAIASR", true], ["appleSpeech", true],
+    ["customOpenAIASR", true], ["appleSpeech", true],
     ["openAIRealtime", false], ["googleGeminiLive", false], ["azureOpenAIRealtime", false],
-    ["volcanoEngine", false], ["tencentCloud", false], ["baiduTranslate", false], ["xAIRealtime", false],
+    ["xAIRealtime", false],
   ])("uses complete preview pairs for %s only when its route supports them", (provider, expected) => {
     expect(usesAtomicSubtitlePreview(provider)).toBe(expected);
   });
 
   it("keeps missing and unrecognized saved-case routes out of atomic projection", () => {
-    for (const provider of [undefined, null, "unknown", "constructor", { provider: "alibabaCloud" }]) {
+    for (const provider of [undefined, null, "unknown", "constructor", { provider: "openAIRealtime" }]) {
       expect(usesAtomicSubtitlePreview(provider)).toBe(false);
     }
   });

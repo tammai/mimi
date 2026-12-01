@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi, type Mock } from "vitest";
-import { speechLanguageGuidance, targetLanguageOptionLabel } from "../../../lib/providers/speechLanguageGuidance";
+import { speechLanguageGuidance } from "../../../lib/providers/speechLanguageGuidance";
 import { I18N, setStoredUiLanguage } from "../../../lib/i18n";
 import { useStore } from "../../../lib/store";
 import type { SettingsDraft } from "../../../lib/types";
@@ -61,7 +61,7 @@ async function select(category: string) {
   expect(panel.classList.contains("is-inactive")).toBe(false);
 }
 
-it.each(["zh", "zh-TW", "en", "ja", "de", "fr", "ko", "th", "ru"] as const)("keeps diagnostics under General's advanced section and subtitle operations in their relevant pages in %s", async (language) => {
+it.each(["vi", "en", "ja", "de", "fr", "ko", "th", "ru"] as const)("keeps diagnostics under General's advanced section and subtitle operations in their relevant pages in %s", async (language) => {
   setStoredUiLanguage(language);
   await mount();
   expect([...host.querySelectorAll(".settings-category-nav button")].map((button) => button.textContent)).toEqual([
@@ -100,13 +100,13 @@ it.each(["zh", "zh-TW", "en", "ja", "de", "fr", "ko", "th", "ru"] as const)("kee
   expect(saveProfileCredentials).not.toHaveBeenCalled();
 });
 
-it.each(["openAIRealtime", "volcanoEngine", "tencentCloud", "baiduTranslate"] as const)("groups selectable %s languages with audio sources", async (provider) => {
+it.each(["openAIRealtime", "googleGeminiLive", "xAIRealtime"] as const)("groups selectable %s languages with audio sources", async (provider) => {
   const settings = { ...useStore.getState().settings, sourceLanguage: "auto" as const, profiles: useStore.getState().settings.profiles.map(profile => ({ ...profile, provider })) };
   useStore.setState({ settings });
   await mount(); await select("voice");
   for (const [label, names] of [
     [I18N.settings.sourceLanguage, sourceLanguagesForSettings(settings).map(speechLanguageGuidance(settings).optionLabel)],
-    [I18N.settings.translateTo, targetLanguagesForSettings(settings).map(language => targetLanguageOptionLabel(settings, language))],
+    [I18N.settings.translateTo, targetLanguagesForSettings(settings).map(language => TARGET_LANGUAGE_DISPLAY_NAMES[language])],
   ] as const) {
     const picker = host.querySelector<HTMLButtonElement>(`#translation-languages [role="combobox"][aria-label="${label}"]`)!;
     if (names.length === 1) {
@@ -145,6 +145,9 @@ it("keeps language choices available for active and paused sessions but blocks c
 });
 
 it("places independent proxy controls inside a service profile and blocks changes while subtitles are paused", async () => {
+  useStore.setState({ settings: { ...useStore.getState().settings, profiles: useStore.getState().settings.profiles.map(profile => ({
+    ...profile, provider: "customOpenAIASR", textTranslation: "openAICompatible", speechCredentialState: "present", textCredentialState: "present",
+  })) } });
   await mount(); await select("service");
   expect(host.querySelector("#application-settings-panel #network-proxy")).toBeNull();
   await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
@@ -381,15 +384,14 @@ it("hides microphone color while retaining the system color control", async () =
 it("shows each configuration's provider in both the selected voice control and its menu", async () => {
   await mount(); await select("voice");
   const settings = useStore.getState().settings;
-  const expectedProvider = (provider: string) => provider === "deepLX" ? "alibabaCloud" : provider;
   const picker = host.querySelector<HTMLButtonElement>('#voice-model [role="combobox"]')!;
   const active = settings.profiles.find(profile => profile.id === settings.activeProfileId)!;
-  expect(picker.querySelector(".provider-icon")?.getAttribute("data-provider")).toBe(expectedProvider(active.provider));
+  expect(picker.querySelector(".provider-icon")?.getAttribute("data-provider")).toBe(active.provider);
   await act(async () => picker.click());
   const options = [...document.querySelectorAll('[role="option"]')];
   expect(options).toHaveLength(settings.profiles.length);
   options.forEach((option, index) => {
-    expect(option.querySelector(".provider-icon")?.getAttribute("data-provider")).toBe(expectedProvider(settings.profiles[index].provider));
+    expect(option.querySelector(".provider-icon")?.getAttribute("data-provider")).toBe(settings.profiles[index].provider);
     expect(option.textContent).toContain(settings.profiles[index].name);
   });
   expect(saveSettings).not.toHaveBeenCalled();

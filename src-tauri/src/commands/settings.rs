@@ -19,8 +19,6 @@ use tauri::{AppHandle, Emitter, Manager, State};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LanguageCapabilitiesPayload {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub qwen_mt_model: Option<crate::core::protocols::translation::qwen_mt::QwenMTModel>,
     pub xai_speech_mode: Option<crate::core::services::provider::XAISpeechMode>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub speech_translation_mode: Option<crate::core::services::provider::SpeechTranslationMode>,
@@ -89,8 +87,6 @@ impl LanguageCapabilitiesPayload {
             }
         }
         Self {
-            qwen_mt_model: (profile.provider == ProviderKind::AlibabaCloud)
-                .then_some(profile.qwen_mt_model),
             xai_speech_mode: (profile.provider == ProviderKind::XAIRealtime)
                 .then_some(profile.xai_speech_mode),
             speech_translation_mode: profile

@@ -2,8 +2,8 @@
 //! clients never log headers, credentials, endpoints, or arbitrary errors here.
 use crate::core::audio::audio_input::AudioSource;
 use crate::core::development::development_debug::{Admission, ProviderObservation};
-use crate::core::protocols::realtime::live_translate::LiveTranslateServerEvent;
-use crate::core::protocols::translation::qwen_mt::QwenMTClientError;
+use crate::core::protocols::realtime::server_event::RealtimeServerEvent;
+use crate::core::protocols::translation::text_translation_error::TextTranslationError;
 use serde_json::{json, Value};
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -38,7 +38,7 @@ pub fn provider(
     revision: u64,
     sequence: Option<u64>,
     producer: crate::core::development::development_debug::DebugProducer,
-    event: &LiveTranslateServerEvent,
+    event: &RealtimeServerEvent,
     admission: Admission,
 ) {
     record(|| {
@@ -49,8 +49,8 @@ pub fn provider(
         json!({"kind":"provider","observation":observation,"content":if event.text_within_limit() {provider_content(event)} else {Value::Null}})
     });
 }
-fn provider_content(event: &LiveTranslateServerEvent) -> Value {
-    use LiveTranslateServerEvent as E;
+fn provider_content(event: &RealtimeServerEvent) -> Value {
+    use RealtimeServerEvent as E;
     match event {
         E::SourceDraft { text, language }
         | E::SourceFinal { text, language }
@@ -101,81 +101,6 @@ fn provider_content(event: &LiveTranslateServerEvent) -> Value {
         // Error strings can echo keys or complete requests. Never save them.
         _ => Value::Null,
     }
-}
-
-/// The actual production-encoded ASR task body, before network setup. Credentials
-/// live in handshake headers and are never passed to this private allowlist.
-pub fn asr_request(context: Option<(AudioSource, u64, u64)>, body: &Value) {
-    if let Some((source, generation, revision)) = context {
-        record(|| asr_request_value(body, source, generation, revision));
-    }
-}
-
-fn bounded_request_string(value: &Value, budget: &mut usize, limited: &mut bool) -> Option<Value> {
-    let text = value.as_str()?;
-    let mut end = text.len().min(*budget);
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    *limited |= end < text.len();
-    *budget -= end;
-    Some(json!(&text[..end]))
-}
-
-fn asr_request_value(body: &Value, source: AudioSource, generation: u64, revision: u64) -> Value {
-    let payload = &body["payload"];
-    let mut limited = false;
-    let mut budget = 16 * 1024;
-    let model = bounded_request_string(&payload["model"], &mut budget, &mut limited);
-    let mut parameters = serde_json::Map::new();
-    if let Some(format) =
-        bounded_request_string(&payload["parameters"]["format"], &mut budget, &mut limited)
-    {
-        parameters.insert("format".into(), format);
-    }
-    if let Some(rate) = payload["parameters"]["sample_rate"].as_u64() {
-        parameters.insert("sample_rate".into(), json!(rate));
-    }
-    for key in ["semantic_punctuation_enabled", "heartbeat"] {
-        if let Some(value) = payload["parameters"][key].as_bool() {
-            parameters.insert(key.into(), json!(value));
-        }
-    }
-    if let Some(hints) = payload["parameters"]["language_hints"].as_array() {
-        limited |= hints.len() > 8;
-        let hints: Vec<Value> = hints
-            .iter()
-            .take(8)
-            .filter_map(|value| bounded_request_string(value, &mut budget, &mut limited))
-            .collect();
-        parameters.insert("language_hints".into(), json!(hints));
-    }
-    let mut input = serde_json::Map::new();
-    if let Some(messages) = payload["input"]["context"].as_array() {
-        limited |= messages.len() > 8;
-        let mut context = Vec::new();
-        for message in messages.iter().take(8) {
-            let role = bounded_request_string(&message["role"], &mut budget, &mut limited);
-            let mut content = Vec::new();
-            if let Some(parts) = message["content"].as_array() {
-                limited |= parts.len() > 8;
-                for part in parts.iter().take(8) {
-                    if part["type"].as_str() == Some("input_text") {
-                        if let Some(text) =
-                            bounded_request_string(&part["text"], &mut budget, &mut limited)
-                        {
-                            content.push(json!({"type":"input_text","text":text}));
-                        }
-                    }
-                }
-            }
-            context.push(json!({"role":role,"content":content}));
-        }
-        input.insert("context".into(), json!(context));
-    }
-    json!({"kind":"asrRequest","protocol":"audio3","source":source,"generation":generation,"contentRevision":revision,
-        "boundary":"websocketTaskRequestPrepared","serverReceiptProven":false,"bodyLimited":limited,
-        "body":{"payload":{"model":model,"parameters":parameters,"input":input}}})
 }
 
 #[derive(Clone, Copy)]
@@ -249,7 +174,7 @@ pub fn scope_attempt<F: Future>(
     }
 }
 impl TranslationAttemptTicket {
-    pub fn complete(mut self, result: &Result<String, QwenMTClientError>) {
+    pub fn complete(mut self, result: &Result<String, TextTranslationError>) {
         if let Some(attempt) = self.inner.take() {
             let (outcome, boundary, output, error, status) = match result {
                 Ok(text) => (
@@ -304,54 +229,51 @@ impl TranslationAttempt {
         );
     }
 }
-fn safe_attempt_error(error: &QwenMTClientError) -> (&'static str, Option<u16>, bool) {
+fn safe_attempt_error(error: &TextTranslationError) -> (&'static str, Option<u16>, bool) {
     use crate::core::protocols::translation::{
         deepl::DeepLError, deeplx::DeepLXError, openai_compatible::OpenAICompatibleError,
     };
     match error {
-        QwenMTClientError::Apple("apple_translation_timeout") => ("request_timeout", None, true),
-        QwenMTClientError::Apple(
+        TextTranslationError::Apple("apple_translation_timeout") => ("request_timeout", None, true),
+        TextTranslationError::Apple(
             "apple_translation_assets_missing"
             | "apple_translation_unavailable"
             | "apple_translation_language_unsupported"
             | "apple_translation_invalid_input",
         ) => ("configuration_invalid", None, false),
-        QwenMTClientError::Apple(_) => ("local_translation_failed", None, false),
-        QwenMTClientError::RequestTimedOut
-        | QwenMTClientError::DeepL(DeepLError::Timeout)
-        | QwenMTClientError::DeepLX(DeepLXError::Timeout)
-        | QwenMTClientError::OpenAICompatible(OpenAICompatibleError::Timeout) => {
+        TextTranslationError::Apple(_) => ("local_translation_failed", None, false),
+        TextTranslationError::RequestTimedOut
+        | TextTranslationError::DeepL(DeepLError::Timeout)
+        | TextTranslationError::DeepLX(DeepLXError::Timeout)
+        | TextTranslationError::OpenAICompatible(OpenAICompatibleError::Timeout) => {
             ("request_timeout", None, true)
         }
-        QwenMTClientError::RequestFailed { status_code, .. }
-        | QwenMTClientError::DeepL(DeepLError::Rejected(status_code))
-        | QwenMTClientError::DeepLX(DeepLXError::Rejected(status_code))
-        | QwenMTClientError::OpenAICompatible(OpenAICompatibleError::Rejected(status_code)) => {
+        TextTranslationError::RequestFailed { status_code, .. }
+        | TextTranslationError::DeepL(DeepLError::Rejected(status_code))
+        | TextTranslationError::DeepLX(DeepLXError::Rejected(status_code))
+        | TextTranslationError::OpenAICompatible(OpenAICompatibleError::Rejected(status_code)) => {
             ("request_rejected", Some(*status_code), false)
         }
-        QwenMTClientError::DeepL(DeepLError::Connection)
-        | QwenMTClientError::DeepLX(DeepLXError::Connection)
-        | QwenMTClientError::OpenAICompatible(OpenAICompatibleError::Connection) => {
+        TextTranslationError::DeepL(DeepLError::Connection)
+        | TextTranslationError::DeepLX(DeepLXError::Connection)
+        | TextTranslationError::OpenAICompatible(OpenAICompatibleError::Connection) => {
             ("connection_failed", None, false)
         }
-        QwenMTClientError::InvalidHTTPResponse
-        | QwenMTClientError::DeepL(DeepLError::Response)
-        | QwenMTClientError::DeepLX(DeepLXError::Response)
-        | QwenMTClientError::OpenAICompatible(OpenAICompatibleError::Response) => {
+        TextTranslationError::DeepL(DeepLError::Response)
+        | TextTranslationError::DeepLX(DeepLXError::Response)
+        | TextTranslationError::OpenAICompatible(OpenAICompatibleError::Response) => {
             ("invalid_response", None, false)
         }
-        QwenMTClientError::ResponseTooLarge
-        | QwenMTClientError::DeepL(DeepLError::TooLarge)
-        | QwenMTClientError::DeepLX(DeepLXError::TooLarge)
-        | QwenMTClientError::OpenAICompatible(OpenAICompatibleError::TooLarge) => {
+        TextTranslationError::DeepL(DeepLError::TooLarge)
+        | TextTranslationError::DeepLX(DeepLXError::TooLarge)
+        | TextTranslationError::OpenAICompatible(OpenAICompatibleError::TooLarge) => {
             ("response_too_large", None, false)
         }
-        QwenMTClientError::MissingAPIKey
-        | QwenMTClientError::MissingTextTranslation
-        | QwenMTClientError::UnsupportedSource
-        | QwenMTClientError::DeepL(DeepLError::InvalidKey)
-        | QwenMTClientError::DeepLX(DeepLXError::Endpoint)
-        | QwenMTClientError::OpenAICompatible(
+        TextTranslationError::MissingTextTranslation
+        | TextTranslationError::UnsupportedSource
+        | TextTranslationError::DeepL(DeepLError::InvalidKey)
+        | TextTranslationError::DeepLX(DeepLXError::Endpoint)
+        | TextTranslationError::OpenAICompatible(
             OpenAICompatibleError::Endpoint
             | OpenAICompatibleError::Model
             | OpenAICompatibleError::APIKey
@@ -362,7 +284,6 @@ fn safe_attempt_error(error: &QwenMTClientError) -> (&'static str, Option<u16>, 
 
 #[derive(Clone, Copy)]
 pub enum RequestProtocol {
-    QwenMt,
     OpenaiCompatible,
     DeepL,
     DeepLX,
@@ -378,10 +299,6 @@ pub fn request(protocol: RequestProtocol, body: &Value) {
 }
 fn request_value(protocol: RequestProtocol, body: &Value, context: RequestContext) -> Value {
     let (name, fields): (&str, &[&str]) = match protocol {
-        RequestProtocol::QwenMt => (
-            "qwenMt",
-            &["model", "messages", "stream", "translation_options"],
-        ),
         RequestProtocol::OpenaiCompatible => (
             "openaiCompatible",
             &["model", "messages", "stream", "temperature"],
@@ -436,10 +353,6 @@ mod tests {
         }
         let _reset = Reset;
         configure(None);
-        asr_request(
-            Some((AudioSource::System, 3, 1)),
-            &json!({"payload":{"model":"disabled"}}),
-        );
         assert!(sink().lock().unwrap().is_none());
         let inactive = begin_attempt(Some(context()));
         assert!(inactive.inner.is_none());
@@ -507,7 +420,7 @@ mod tests {
         let task = tokio::spawn(async move {
             let result = scope_attempt(&ticket, async {
                 ready.send(()).unwrap();
-                std::future::pending::<Result<String, QwenMTClientError>>().await
+                std::future::pending::<Result<String, TextTranslationError>>().await
             })
             .await;
             ticket.complete(&result);
@@ -527,13 +440,13 @@ mod tests {
     fn attempt_errors_are_allowlisted_and_decoded_output_is_bounded() {
         let (target, values) = collector();
         begin_attempt_with(Some(context()), Some(target.clone())).complete(&Err(
-            QwenMTClientError::RequestFailed {
+            TextTranslationError::RequestFailed {
                 status_code: 429,
                 message: "untrusted error Authorization=secret endpoint=secret".into(),
             },
         ));
         begin_attempt_with(Some(context()), Some(target.clone()))
-            .complete(&Err(QwenMTClientError::RequestTimedOut));
+            .complete(&Err(TextTranslationError::RequestTimedOut));
         let oversized = "x".repeat(crate::core::models::MAX_SUBTITLE_TEXT_BYTES + 1);
         begin_attempt_with(Some(context()), Some(target)).complete(&Ok(oversized));
         let events = values.lock().unwrap();
@@ -556,7 +469,7 @@ mod tests {
 
     #[test]
     fn private_provider_fields_preserve_text_and_pairing_without_error_payloads() {
-        let event = LiveTranslateServerEvent::SubtitleFinalPair {
+        let event = RealtimeServerEvent::SubtitleFinalPair {
             source: "synthetic source".into(),
             language: Some("en".into()),
             translation: "synthetic translation".into(),
@@ -565,7 +478,7 @@ mod tests {
             provider_content(&event),
             json!({"source":"synthetic source","language":"en","translation":"synthetic translation"})
         );
-        assert!(provider_content(&LiveTranslateServerEvent::Error {
+        assert!(provider_content(&RealtimeServerEvent::Error {
             code: "secret".into(),
             message: "secret".into()
         })
@@ -594,12 +507,12 @@ mod tests {
             let captured = ticket.inner.as_ref().unwrap().context;
             request_ids.push(captured.request_id);
             target(request_value(
-                RequestProtocol::QwenMt,
+                RequestProtocol::OpenaiCompatible,
                 &json!({"messages":[{"role":"user","content":text}]}),
                 captured,
             ));
             ticket.complete(&Ok(output.to_string()));
-            let pair = provider_content(&LiveTranslateServerEvent::SubtitleConfirmedPair {
+            let pair = provider_content(&RealtimeServerEvent::SubtitleConfirmedPair {
                 utterance_id: pair_id,
                 source_utterance_id: Some(source_id),
                 source: text.into(),
@@ -621,7 +534,7 @@ mod tests {
             }
         }
         assert_ne!(request_ids[0], request_ids[1]);
-        let preview = provider_content(&LiveTranslateServerEvent::SubtitlePreviewPair {
+        let preview = provider_content(&RealtimeServerEvent::SubtitlePreviewPair {
             source_utterance_id: Some(23),
             source: text.into(),
             language: None,
@@ -650,45 +563,5 @@ mod tests {
         assert_eq!(output["body"]["messages"], body["messages"]);
         assert_eq!(output["boundary"], "httpRequestPrepared");
         assert_eq!(output["serverReceiptProven"], false);
-    }
-
-    #[test]
-    fn actual_asr_request_records_only_allowlisted_body_and_route() {
-        let body = json!({"header":{"Authorization":"secret","task_id":"secret"},"payload":{
-            "model":"synthetic-asr","api_key":"secret","parameters":{"format":"pcm","sample_rate":16000,
-            "language_hints":["ja"],"semantic_punctuation_enabled":true,"heartbeat":true,"Authorization":"secret"},
-            "input":{"endpoint":"secret","context":[{"role":"user","endpoint":"secret","content":[
-                {"type":"input_text","text":"synthetic context","api_key":"secret"}]}]}}});
-        let value = asr_request_value(&body, AudioSource::Microphone, 9, 4);
-        assert!(!value.to_string().contains("secret"));
-        assert_eq!(value["body"]["payload"]["model"], "synthetic-asr");
-        assert_eq!(
-            value["body"]["payload"]["parameters"]["language_hints"],
-            json!(["ja"])
-        );
-        assert_eq!(
-            value["body"]["payload"]["input"]["context"][0]["content"][0]["text"],
-            "synthetic context"
-        );
-        assert_eq!(value["source"], "microphone");
-        assert_eq!(value["generation"], 9);
-        assert_eq!(value["contentRevision"], 4);
-        assert_eq!(value["boundary"], "websocketTaskRequestPrepared");
-        assert_eq!(value["serverReceiptProven"], false);
-        assert_eq!(value["bodyLimited"], false);
-    }
-
-    #[test]
-    fn asr_context_budget_preserves_utf8_and_reports_truncation() {
-        let text = "あ".repeat(16 * 1024);
-        let body = json!({"payload":{"model":"synthetic","input":{"context":[{"role":"user",
-            "content":[{"type":"input_text","text":text}]}]}}});
-        let value = asr_request_value(&body, AudioSource::System, 1, 0);
-        let saved = value["body"]["payload"]["input"]["context"][0]["content"][0]["text"]
-            .as_str()
-            .unwrap();
-        assert!(saved.len() <= 16 * 1024);
-        assert!(text.starts_with(saved));
-        assert_eq!(value["bodyLimited"], true);
     }
 }

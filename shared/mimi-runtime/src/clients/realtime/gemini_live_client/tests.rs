@@ -103,9 +103,7 @@ async fn clear_keeps_the_observed_quiet_boundary_without_committing_its_old_tail
         committer.turn_complete_received = true;
     }
     let old_epoch = client.inner.turn_boundary_epoch.load(Ordering::SeqCst);
-    sender
-        .send(LiveTranslateServerEvent::SessionUpdated)
-        .unwrap();
+    sender.send(RealtimeServerEvent::SessionUpdated).unwrap();
     assert_eq!(client.clear_content().await, 1);
     assert_eq!(client.content_revision(), 1);
     assert!(!transcript_boundary_is_current(
@@ -140,13 +138,13 @@ async fn clear_keeps_the_observed_quiet_boundary_without_committing_its_old_tail
     committer.append_source("new source", None);
     committer.append_translation("new translation");
     assert!(
-        matches!(committer.finish_turn().as_slice(), [LiveTranslateServerEvent::SubtitleFinalPair {source,translation,..}]
+        matches!(committer.finish_turn().as_slice(), [RealtimeServerEvent::SubtitleFinalPair {source,translation,..}]
         if source == "new source" && translation == "new translation")
     );
     drop(committer);
     assert_eq!(
         receiver.recv().await,
-        Some(LiveTranslateServerEvent::SessionUpdated)
+        Some(RealtimeServerEvent::SessionUpdated)
     );
     assert!(receiver.try_recv().is_err());
 }
@@ -219,12 +217,12 @@ async fn binary_json_setup_and_unicode_transcript_reach_final_pair() {
     let (source, translation) = tokio::time::timeout(Duration::from_secs(3), async {
         loop {
             match events.recv().await.unwrap() {
-                LiveTranslateServerEvent::SubtitleFinalPair {
+                RealtimeServerEvent::SubtitleFinalPair {
                     source,
                     translation,
                     ..
                 } => break (source, translation),
-                LiveTranslateServerEvent::Error { .. } => panic!("valid binary JSON failed"),
+                RealtimeServerEvent::Error { .. } => panic!("valid binary JSON failed"),
                 _ => {}
             }
         }
@@ -295,13 +293,13 @@ async fn invalid_binary_transcript_emits_error_without_corrupting_subtitles() {
     tokio::time::timeout(Duration::from_secs(2), async {
         loop {
             match events.recv().await.unwrap() {
-                LiveTranslateServerEvent::Error { code, .. } => {
+                RealtimeServerEvent::Error { code, .. } => {
                     assert_eq!(code, "gemini_live_provider_error");
                     break;
                 }
-                LiveTranslateServerEvent::SourceDraft { .. }
-                | LiveTranslateServerEvent::TranslationDraft(_)
-                | LiveTranslateServerEvent::SubtitleFinalPair { .. } => {
+                RealtimeServerEvent::SourceDraft { .. }
+                | RealtimeServerEvent::TranslationDraft(_)
+                | RealtimeServerEvent::SubtitleFinalPair { .. } => {
                     panic!("invalid UTF-8 must not reach subtitle state")
                 }
                 _ => {}
@@ -315,17 +313,17 @@ async fn invalid_binary_transcript_emits_error_without_corrupting_subtitles() {
 
 #[test]
 fn shared_gemini_transcript_contracts() {
-    fn observe(event: LiveTranslateServerEvent, pairs: &mut Vec<Value>, drafts: &mut Vec<Value>) {
+    fn observe(event: RealtimeServerEvent, pairs: &mut Vec<Value>, drafts: &mut Vec<Value>) {
         match event {
-            LiveTranslateServerEvent::SubtitleFinalPair {
+            RealtimeServerEvent::SubtitleFinalPair {
                 source,
                 language,
                 translation,
             } => pairs.push(json!({"source":source,"language":language,"translation":translation})),
-            LiveTranslateServerEvent::SourceDraft { text, .. } => {
+            RealtimeServerEvent::SourceDraft { text, .. } => {
                 drafts.push(json!({"kind":"source","text":text}))
             }
-            LiveTranslateServerEvent::TranslationDraft(text) => {
+            RealtimeServerEvent::TranslationDraft(text) => {
                 drafts.push(json!({"kind":"translation","text":text}))
             }
             _ => {}
@@ -400,15 +398,15 @@ async fn continuous_sentence_pairs_survive_language_only_updates_and_close_witho
             .await
             .unwrap()
             .unwrap();
-        if matches!(event, LiveTranslateServerEvent::SubtitleFinalPair { .. }) {
+        if matches!(event, RealtimeServerEvent::SubtitleFinalPair { .. }) {
             break;
         }
     }
     client.finish(Duration::from_millis(50)).await;
     let mut finished = false;
     while let Ok(event) = events.try_recv() {
-        assert!(!matches!(event, LiveTranslateServerEvent::Error { .. }));
-        finished |= matches!(event, LiveTranslateServerEvent::SessionFinished);
+        assert!(!matches!(event, RealtimeServerEvent::Error { .. }));
+        finished |= matches!(event, RealtimeServerEvent::SessionFinished);
     }
     assert!(finished);
 }
@@ -430,7 +428,7 @@ async fn stop_checkpoints_a_late_paired_tail_without_turn_complete() {
     loop {
         if matches!(
             events.recv().await.unwrap(),
-            LiveTranslateServerEvent::TranslationDraft(_)
+            RealtimeServerEvent::TranslationDraft(_)
         ) {
             break;
         }
@@ -447,15 +445,15 @@ async fn stop_checkpoints_a_late_paired_tail_without_turn_complete() {
     let mut finished = 0;
     while let Ok(event) = events.try_recv() {
         match event {
-            LiveTranslateServerEvent::SubtitleFinalPair {
+            RealtimeServerEvent::SubtitleFinalPair {
                 source,
                 translation,
                 ..
             } => {
                 pairs.push((source, translation));
             }
-            LiveTranslateServerEvent::SessionFinished => finished += 1,
-            LiveTranslateServerEvent::Error { .. } => {
+            RealtimeServerEvent::SessionFinished => finished += 1,
+            RealtimeServerEvent::Error { .. } => {
                 panic!("paired quiet tail must finish cleanly")
             }
             _ => {}
@@ -520,17 +518,17 @@ async fn websocket_drafts_update_the_shared_snapshot_before_unpunctuated_quiet_f
                     .expect("a draft must not wait for the two-second final boundary")
                     .unwrap();
                 match event {
-                    LiveTranslateServerEvent::SourceDraft { text, .. } => {
+                    RealtimeServerEvent::SourceDraft { text, .. } => {
                         reducer.apply(SubtitleEvent::SourceDraft(text));
                     }
-                    LiveTranslateServerEvent::TranslationDraft(text) => {
+                    RealtimeServerEvent::TranslationDraft(text) => {
                         assert_eq!(text, expected);
                         reducer.apply(SubtitleEvent::TranslationDraft(text));
                         draft_count += 1;
                         break;
                     }
-                    LiveTranslateServerEvent::SubtitleFinalPair { .. }
-                    | LiveTranslateServerEvent::Error { .. } => {
+                    RealtimeServerEvent::SubtitleFinalPair { .. }
+                    | RealtimeServerEvent::Error { .. } => {
                         panic!("no final or error is allowed before the live draft")
                     }
                     _ => {}
@@ -561,10 +559,10 @@ async fn websocket_drafts_update_the_shared_snapshot_before_unpunctuated_quiet_f
                 .expect("unpunctuated text must close without turnComplete")
                 .unwrap();
             match event {
-                LiveTranslateServerEvent::SourceDraft { text, .. } => {
+                RealtimeServerEvent::SourceDraft { text, .. } => {
                     reducer.apply(SubtitleEvent::SourceDraft(text));
                 }
-                LiveTranslateServerEvent::SubtitleFinalPair {
+                RealtimeServerEvent::SubtitleFinalPair {
                     source,
                     translation,
                     ..
@@ -578,7 +576,7 @@ async fn websocket_drafts_update_the_shared_snapshot_before_unpunctuated_quiet_f
                     final_count += 1;
                     break;
                 }
-                LiveTranslateServerEvent::Error { .. } => panic!("unexpected provider error"),
+                RealtimeServerEvent::Error { .. } => panic!("unexpected provider error"),
                 _ => {}
             }
         }
@@ -748,11 +746,11 @@ async fn next_recovery_error(events: &mut ProviderEventReceiver) -> String {
     tokio::time::timeout(Duration::from_secs(2), async {
         loop {
             match events.recv().await.unwrap() {
-                LiveTranslateServerEvent::Error { code, message } => {
+                RealtimeServerEvent::Error { code, message } => {
                     assert!(!message.contains("private payload"));
                     return code;
                 }
-                LiveTranslateServerEvent::SessionFinished => {
+                RealtimeServerEvent::SessionFinished => {
                     panic!("a rejected active session must not finish normally")
                 }
                 _ => {}
@@ -820,17 +818,17 @@ async fn gemini_recovery_go_away_during_stop_preserves_the_closing_tail() {
     while let Ok(event) = events.try_recv() {
         received.push(event);
     }
-    assert!(received.iter().any(|event| matches!(event, LiveTranslateServerEvent::SubtitleFinalPair { source, translation, .. } if source == "Synthetic closing source" && translation == "Synthetic closing translation")), "closing tail must survive the GoAway notice: {received:?}");
+    assert!(received.iter().any(|event| matches!(event, RealtimeServerEvent::SubtitleFinalPair { source, translation, .. } if source == "Synthetic closing source" && translation == "Synthetic closing translation")), "closing tail must survive the GoAway notice: {received:?}");
     assert_eq!(
         received
             .iter()
-            .filter(|event| matches!(event, LiveTranslateServerEvent::SessionFinished))
+            .filter(|event| matches!(event, RealtimeServerEvent::SessionFinished))
             .count(),
         1
     );
     assert!(!received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::Error { .. })));
+        .any(|event| matches!(event, RealtimeServerEvent::Error { .. })));
 }
 
 #[tokio::test]
@@ -913,17 +911,17 @@ async fn gemini_recovery_stop_owns_old_tail_when_unused_replacement_is_rejected(
     while let Ok(event) = events.try_recv() {
         received.push(event);
     }
-    assert!(received.iter().any(|event| matches!(event, LiveTranslateServerEvent::SubtitleFinalPair { source, translation, .. } if source == "Synthetic owned source" && translation == "Synthetic owned translation")), "Stop must retain its old socket's tail: {received:?}");
+    assert!(received.iter().any(|event| matches!(event, RealtimeServerEvent::SubtitleFinalPair { source, translation, .. } if source == "Synthetic owned source" && translation == "Synthetic owned translation")), "Stop must retain its old socket's tail: {received:?}");
     assert_eq!(
         received
             .iter()
-            .filter(|event| matches!(event, LiveTranslateServerEvent::SessionFinished))
+            .filter(|event| matches!(event, RealtimeServerEvent::SessionFinished))
             .count(),
         1
     );
     assert!(!received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::Error { .. })));
+        .any(|event| matches!(event, RealtimeServerEvent::Error { .. })));
 }
 
 #[tokio::test]
@@ -1122,7 +1120,7 @@ async fn established_go_away_requests_redacted_transport_recovery() {
             .await
             .expect("GoAway must produce a recovery event")
             .expect("the provider event channel must remain open");
-        let is_error = matches!(event, LiveTranslateServerEvent::Error { .. });
+        let is_error = matches!(event, RealtimeServerEvent::Error { .. });
         received.push(event);
         if is_error {
             break;
@@ -1130,12 +1128,12 @@ async fn established_go_away_requests_redacted_transport_recovery() {
     }
     assert!(received.iter().any(|event| matches!(
         event,
-        LiveTranslateServerEvent::Error { code, message }
+        RealtimeServerEvent::Error { code, message }
             if code == "transport_error" && message == GENERIC_TRANSPORT_ERROR
     )));
     assert!(!received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::SessionFinished)));
+        .any(|event| matches!(event, RealtimeServerEvent::SessionFinished)));
     let debug = format!("{received:?}");
     assert!(!debug.contains(private_time_left));
     assert!(!debug.contains(private_message));
@@ -1270,7 +1268,7 @@ async fn planned_rotation_keeps_native_audio_queue_and_late_old_caption() {
     let reader = tokio::spawn(async move {
         let mut received = Vec::new();
         while let Some(event) = events.recv().await {
-            let finished = matches!(event, LiveTranslateServerEvent::SessionFinished);
+            let finished = matches!(event, RealtimeServerEvent::SessionFinished);
             received.push(event);
             if finished {
                 break;
@@ -1318,7 +1316,7 @@ async fn planned_rotation_keeps_native_audio_queue_and_late_old_caption() {
     assert_eq!(
         received
             .iter()
-            .filter(|event| matches!(event, LiveTranslateServerEvent::SessionCreated))
+            .filter(|event| matches!(event, RealtimeServerEvent::SessionCreated))
             .count(),
         1
     );
@@ -1330,11 +1328,11 @@ async fn planned_rotation_keeps_native_audio_queue_and_late_old_caption() {
             .count(),
         1
     );
-    assert!(received.iter().any(|event| matches!(event, LiveTranslateServerEvent::SubtitleFinalPair { source, translation, .. } if source == "Old source" && translation == "旧译文完整。")));
-    assert!(received.iter().any(|event| matches!(event, LiveTranslateServerEvent::TranslationDraft(text) if text == "新会话译文。")));
+    assert!(received.iter().any(|event| matches!(event, RealtimeServerEvent::SubtitleFinalPair { source, translation, .. } if source == "Old source" && translation == "旧译文完整。")));
+    assert!(received.iter().any(|event| matches!(event, RealtimeServerEvent::TranslationDraft(text) if text == "新会话译文。")));
     assert!(!received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::Error { .. })));
+        .any(|event| matches!(event, RealtimeServerEvent::Error { .. })));
     assert_eq!(client.probe_transport_stop(), None);
 }
 
@@ -1360,7 +1358,7 @@ async fn planned_rotation_hands_off_when_old_tail_reaches_deadline() {
             let event = events.recv().await.unwrap();
             let replacement_draft = matches!(
                 &event,
-                LiveTranslateServerEvent::TranslationDraft(text) if text == "新会话译文。"
+                RealtimeServerEvent::TranslationDraft(text) if text == "新会话译文。"
             );
             received.push(event);
             if replacement_draft {
@@ -1385,11 +1383,11 @@ async fn planned_rotation_hands_off_when_old_tail_reaches_deadline() {
     );
     assert!(received.iter().any(|event| matches!(
         event,
-        LiveTranslateServerEvent::TranslationDraft(text) if text == "新会话译文。"
+        RealtimeServerEvent::TranslationDraft(text) if text == "新会话译文。"
     )));
     assert!(received.iter().any(|event| matches!(
         event,
-        LiveTranslateServerEvent::SubtitleFinalPair { source, translation, .. }
+        RealtimeServerEvent::SubtitleFinalPair { source, translation, .. }
             if source == "Old source" && translation.starts_with("旧译文持续尾部 0")
     )));
     assert_eq!(
@@ -1402,10 +1400,10 @@ async fn planned_rotation_hands_off_when_old_tail_reaches_deadline() {
     );
     assert!(received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::SessionFinished)));
+        .any(|event| matches!(event, RealtimeServerEvent::SessionFinished)));
     assert!(!received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::Error { .. })));
+        .any(|event| matches!(event, RealtimeServerEvent::Error { .. })));
 }
 
 async fn mark_transport_stable_for_rotation(client: &GeminiLiveClient) {
@@ -1510,14 +1508,14 @@ async fn planned_rotation_preserves_old_final_when_the_retired_socket_closes() {
     tokio::time::timeout(Duration::from_secs(2), async {
         loop {
             match events.recv().await.unwrap() {
-                LiveTranslateServerEvent::SubtitleFinalPair {
+                RealtimeServerEvent::SubtitleFinalPair {
                     source,
                     translation,
                     ..
                 } if source == "Old final source" && translation == "Old final translation" => {
                     break;
                 }
-                LiveTranslateServerEvent::Error { code, .. } => {
+                RealtimeServerEvent::Error { code, .. } => {
                     panic!("the retired socket closed before handoff: {code}");
                 }
                 _ => {}
@@ -1549,7 +1547,7 @@ async fn planned_rotation_preserves_old_final_when_the_retired_socket_closes() {
         1
     );
     while let Ok(event) = events.try_recv() {
-        assert!(!matches!(event, LiveTranslateServerEvent::Error { .. }));
+        assert!(!matches!(event, RealtimeServerEvent::Error { .. }));
     }
 }
 
@@ -1579,11 +1577,11 @@ async fn stop_during_handoff_drains_staged_pcm_into_replacement() {
     assert_eq!(*samples.lock().await, expected);
     assert!(received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::SessionFinished)));
-    assert!(received.iter().any(|event| matches!(event, LiveTranslateServerEvent::SubtitleFinalPair { source, .. } if source == "New source")));
+        .any(|event| matches!(event, RealtimeServerEvent::SessionFinished)));
+    assert!(received.iter().any(|event| matches!(event, RealtimeServerEvent::SubtitleFinalPair { source, .. } if source == "New source")));
     assert!(!received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::Error { .. })));
+        .any(|event| matches!(event, RealtimeServerEvent::Error { .. })));
     assert!(!client.inner.rotating.load(Ordering::SeqCst));
 }
 
@@ -1662,13 +1660,13 @@ async fn stop_waits_for_old_tail_after_replacement_setup() {
         "replacement setup must not block behind Stop's final-turn wait"
     );
     assert!(tail_sent);
-    assert!(received.iter().any(|event| matches!(event, LiveTranslateServerEvent::SubtitleFinalPair { source, translation, .. } if source == "Old closing source" && translation == "Old closing translation")));
+    assert!(received.iter().any(|event| matches!(event, RealtimeServerEvent::SubtitleFinalPair { source, translation, .. } if source == "Old closing source" && translation == "Old closing translation")));
     assert!(received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::SessionFinished)));
+        .any(|event| matches!(event, RealtimeServerEvent::SessionFinished)));
     assert!(!received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::Error { .. })));
+        .any(|event| matches!(event, RealtimeServerEvent::Error { .. })));
     assert!(!client
         .probe_connection_events()
         .iter()
@@ -1812,13 +1810,13 @@ async fn stop_waits_for_replacement_tail_after_old_turn_complete() {
         "old turnComplete must not finish the replacement before its own tail"
     );
     assert!(tail_sent);
-    assert!(received.iter().any(|event| matches!(event, LiveTranslateServerEvent::SubtitleFinalPair { source, translation, .. } if source == "Replacement closing source" && translation == "Replacement closing translation")));
+    assert!(received.iter().any(|event| matches!(event, RealtimeServerEvent::SubtitleFinalPair { source, translation, .. } if source == "Replacement closing source" && translation == "Replacement closing translation")));
     assert!(received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::SessionFinished)));
+        .any(|event| matches!(event, RealtimeServerEvent::SessionFinished)));
     assert!(!received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::Error { .. })));
+        .any(|event| matches!(event, RealtimeServerEvent::Error { .. })));
 }
 
 #[tokio::test]
@@ -1865,14 +1863,14 @@ async fn stop_during_rotation_setup_does_not_install_replacement() {
     }
     assert!(received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::SessionFinished)));
+        .any(|event| matches!(event, RealtimeServerEvent::SessionFinished)));
     assert!(!client
         .probe_connection_events()
         .iter()
         .any(|event| event.kind == "geminiConnectionRotated"));
     assert!(!received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::Error { .. })));
+        .any(|event| matches!(event, RealtimeServerEvent::Error { .. })));
     assert!(!client.inner.ready.load(Ordering::SeqCst));
 }
 
@@ -1900,11 +1898,11 @@ async fn clear_during_rotation_does_not_confirm_retired_text() {
     while let Ok(event) = events.try_recv() {
         received.push(event);
     }
-    assert!(!received.iter().any(|event| matches!(event, LiveTranslateServerEvent::SubtitleFinalPair { source, .. } if source == "Old source")));
-    assert!(received.iter().any(|event| matches!(event, LiveTranslateServerEvent::SubtitleFinalPair { source, translation, .. } if source == "New source" && translation == "新会话译文。")));
+    assert!(!received.iter().any(|event| matches!(event, RealtimeServerEvent::SubtitleFinalPair { source, .. } if source == "Old source")));
+    assert!(received.iter().any(|event| matches!(event, RealtimeServerEvent::SubtitleFinalPair { source, translation, .. } if source == "New source" && translation == "新会话译文。")));
     assert!(!received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::Error { .. })));
+        .any(|event| matches!(event, RealtimeServerEvent::Error { .. })));
 }
 
 #[test]
@@ -1945,7 +1943,7 @@ fn transcript_safety_limit_discards_the_rest_of_the_turn() {
         committer.append_source(&"s".repeat(MAXIMUM_TRANSCRIPT_BYTES + 1), Some("en".into()));
     assert!(matches!(
         events.as_slice(),
-        [LiveTranslateServerEvent::Error { code, message }]
+        [RealtimeServerEvent::Error { code, message }]
             if code == "gemini_transcript_safety_limit"
                 && message
                     == "Gemini Live Translation transcript buffering exceeded its safety limit."
@@ -1960,7 +1958,7 @@ fn transcript_safety_limit_discards_the_rest_of_the_turn() {
     let events = committer.finish_turn();
     assert!(matches!(
         events.last(),
-        Some(LiveTranslateServerEvent::SubtitleFinalPair {
+        Some(RealtimeServerEvent::SubtitleFinalPair {
             source,
             language,
             translation,
@@ -2024,17 +2022,17 @@ async fn full_mock_lifecycle_waits_for_turn_complete_and_trailing_transcripts() 
     }
     assert!(received.iter().any(|event| matches!(
         event,
-        LiveTranslateServerEvent::SubtitleFinalPair { source, language, translation }
+        RealtimeServerEvent::SubtitleFinalPair { source, language, translation }
             if source == "Hello world."
                 && language.as_deref() == Some("en-us")
                 && translation == "こんにちは世界。"
     )));
     assert!(received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::SessionFinished)));
+        .any(|event| matches!(event, RealtimeServerEvent::SessionFinished)));
     assert!(!received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::Error { .. })));
+        .any(|event| matches!(event, RealtimeServerEvent::Error { .. })));
 }
 
 #[tokio::test]
@@ -2082,7 +2080,7 @@ async fn normal_turn_boundary_waits_for_late_tail_without_mixing_the_next_turn()
             .await
             .expect("both quiet-boundary commits must finish")
             .expect("the provider event channel must remain open");
-        if let LiveTranslateServerEvent::SubtitleFinalPair {
+        if let RealtimeServerEvent::SubtitleFinalPair {
             source,
             language,
             translation,
@@ -2149,13 +2147,13 @@ async fn interrupted_close_discards_partial_pair_but_finishes_cleanly() {
     }
     assert!(received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::SessionFinished)));
+        .any(|event| matches!(event, RealtimeServerEvent::SessionFinished)));
     assert!(!received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::SubtitleFinalPair { .. })));
+        .any(|event| matches!(event, RealtimeServerEvent::SubtitleFinalPair { .. })));
     assert!(!received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::Error { .. })));
+        .any(|event| matches!(event, RealtimeServerEvent::Error { .. })));
 }
 
 #[tokio::test]
@@ -2201,14 +2199,14 @@ async fn close_timeout_is_finite_and_drops_an_unconfirmed_tail() {
     }
     assert!(received.iter().any(|event| matches!(
         event,
-        LiveTranslateServerEvent::Error { code, .. } if code == "gemini_close_timeout"
+        RealtimeServerEvent::Error { code, .. } if code == "gemini_close_timeout"
     )));
     assert!(!received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::SubtitleFinalPair { .. })));
+        .any(|event| matches!(event, RealtimeServerEvent::SubtitleFinalPair { .. })));
     assert!(!received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::SessionFinished)));
+        .any(|event| matches!(event, RealtimeServerEvent::SessionFinished)));
 }
 
 #[tokio::test]

@@ -3,75 +3,11 @@
 use super::*;
 
 #[tokio::test]
-async fn clear_after_a_real_sse_partial_does_not_restore_late_stream_content() {
-    use tokio::io::AsyncWriteExt;
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let endpoint = url::Url::parse(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
-    let (release_tx, release_rx) = oneshot::channel();
-    let server = tokio::spawn(async move {
-        let (mut socket, _) = listener.accept().await.unwrap();
-        let _request = read_synthetic_request(&mut socket).await;
-        socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n").await.unwrap();
-        let partial =
-            "data: {\"choices\":[{\"delta\":{\"content\":\"Synthetic old partial\"}}]}\n\n";
-        socket
-            .write_all(format!("{:x}\r\n{partial}\r\n", partial.len()).as_bytes())
-            .await
-            .unwrap();
-        release_rx.await.unwrap();
-        let late = "data: {\"choices\":[{\"delta\":{\"content\":\" late old suffix\"}}]}\n\ndata: [DONE]\n\n";
-        let _ = socket
-            .write_all(format!("{:x}\r\n{late}\r\n0\r\n\r\n", late.len()).as_bytes())
-            .await;
-        assert!(
-            tokio::time::timeout(Duration::from_millis(100), listener.accept())
-                .await
-                .is_err()
-        );
-    });
-    let (sender, mut receiver) = provider_event_channel();
-    let mut client = HighQualityTranslationClient::new(
-        "synthetic-key",
-        SourceLanguage::English,
-        TargetLanguage::Japanese,
-        QwenMTModel::Lite,
-        Duration::from_secs(60),
-        Duration::from_secs(60),
-        12,
-        sender,
-    )
-    .unwrap();
-    let TextTranslationClient::Qwen(mt, _) = Arc::make_mut(&mut client.mt) else {
-        unreachable!()
-    };
-    mt.use_synthetic_endpoint(endpoint);
-    client
-        .handle_asr_event(LiveTranslateServerEvent::SourceUtteranceFinal {
-            utterance_id: 1,
-            text: "Synthetic old source".into(),
-            language: Some("en".into()),
-        })
-        .await;
-    tokio::time::timeout(Duration::from_secs(2), async {
-            loop {
-                if matches!(receiver.recv().await, Some(LiveTranslateServerEvent::TranslationDraft(text)) if text == "Synthetic old partial") { break; }
-            }
-        }).await.unwrap();
-    client.clear_content().await;
-    assert!(receiver.try_recv().is_err());
-    release_tx.send(()).unwrap();
-    server.await.unwrap();
-    assert!(receiver.try_recv().is_err());
-    assert!(client.state.lock().await.final_worker.is_none());
-    client.disconnect().await;
-}
-
-#[tokio::test]
 async fn clear_keeps_quota_budget_and_rejects_old_preview_and_final_callbacks() {
     let (client, mut receiver) = test_client(TargetLanguage::Japanese, 20);
     let old_revision = client.content_revision();
     let preview_id = client.advance_preview_epoch();
-    let late_partial = client.preview_partial_handler(preview_id);
+    let late_partial = client.late_preview_emitter(preview_id);
     let cooldown_until = tokio::time::Instant::now() + Duration::from_secs(8);
     let now = std::time::Instant::now();
     let (shared_at, preview_at) = {
@@ -104,7 +40,7 @@ async fn clear_keeps_quota_budget_and_rejects_old_preview_and_final_callbacks() 
     late_partial("Synthetic old partial".into());
     client.emit_content(
         old_revision,
-        LiveTranslateServerEvent::SubtitleConfirmedPair {
+        RealtimeServerEvent::SubtitleConfirmedPair {
             source_utterance_id: None,
             utterance_id: 1,
             source: "old".into(),
@@ -192,7 +128,7 @@ async fn clear_cancels_inflight_http_and_queued_finals_then_new_final_recovers()
         )
         .unwrap();
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceUtteranceFinal {
+        .handle_asr_event(RealtimeServerEvent::SourceUtteranceFinal {
             utterance_id: 1,
             text: "Synthetic old active".into(),
             language: Some("en".into()),
@@ -203,7 +139,7 @@ async fn clear_cancels_inflight_http_and_queued_finals_then_new_final_recovers()
         .unwrap()
         .unwrap();
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceUtteranceFinal {
+        .handle_asr_event(RealtimeServerEvent::SourceUtteranceFinal {
             utterance_id: 2,
             text: "Synthetic old queued".into(),
             language: Some("en".into()),
@@ -214,7 +150,7 @@ async fn clear_cancels_inflight_http_and_queued_finals_then_new_final_recovers()
     assert!(receiver.try_recv().is_err());
     release_tx.send(()).unwrap();
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceUtteranceFinal {
+        .handle_asr_event(RealtimeServerEvent::SourceUtteranceFinal {
             utterance_id: 2,
             text: "Synthetic old queued".into(),
             language: Some("en".into()),
@@ -222,7 +158,7 @@ async fn clear_cancels_inflight_http_and_queued_finals_then_new_final_recovers()
         .await;
     assert!(client.state.lock().await.final_queue.is_empty());
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceUtteranceFinal {
+        .handle_asr_event(RealtimeServerEvent::SourceUtteranceFinal {
             utterance_id: 3,
             text: "Synthetic new sentence".into(),
             language: Some("en".into()),
@@ -232,7 +168,7 @@ async fn clear_cancels_inflight_http_and_queued_finals_then_new_final_recovers()
         loop {
             let event = receiver.recv_with_revision().await.unwrap();
             assert_eq!(event.content_revision, revision);
-            if let LiveTranslateServerEvent::SubtitleConfirmedPair {
+            if let RealtimeServerEvent::SubtitleConfirmedPair {
                 source,
                 translation,
                 ..
@@ -294,7 +230,7 @@ async fn pause_reconnect_budget_keeps_preview_suppressed_and_final_retry_cancell
     resumed.maximum_wait_delay = Duration::from_secs(60);
     resumed.restore_request_budget(budget).await;
     resumed
-        .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceDraft {
             text: "Synthetic new speech after resume".into(),
             language: Some("en".into()),
         })
@@ -309,15 +245,14 @@ async fn pause_reconnect_budget_keeps_preview_suppressed_and_final_retry_cancell
         .await;
     assert!(resumed.state.lock().await.preview_task.is_none());
     resumed
-        .handle_asr_event(LiveTranslateServerEvent::SourceFinal {
+        .handle_asr_event(RealtimeServerEvent::SourceFinal {
             text: "Synthetic durable final after resume".into(),
             language: Some("en".into()),
         })
         .await;
     tokio::time::timeout(Duration::from_secs(1), async {
         loop {
-            if let LiveTranslateServerEvent::TranslationDeferred(recovery) =
-                events.recv().await.unwrap()
+            if let RealtimeServerEvent::TranslationDeferred(recovery) = events.recv().await.unwrap()
             {
                 assert_eq!(recovery.reason, TranslationRecoveryReason::RateLimited);
                 assert!(recovery.retry_scheduled);
@@ -338,8 +273,8 @@ async fn pause_reconnect_budget_keeps_preview_suppressed_and_final_retry_cancell
     while let Ok(event) = events.try_recv() {
         assert!(!matches!(
             event,
-            LiveTranslateServerEvent::TranslationStarted
-                | LiveTranslateServerEvent::SubtitleConfirmedPair { .. }
+            RealtimeServerEvent::TranslationStarted
+                | RealtimeServerEvent::SubtitleConfirmedPair { .. }
         ));
     }
 }
@@ -365,7 +300,7 @@ async fn disconnect_cancels_a_healthy_preview_wait_without_http_or_stale_events(
         .preview_request_pacer
         .record_start(std::time::Instant::now());
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceDraft {
             text: "Cancelled before HTTP".into(),
             language: Some("en".into()),
         })
@@ -414,7 +349,7 @@ async fn stopping_during_mt_cooldown_cancels_retry_and_clears_owned_state() {
     )
     .unwrap();
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceFinal {
+        .handle_asr_event(RealtimeServerEvent::SourceFinal {
             text: "Synthetic final before stop.".into(),
             language: Some("en".into()),
         })
@@ -422,14 +357,14 @@ async fn stopping_during_mt_cooldown_cancels_retry_and_clears_owned_state() {
     tokio::time::timeout(Duration::from_secs(1), async {
         while !matches!(
             events.recv().await.unwrap(),
-            LiveTranslateServerEvent::TranslationDeferred(_)
+            RealtimeServerEvent::TranslationDeferred(_)
         ) {}
     })
     .await
     .unwrap();
     client.finish().await;
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceFinal {
+        .handle_asr_event(RealtimeServerEvent::SourceFinal {
             text: "A teardown final must not restart text requests.".into(),
             language: Some("en".into()),
         })
@@ -438,9 +373,9 @@ async fn stopping_during_mt_cooldown_cancels_retry_and_clears_owned_state() {
     while let Ok(event) = events.try_recv() {
         assert!(!matches!(
             event,
-            LiveTranslateServerEvent::Error { .. }
-                | LiveTranslateServerEvent::SubtitleConfirmedPair { .. }
-                | LiveTranslateServerEvent::TranslationStarted
+            RealtimeServerEvent::Error { .. }
+                | RealtimeServerEvent::SubtitleConfirmedPair { .. }
+                | RealtimeServerEvent::TranslationStarted
         ));
     }
     let inner = client.state.lock().await;
@@ -458,11 +393,11 @@ async fn stopping_during_mt_cooldown_cancels_retry_and_clears_owned_state() {
 async fn reset_preview_cannot_overwrite_or_clear_a_new_preview() {
     let (client, mut events) = test_client(TargetLanguage::SimplifiedChinese, 20);
     let old_id = client.advance_preview_epoch();
-    let old_partial = client.preview_partial_handler(old_id);
+    let old_partial = client.late_preview_emitter(old_id);
     client.reset_draft_state().await;
     let current_id = client.advance_preview_epoch();
-    let current_partial = client.preview_partial_handler(current_id);
-    let current_source = LiveTranslateServerEvent::SourceDraft {
+    let current_partial = client.late_preview_emitter(current_id);
+    let current_source = RealtimeServerEvent::SourceDraft {
         text: "new source".into(),
         language: Some("en".into()),
     };
@@ -471,24 +406,19 @@ async fn reset_preview_cannot_overwrite_or_clear_a_new_preview() {
 
     client.emit_preview(
         old_id,
-        LiveTranslateServerEvent::SourceDraft {
+        RealtimeServerEvent::SourceDraft {
             text: "obsolete source".into(),
             language: Some("en".into()),
         },
     );
     old_partial("obsolete partial".into());
     old_partial(String::new());
-    client.emit_preview(
-        old_id,
-        LiveTranslateServerEvent::TranslationDraft(String::new()),
-    );
+    client.emit_preview(old_id, RealtimeServerEvent::TranslationDraft(String::new()));
 
     assert_eq!(events.try_recv(), Ok(current_source));
     assert_eq!(
         events.try_recv(),
-        Ok(LiveTranslateServerEvent::TranslationDraft(
-            "新的预览".into()
-        ))
+        Ok(RealtimeServerEvent::TranslationDraft("新的预览".into()))
     );
     assert_eq!(
         events.try_recv(),
@@ -497,138 +427,10 @@ async fn reset_preview_cannot_overwrite_or_clear_a_new_preview() {
 }
 
 #[tokio::test]
-async fn audio3_finish_drain_contract() {
-    use futures_util::{SinkExt, StreamExt};
-    use tokio_tungstenite::tungstenite::Message;
-
-    let fixtures: serde_json::Value = serde_json::from_str(include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../translation-contracts.json"
-    )))
-    .unwrap();
-    for case in fixtures["audio3FinishDrain"].as_array().unwrap() {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        let wire_case = case.clone();
-        let server = tokio::spawn(async move {
-            let (stream, _) = listener.accept().await.unwrap();
-            let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
-            let run = socket.next().await.unwrap().unwrap().into_text().unwrap();
-            let run: serde_json::Value = serde_json::from_str(&run).unwrap();
-            assert_eq!(run["header"]["action"], "run-task");
-            let task_id = run["header"]["task_id"].as_str().unwrap();
-            assert!(!task_id.is_empty());
-            socket
-                .send(Message::Text(
-                    serde_json::json!({"header":{"event":"task-started","task_id":task_id}})
-                        .to_string()
-                        .into(),
-                ))
-                .await
-                .unwrap();
-            socket.send(Message::Text(serde_json::json!({"header":{"event":"result-generated","task_id":task_id},"payload":{"output":{"sentence":{"sentence_id":1,"sentence_end":false,"text":wire_case["initialDraft"]}}}}).to_string().into())).await.unwrap();
-            loop {
-                let frame = socket.next().await.unwrap().unwrap();
-                if let Message::Text(text) = frame {
-                    let command: serde_json::Value = serde_json::from_str(&text).unwrap();
-                    assert_eq!(command["header"]["action"], "finish-task");
-                    assert_eq!(command["header"]["task_id"], task_id);
-                    break;
-                }
-            }
-            // This synthetic server deliberately sends a tail after Stop
-            // and omits its terminal notification in the missing-ack cases.
-            tokio::time::sleep(Duration::from_millis(40)).await;
-            for sentence in wire_case["finishSentences"].as_array().unwrap() {
-                socket.send(Message::Text(serde_json::json!({"header":{"event":"result-generated","task_id":task_id},"payload":{"output":{"sentence":{"sentence_id":sentence["id"],"sentence_end":sentence["final"],"text":sentence["text"]}}}}).to_string().into())).await.unwrap();
-            }
-            if wire_case["acknowledge"].as_bool().unwrap() {
-                socket
-                    .send(Message::Text(
-                        serde_json::json!({"header":{"event":"task-finished","task_id":task_id}})
-                            .to_string()
-                            .into(),
-                    ))
-                    .await
-                    .unwrap();
-            }
-            assert!(matches!(
-                tokio::time::timeout(Duration::from_secs(3), socket.next())
-                    .await
-                    .unwrap(),
-                None | Some(Ok(Message::Close(_)))
-            ));
-        });
-        let mut configuration =
-            custom_configuration(ProviderKind::CustomDashScopeASR, TargetLanguage::Original);
-        configuration.credentials = ProviderCredentials::CustomSpeech {
-            endpoint: format!("ws://{address}/asr"),
-            model: "synthetic-recognition".into(),
-            api_key: "synthetic-key".into(),
-        };
-        let (sender, mut events) = provider_event_channel();
-        let mut client = HighQualityTranslationClient::new_custom(&configuration, sender).unwrap();
-        client
-            .set_network(
-                ProviderNetwork::resolve(&crate::core::services::network_proxy::ProxyConfig {
-                    mode: crate::core::services::network_proxy::ProxyMode::Direct,
-                    url: None,
-                })
-                .unwrap(),
-            )
-            .unwrap();
-        client.connect().await.unwrap();
-        tokio::time::timeout(Duration::from_secs(2), async {
-            loop {
-                if matches!(
-                    events.recv().await,
-                    Some(LiveTranslateServerEvent::SourceUtteranceDraft {
-                        utterance_id: 1,
-                        ..
-                    })
-                ) {
-                    break;
-                }
-            }
-        })
-        .await
-        .unwrap();
-        let started = tokio::time::Instant::now();
-        client.finish().await;
-        let elapsed = started.elapsed();
-        let received: Vec<_> = std::iter::from_fn(|| events.try_recv().ok()).collect();
-        let finished = received
-            .iter()
-            .filter(|event| **event == LiveTranslateServerEvent::SessionFinished)
-            .count();
-        let confirmed: Vec<_> = received
-            .into_iter()
-            .filter_map(|event| match event {
-                LiveTranslateServerEvent::SubtitleConfirmedPair { source, .. } => Some(source),
-                _ => None,
-            })
-            .collect();
-        server.await.unwrap();
-        assert_eq!(
-            serde_json::json!(confirmed),
-            case["confirmedSources"],
-            "{}",
-            case["id"]
-        );
-        assert_eq!(
-            finished, 1,
-            "{}: the stopped producer must acknowledge its drain exactly once",
-            case["id"]
-        );
-        eprintln!("audio3 finish fixture={} elapsed={elapsed:?}", case["id"]);
-    }
-}
-
-#[tokio::test]
 async fn finish_fallback_preserves_latest_queued_asr_draft_before_finish_ack() {
     let (client, mut events) = test_client(TargetLanguage::Original, 20);
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceDraft {
             text: "Synthetic partial".into(),
             language: Some("ja".into()),
         })
@@ -639,13 +441,13 @@ async fn finish_fallback_preserves_latest_queued_asr_draft_before_finish_ack() {
     // acknowledgement before the bridge receives another scheduling turn.
     let (asr_events, asr_receiver) = provider_event_channel();
     asr_events
-        .send(LiveTranslateServerEvent::SourceDraft {
+        .send(RealtimeServerEvent::SourceDraft {
             text: "Synthetic partial with the final tail.".into(),
             language: Some("ja".into()),
         })
         .unwrap();
     asr_events
-        .send(LiveTranslateServerEvent::SessionFinished)
+        .send(RealtimeServerEvent::SessionFinished)
         .unwrap();
     client.install_asr_bridge(asr_receiver).await;
     assert!(
@@ -660,7 +462,7 @@ async fn finish_fallback_preserves_latest_queued_asr_draft_before_finish_ack() {
     client.disconnect_asr_bridge().await;
     let confirmed: Vec<_> = std::iter::from_fn(|| events.try_recv().ok())
         .filter_map(|event| match event {
-            LiveTranslateServerEvent::SubtitleConfirmedPair { source, .. } => Some(source),
+            RealtimeServerEvent::SubtitleConfirmedPair { source, .. } => Some(source),
             _ => None,
         })
         .collect();
@@ -679,13 +481,13 @@ async fn finish_ack_waits_for_the_bridge_to_consume_the_queued_final() {
     // bridge state, so observing it never shares this lock.
     let inner = client.state.lock().await;
     asr_events
-        .send(LiveTranslateServerEvent::SourceFinal {
+        .send(RealtimeServerEvent::SourceFinal {
             text: "最後の字幕。".into(),
             language: Some("ja".into()),
         })
         .unwrap();
     asr_events
-        .send(LiveTranslateServerEvent::SessionFinished)
+        .send(RealtimeServerEvent::SessionFinished)
         .unwrap();
     tokio::task::yield_now().await;
     assert!(matches!(
@@ -700,7 +502,7 @@ async fn finish_ack_waits_for_the_bridge_to_consume_the_queued_final() {
         .is_ok());
     assert_eq!(
         events.recv().await,
-        Some(LiveTranslateServerEvent::SubtitleConfirmedPair {
+        Some(RealtimeServerEvent::SubtitleConfirmedPair {
             source_utterance_id: None,
             utterance_id: 1,
             source: "最後の字幕。".into(),
@@ -710,7 +512,7 @@ async fn finish_ack_waits_for_the_bridge_to_consume_the_queued_final() {
     );
     assert_eq!(
         events.recv().await,
-        Some(LiveTranslateServerEvent::SessionFinished)
+        Some(RealtimeServerEvent::SessionFinished)
     );
     client.disconnect_asr_bridge().await;
 }
@@ -722,7 +524,7 @@ async fn finish_ack_is_scoped_to_one_bridge_connection() {
     let (first_events, first_receiver) = provider_event_channel();
     client.install_asr_bridge(first_receiver).await;
     first_events
-        .send(LiveTranslateServerEvent::SessionFinished)
+        .send(RealtimeServerEvent::SessionFinished)
         .unwrap();
     assert!(
         client

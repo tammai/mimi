@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi, type Mock } from "vitest";
-import { audio3ErrorMessage } from "../../../lib/providers/audio3Errors";
+import { credentialErrorMessage } from "../../../lib/providers/connectionDiagnostics";
 import { I18N, setStoredUiLanguage } from "../../../lib/i18n";
 import { useStore } from "../../../lib/store";
 import { SettingsView } from "../SettingsView";
@@ -53,7 +53,7 @@ async function nativeResume() {
   await act(async () => useStore.setState({ session: { ...useStore.getState().session, isPaused: false } }));
 }
 
-it.each(["zh", "en", "ja"] as const)("resumes an existing paused session in subtitle settings in %s without starting a new session", async (language) => {
+it.each(["en", "ja"] as const)("resumes an existing paused session in subtitle settings in %s without starting a new session", async (language) => {
   setStoredUiLanguage(language);
   await mount();
   for (const category of ["subtitles"]) {
@@ -182,7 +182,7 @@ it.each([
   }
 });
 
-it.each(["zh", "en", "ja"] as const)("offers the exact Linux commands in a General dialog and restores entry focus on close in %s", async language => {
+it.each(["en", "ja"] as const)("offers the exact Linux commands in a General dialog and restores entry focus on close in %s", async language => {
   setStoredUiLanguage(language);
   const commands: DesktopShortcutCommands = {
     toggleSession: "'/opt/Mimi Preview.AppImage' --toggle-session",
@@ -229,9 +229,9 @@ it.each([null, undefined])("does not advertise the Linux command entry when comm
 });
 
 
-it.each(["en", "zh", "ja"] as const)("keeps the actual safe resume failure visible after native paused restoration in %s", async language => {
+it.each(["en", "ja"] as const)("keeps the actual safe resume failure visible after native paused restoration in %s", async language => {
   setStoredUiLanguage(language);
-  const error = "audio3_error.setup.unsupported_language.UNSUPPORTED_LANGUAGE";
+  const error = "gemini_transcribe_language_unsupported";
   togglePaused.mockImplementationOnce(async () => {
     useStore.setState({ session: { ...useStore.getState().session, isPaused: false, status: { kind: "connecting" } } });
     await Promise.resolve();
@@ -241,7 +241,7 @@ it.each(["en", "zh", "ja"] as const)("keeps the actual safe resume failure visib
   await mount();
   await act(async () => resumeButton()!.click());
   expect(resumeButton()?.disabled).toBe(false);
-  expect(host.querySelector('[role="alert"]')?.textContent).toBe(audio3ErrorMessage(error));
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe(credentialErrorMessage(error));
   expect(host.textContent).not.toContain(error);
   expect(useStore.getState().session.isPaused).toBe(true);
   expect(start).not.toHaveBeenCalled();

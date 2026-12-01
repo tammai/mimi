@@ -99,7 +99,7 @@ async fn custom_recognition_completion_contracts_reach_the_public_pipeline_and_c
         tokio::time::timeout(Duration::from_secs(2), async {
                 loop {
                     let event = receiver.recv().await.unwrap();
-                    let observed = matches!(&event, LiveTranslateServerEvent::SourceUtteranceDraft { text, .. } if text == &draft);
+                    let observed = matches!(&event, RealtimeServerEvent::SourceUtteranceDraft { text, .. } if text == &draft);
                     controller.handle(event);
                     if observed { break; }
                 }
@@ -133,7 +133,7 @@ async fn empty_completion_cancels_only_its_preview_and_preserves_confirmed_displ
     use crate::core::lifecycle::session::TranslationSessionController;
     let (client, mut receiver) = test_client(TargetLanguage::Japanese, 20);
     let mut controller = TranslationSessionController::default();
-    controller.handle(LiveTranslateServerEvent::SubtitleConfirmedPair {
+    controller.handle(RealtimeServerEvent::SubtitleConfirmedPair {
         utterance_id: 1,
         source_utterance_id: Some(1),
         source: "Synthetic confirmed source.".into(),
@@ -141,7 +141,7 @@ async fn empty_completion_cancels_only_its_preview_and_preserves_confirmed_displ
         translation: "Synthetic confirmed translation.".into(),
     });
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceUtteranceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceUtteranceDraft {
             utterance_id: 2,
             text: "Synthetic withdrawn preview.".into(),
             language: Some("en".into()),
@@ -155,9 +155,9 @@ async fn empty_completion_cancels_only_its_preview_and_preserves_confirmed_displ
         id: preview_id,
         handle: tokio::spawn(std::future::pending()),
     });
-    let late_partial = client.preview_partial_handler(preview_id);
+    let late_partial = client.late_preview_emitter(preview_id);
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceUtteranceFinal {
+        .handle_asr_event(RealtimeServerEvent::SourceUtteranceFinal {
             utterance_id: 2,
             text: " \t ".into(),
             language: Some("en".into()),
@@ -168,7 +168,7 @@ async fn empty_completion_cancels_only_its_preview_and_preserves_confirmed_displ
     late_partial("Synthetic stale partial.".into());
     client.emit_preview(
         preview_id,
-        LiveTranslateServerEvent::SubtitlePreviewPair {
+        RealtimeServerEvent::SubtitlePreviewPair {
             source_utterance_id: Some(2),
             source: "Synthetic stale source.".into(),
             language: None,
@@ -201,7 +201,7 @@ async fn empty_completion_cancels_only_its_preview_and_preserves_confirmed_displ
 async fn older_empty_completion_preserves_newer_preview_and_ordered_final_work() {
     let (client, mut receiver) = test_client(TargetLanguage::Japanese, 20);
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceUtteranceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceUtteranceDraft {
             utterance_id: 2,
             text: "Synthetic newer preview.".into(),
             language: Some("en".into()),
@@ -232,7 +232,7 @@ async fn older_empty_completion_preserves_newer_preview_and_ordered_final_work()
     }
     while receiver.try_recv().is_ok() {}
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceUtteranceFinal {
+        .handle_asr_event(RealtimeServerEvent::SourceUtteranceFinal {
             utterance_id: 1,
             text: String::new(),
             language: Some("en".into()),
@@ -253,13 +253,13 @@ async fn older_empty_completion_preserves_newer_preview_and_ordered_final_work()
     assert!(client.preview_is_current(preview_id));
     assert_eq!(
         receiver.try_recv().unwrap(),
-        LiveTranslateServerEvent::SubtitlePreviewWithdrawn {
+        RealtimeServerEvent::SubtitlePreviewWithdrawn {
             source_utterance_id: 1
         }
     );
     assert!(receiver.try_recv().is_err());
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceUtteranceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceUtteranceDraft {
             utterance_id: 1,
             text: "Synthetic retired replay.".into(),
             language: Some("en".into()),
@@ -274,12 +274,12 @@ async fn empty_completion_does_not_withdraw_another_sources_displayed_preview() 
     use crate::core::lifecycle::session::TranslationSessionController;
     let (client, mut receiver) = test_client(TargetLanguage::Japanese, 20);
     let mut controller = TranslationSessionController::default();
-    controller.handle(LiveTranslateServerEvent::SourceUtteranceDraft {
+    controller.handle(RealtimeServerEvent::SourceUtteranceDraft {
         utterance_id: 1,
         text: "Synthetic active final source.".into(),
         language: Some("en".into()),
     });
-    controller.handle(LiveTranslateServerEvent::SubtitlePreviewPair {
+    controller.handle(RealtimeServerEvent::SubtitlePreviewPair {
         source_utterance_id: Some(1),
         source: "Synthetic active final source.".into(),
         language: Some("en".into()),
@@ -292,7 +292,7 @@ async fn empty_completion_does_not_withdraw_another_sources_displayed_preview() 
         handle: tokio::spawn(std::future::pending()),
     });
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceUtteranceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceUtteranceDraft {
             utterance_id: 2,
             text: "Synthetic pending source.".into(),
             language: Some("en".into()),
@@ -307,7 +307,7 @@ async fn empty_completion_does_not_withdraw_another_sources_displayed_preview() 
         "Synthetic active final source."
     );
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceUtteranceFinal {
+        .handle_asr_event(RealtimeServerEvent::SourceUtteranceFinal {
             utterance_id: 2,
             text: String::new(),
             language: Some("en".into()),
@@ -329,12 +329,12 @@ async fn older_empty_completion_withdraws_its_cached_preview_without_touching_th
     use crate::core::lifecycle::session::TranslationSessionController;
     let (client, mut receiver) = test_client(TargetLanguage::Japanese, 20);
     let mut controller = TranslationSessionController::default();
-    controller.handle(LiveTranslateServerEvent::SourceUtteranceDraft {
+    controller.handle(RealtimeServerEvent::SourceUtteranceDraft {
         utterance_id: 1,
         text: "Synthetic old source.".into(),
         language: None,
     });
-    controller.handle(LiveTranslateServerEvent::SubtitlePreviewPair {
+    controller.handle(RealtimeServerEvent::SubtitlePreviewPair {
         source_utterance_id: Some(1),
         source: "Synthetic old source.".into(),
         language: None,
@@ -345,7 +345,7 @@ async fn older_empty_completion_withdraws_its_cached_preview_without_touching_th
         handle: tokio::spawn(std::future::pending()),
     });
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceUtteranceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceUtteranceDraft {
             utterance_id: 2,
             text: "Synthetic newer pending draft.".into(),
             language: None,
@@ -361,7 +361,7 @@ async fn older_empty_completion_withdraws_its_cached_preview_without_touching_th
     });
     assert!(controller.state.subtitles.preview_pair.is_some());
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceUtteranceFinal {
+        .handle_asr_event(RealtimeServerEvent::SourceUtteranceFinal {
             utterance_id: 1,
             text: String::new(),
             language: None,
@@ -390,7 +390,7 @@ async fn recognition_drafts_show_immediately_on_the_bounded_latest_value_lane() 
     let (client, mut events) = test_client(TargetLanguage::SimplifiedChinese, 100);
     for text in ["hi", "hello", " ... ", "  "] {
         client
-            .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+            .handle_asr_event(RealtimeServerEvent::SourceDraft {
                 text: text.into(),
                 language: Some("en".into()),
             })
@@ -398,14 +398,14 @@ async fn recognition_drafts_show_immediately_on_the_bounded_latest_value_lane() 
     }
     assert_eq!(
         events.try_recv(),
-        Ok(LiveTranslateServerEvent::SourceDraft {
+        Ok(RealtimeServerEvent::SourceDraft {
             text: "hello".into(),
             language: Some("en".into()),
         })
     );
     assert_eq!(
         events.try_recv(),
-        Ok(LiveTranslateServerEvent::TranslationDraft(String::new()))
+        Ok(RealtimeServerEvent::TranslationDraft(String::new()))
     );
     assert!(events.try_recv().is_err());
     client.reset_draft_state().await;
@@ -513,13 +513,13 @@ async fn repeated_accepted_finals_keep_identity_through_coalesced_drafts_and_dup
         let (client, mut events) = test_client(target, 20);
         for _ in 0..2 {
             client
-                .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
+                .handle_asr_event(RealtimeServerEvent::SourceDraft {
                     text: "Synthetic repeated lyric".into(),
                     language: Some("ja".into()),
                 })
                 .await;
             client
-                .handle_asr_event(LiveTranslateServerEvent::SourceFinal {
+                .handle_asr_event(RealtimeServerEvent::SourceFinal {
                     text: "Synthetic repeated lyric".into(),
                     language: Some("ja".into()),
                 })
@@ -534,8 +534,7 @@ async fn repeated_accepted_finals_keep_identity_through_coalesced_drafts_and_dup
         let mut ids = Vec::new();
         let mut replay = None;
         while let Ok(event) = events.try_recv() {
-            let LiveTranslateServerEvent::SubtitleConfirmedPair { utterance_id, .. } = &event
-            else {
+            let RealtimeServerEvent::SubtitleConfirmedPair { utterance_id, .. } = &event else {
                 panic!("the reliable final barrier must have coalesced every raw draft: {event:?}");
             };
             ids.push(*utterance_id);
@@ -559,9 +558,7 @@ async fn repeated_accepted_finals_keep_identity_through_coalesced_drafts_and_dup
 }
 
 #[tokio::test]
-async fn audio3_sentence_ids_keep_repeated_finals_when_both_draft_lanes_are_coalesced() {
-    use crate::core::protocols::recognition::audio3::Audio3ASRServerEventDecoder;
-
+async fn recognizer_sentence_ids_keep_repeated_finals_when_both_draft_lanes_are_coalesced() {
     for target in [TargetLanguage::Original, TargetLanguage::Japanese] {
         let (client, mut confirmed_events) = test_client(target, 20);
         let (source_events, mut source_receiver) = provider_event_channel();
@@ -569,23 +566,27 @@ async fn audio3_sentence_ids_keep_repeated_finals_when_both_draft_lanes_are_coal
         // finals suppress every draft, including the only new-sentence hint.
         for sentence_id in [1, 2, 2] {
             for is_final in [false, true] {
-                let message = serde_json::json!({
-                    "header": {"event": "result-generated"},
-                    "payload": {"output": {"sentence": {
-                        "text": "Synthetic repeated lyric",
-                        "sentence_id": sentence_id,
-                        "sentence_end": is_final
-                    }}}
-                });
-                let event = Audio3ASRServerEventDecoder::decode(&message.to_string())
-                    .unwrap()
-                    .subtitle_event(SourceLanguage::Japanese);
+                let text = "Synthetic repeated lyric".to_string();
+                let language = Some("ja".to_string());
+                let event = if is_final {
+                    RealtimeServerEvent::SourceUtteranceFinal {
+                        utterance_id: sentence_id,
+                        text,
+                        language,
+                    }
+                } else {
+                    RealtimeServerEvent::SourceUtteranceDraft {
+                        utterance_id: sentence_id,
+                        text,
+                        language,
+                    }
+                };
                 source_events.send(event).unwrap();
             }
         }
         let mut received_source_ids = Vec::new();
         while let Ok(event) = source_receiver.try_recv() {
-            let LiveTranslateServerEvent::SourceUtteranceFinal { utterance_id, .. } = &event else {
+            let RealtimeServerEvent::SourceUtteranceFinal { utterance_id, .. } = &event else {
                 panic!("a reliable source boundary must supersede the draft: {event:?}");
             };
             received_source_ids.push(*utterance_id);
@@ -601,7 +602,7 @@ async fn audio3_sentence_ids_keep_repeated_finals_when_both_draft_lanes_are_coal
         let mut received_confirmation_ids = Vec::new();
         let mut confirmed_source_ids = Vec::new();
         while let Ok(event) = confirmed_events.try_recv() {
-            let LiveTranslateServerEvent::SubtitleConfirmedPair {
+            let RealtimeServerEvent::SubtitleConfirmedPair {
                 utterance_id,
                 source_utterance_id,
                 ..
@@ -664,18 +665,10 @@ async fn replayed_source_identity_cannot_cancel_new_draft_and_resets_per_task() 
 
 #[tokio::test]
 async fn identified_drafts_cannot_resurrect_a_confirmed_sentence_or_replace_a_newer_one() {
-    use crate::core::protocols::recognition::audio3::Audio3ASRServerEventDecoder;
-
-    let draft = |id, text| {
-        let frame = serde_json::json!({
-            "header": {"event": "result-generated"},
-            "payload": {"output": {"sentence": {
-                "sentence_id": id, "text": text, "sentence_end": false
-            }}}
-        });
-        Audio3ASRServerEventDecoder::decode(&frame.to_string())
-            .unwrap()
-            .subtitle_event(SourceLanguage::English)
+    let draft = |id, text: &str| RealtimeServerEvent::SourceUtteranceDraft {
+        utterance_id: id,
+        text: text.to_owned(),
+        language: Some("en".into()),
     };
     let (client, _events) = test_client(TargetLanguage::Original, 20);
     client
@@ -717,13 +710,11 @@ async fn identified_drafts_cannot_resurrect_a_confirmed_sentence_or_replace_a_ne
 
 #[tokio::test]
 async fn a_real_new_begin_cancels_only_the_old_preview_and_keeps_quota_and_final_order() {
-    use crate::core::protocols::recognition::audio3::Audio3ASRServerEventDecoder;
-
     let (client, mut events) = test_client(TargetLanguage::Japanese, 20);
     client.prepare_identified_draft(7).await;
     while events.try_recv().is_ok() {}
     let preview_id = client.advance_preview_epoch();
-    let late_partial = client.preview_partial_handler(preview_id);
+    let late_partial = client.late_preview_emitter(preview_id);
     let now = std::time::Instant::now();
     let cooldown_until = tokio::time::Instant::now() + Duration::from_secs(8);
     let (shared_at, preview_at) = {
@@ -758,32 +749,27 @@ async fn a_real_new_begin_cancels_only_the_old_preview_and_keeps_quota_and_final
             inner.preview_request_pacer.next_start_at(now),
         )
     };
-    let frame = serde_json::json!({
-        "header": {"event": "result-generated"},
-        "payload": {"output": {"sentence": {
-            "sentence_id": 8, "text": "", "sentence_begin": true, "sentence_end": false
-        }}}
-    });
+    // A recognizer's explicit new-sentence marker is an empty identified draft.
     client
-        .handle_asr_event(
-            Audio3ASRServerEventDecoder::decode(&frame.to_string())
-                .unwrap()
-                .subtitle_event(SourceLanguage::English),
-        )
+        .handle_asr_event(RealtimeServerEvent::SourceUtteranceDraft {
+            utterance_id: 8,
+            text: String::new(),
+            language: Some("en".into()),
+        })
         .await;
     late_partial("Synthetic obsolete callback".into());
     assert_eq!(
         events.try_recv().unwrap(),
-        LiveTranslateServerEvent::PreviewTranslationFinished {
+        RealtimeServerEvent::PreviewTranslationFinished {
             request_id: preview_id
         }
     );
     assert_eq!(
         events.try_recv().unwrap(),
-        LiveTranslateServerEvent::SubtitlePreviewCleared
+        RealtimeServerEvent::SubtitlePreviewCleared
     );
     assert!(
-        matches!(events.try_recv().unwrap(), LiveTranslateServerEvent::SourceUtteranceDraft { utterance_id: 8, text, .. } if text.is_empty())
+        matches!(events.try_recv().unwrap(), RealtimeServerEvent::SourceUtteranceDraft { utterance_id: 8, text, .. } if text.is_empty())
     );
     assert!(events.try_recv().is_err());
     let inner = client.state.lock().await;
@@ -825,7 +811,7 @@ async fn same_identified_sentence_revisions_keep_the_active_preview_owner() {
         inner.preview_http_pending = Some(preview_id);
     }
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceUtteranceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceUtteranceDraft {
             utterance_id: 8,
             text: "Synthetic revised sentence".into(),
             language: Some("en".into()),
@@ -839,7 +825,7 @@ async fn same_identified_sentence_revisions_keep_the_active_preview_owner() {
     while let Ok(event) = events.try_recv() {
         assert!(!matches!(
             event,
-            LiveTranslateServerEvent::SubtitlePreviewCleared
+            RealtimeServerEvent::SubtitlePreviewCleared
         ));
     }
     client.disconnect().await;
@@ -849,14 +835,14 @@ async fn same_identified_sentence_revisions_keep_the_active_preview_owner() {
 async fn starting_an_older_final_does_not_replace_a_newer_source_still_queued_in_the_outer_lane() {
     let (client, mut events) = test_client(TargetLanguage::Japanese, 20);
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceUtteranceDraft {
+        .handle_asr_event(RealtimeServerEvent::SourceUtteranceDraft {
             utterance_id: 8,
             text: "Synthetic next source".into(),
             language: Some("ja".into()),
         })
         .await;
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceUtteranceFinal {
+        .handle_asr_event(RealtimeServerEvent::SourceUtteranceFinal {
             utterance_id: 7,
             text: "Synthetic previous source".into(),
             language: Some("ja".into()),
@@ -908,11 +894,11 @@ async fn oversized_source_cannot_claim_identity_replace_a_candidate_or_bypass_in
             inner.last_source_utterance_id = Some(7);
         }
         for event in [
-            LiveTranslateServerEvent::SourceDraft {
+            RealtimeServerEvent::SourceDraft {
                 text: oversized.clone(),
                 language: Some("ja".into()),
             },
-            LiveTranslateServerEvent::SourceUtteranceFinal {
+            RealtimeServerEvent::SourceUtteranceFinal {
                 utterance_id: 8,
                 text: oversized.clone(),
                 language: Some("ja".into()),
@@ -921,7 +907,7 @@ async fn oversized_source_cannot_claim_identity_replace_a_candidate_or_bypass_in
             client.handle_asr_event(event).await;
             assert_eq!(
                 events.try_recv(),
-                Ok(LiveTranslateServerEvent::text_limit_error())
+                Ok(RealtimeServerEvent::text_limit_error())
             );
         }
         client
@@ -929,7 +915,7 @@ async fn oversized_source_cannot_claim_identity_replace_a_candidate_or_bypass_in
             .await;
         assert_eq!(
             events.try_recv(),
-            Ok(LiveTranslateServerEvent::text_limit_error())
+            Ok(RealtimeServerEvent::text_limit_error())
         );
         client
             .enqueue_final(
@@ -942,7 +928,7 @@ async fn oversized_source_cannot_claim_identity_replace_a_candidate_or_bypass_in
             .await;
         assert_eq!(
             events.try_recv(),
-            Ok(LiveTranslateServerEvent::text_limit_error())
+            Ok(RealtimeServerEvent::text_limit_error())
         );
         assert!(client
             .prepare_server_final(&oversized, Some(8))

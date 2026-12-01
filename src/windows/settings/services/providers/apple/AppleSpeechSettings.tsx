@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { RotateCw } from "lucide-react";
 import { LanguageSelect } from "../../../../../components/inputs/LanguageSelect";
 import { Icon } from "../../../../../components/Icon";
@@ -8,13 +8,13 @@ import { activeServiceProfile, sourceLanguagesForSettings, textTranslationForPro
 import { useStore } from "../../../../../lib/store";
 import { getAppleTranslationStatus, getAppleTranslationSupport, prepareAppleSpeechLanguage } from "../../../../../lib/ipc";
 import { SOURCE_LANGUAGE_DISPLAY_NAMES, type AppleSpeechSupport, type SettingsSnapshot, type SourceLanguage } from "../../../../../lib/types";
-import { SpeechAndTextCredentialEditor, TextTranslationEditor } from "../../credentials/SpeechAndTextCredentialEditor";
+import { TextTranslationEditor, type CredentialEditorProps } from "../../credentials/TextTranslationEditor";
 import { InlineFeedback, SettingsRow } from "../../../controls/SettingsPrimitives";
 import { SettingsHelp } from "../../../feedback/SettingsHelp";
 import { useSettingsToast } from "../../../feedback/useSettingsToast";
 import { appleSpeechLanguageStatus } from "./useAppleSpeechSupport";
 
-type Props = ComponentProps<typeof SpeechAndTextCredentialEditor> & {
+type Props = CredentialEditorProps & {
   support: AppleSpeechSupport | null;
   settings: SettingsSnapshot;
   requiresStop?: boolean;

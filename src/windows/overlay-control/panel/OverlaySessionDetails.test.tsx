@@ -13,7 +13,8 @@ beforeEach(() => {
   setStoredUiLanguage("en");
   useStore.setState({
     settings: { ...initialState.settings, activeProfileId: "sample", targetLanguage: "zh", profiles: [{
-      id: "sample", name: "Daily subtitles", provider: "alibabaCloud", textTranslation: "deepL", credentialState: "present",
+      id: "sample", name: "Daily subtitles", provider: "xAIRealtime", xaiSpeechMode: "asrMt", textTranslation: "deepL", credentialState: "present",
+      speechCredentialState: "present", textCredentialState: "present",
     }] },
     session: { ...initialState.session, status: { kind: "listening" }, isActive: true, isPaused: false,
       apiLatencyMs: 120, translationLatencyMs: 700, translationLatencyKind: "request" },
@@ -28,7 +29,7 @@ afterEach(async () => {
 it("keeps actual service roles and changing measurements in the panel with an explicit profile action", async () => {
   const openProfile = vi.fn();
   await act(async () => root.render(<OverlaySessionDetails onOpenProfile={openProfile} disabled={false} />));
-  expect([...host.querySelectorAll("[data-provider]")].map(node => node.getAttribute("data-provider"))).toEqual(["alibabaCloud", "deepL"]);
+  expect([...host.querySelectorAll("[data-provider]")].map(node => node.getAttribute("data-provider"))).toEqual(["xAIRealtime", "deepL"]);
   const profile = host.querySelector("button")!;
   expect(profile.getAttribute("aria-label")).toContain("Current configuration: Daily subtitles");
   expect(host.textContent).toContain("API120 ms");
@@ -43,7 +44,7 @@ it("keeps actual service roles and changing measurements in the panel with an ex
   expect(host.textContent).not.toContain("700 ms");
 });
 
-it.each([["zh", "Alibaba Cloud"], ["en", "Daily subtitles"]] as const)(
+it.each([["vi", "Phụ đề hằng ngày"], ["en", "Daily subtitles"]] as const)(
   "omits the single built-in brand in %s and keeps timing and recovery", async (language, name) => {
     setStoredUiLanguage(language);
     useStore.setState(state => ({ settings: { ...state.settings, profiles: [{

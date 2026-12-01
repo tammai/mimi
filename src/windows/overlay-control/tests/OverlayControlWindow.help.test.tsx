@@ -134,7 +134,7 @@ it("retains Original across panel reopen and sends the manually chosen translati
     useStore.setState({ settings: { ...useStore.getState().settings, targetLanguage } });
   });
   useStore.setState({ settings: { ...initial.settings, sourceLanguage: "en", targetLanguage: "ja", languageCapabilities: undefined,
-    activeProfileId: "ali", profiles: [{ id: "ali", name: "Alibaba", provider: "alibabaCloud", credentialState: "present" }] },
+    activeProfileId: "ali", profiles: [{ id: "ali", name: "Custom", provider: "customOpenAIASR", credentialState: "present", speechCredentialState: "present", textCredentialState: "present", textTranslation: "openAICompatible" }] },
     session: { ...initial.session, status: { kind: "listening" }, isActive: true }, switchTargetLanguage });
   const host = document.createElement("div"); document.body.append(host);
   const root = createRoot(host);
@@ -174,7 +174,7 @@ it("switches saved profiles through the shared store from the paused floating pa
   const session = { ...initial.session, status: { kind: "listening" as const }, isActive: true, isPaused: true };
   const settings: SettingsSnapshot = { ...initial.settings, activeProfileId: "first", sourceLanguage: "en", targetLanguage: "zh", languageCapabilities: undefined,
     profiles: [
-      { id: "first", name: "First model", provider: "alibabaCloud", credentialState: "present" },
+      { id: "first", name: "First model", provider: "googleGeminiLive", credentialState: "present" },
       { id: "second", name: "Second model", provider: "openAIRealtime", credentialState: "present" },
     ] };
   const selectProfile = vi.fn(async (activeProfileId: string) => {

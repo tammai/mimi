@@ -308,7 +308,7 @@ it("keeps locale, settings, lifecycle, native mode and resize subscriptions live
   const island = host.querySelector<HTMLButtonElement>(".overlay-control-island")!;
   const panel = host.querySelector(".overlay-control-panel")!;
   const settings = useStore.getState().settings;
-  for (const language of ["zh", "zh-TW", "ja", "ko", "fr", "de", "th", "ru", "en"] as const) {
+  for (const language of ["vi", "ja", "ko", "fr", "de", "th", "ru", "en"] as const) {
     await act(async () => setStoredUiLanguage(language));
     expect(useStore.getState().settings).toBe(settings);
     expect(host.querySelector(".overlay-control-panel")).toBe(panel);
@@ -333,7 +333,7 @@ it("keeps locale, settings, lifecycle, native mode and resize subscriptions live
   await act(async () => publishMode("island"));
   expect(surface.getAttribute("data-mode")).toBe("island");
   expect(host.querySelector(".overlay-control-panel")).toBeNull();
-  await act(async () => setStoredUiLanguage("zh"));
+  await act(async () => setStoredUiLanguage("vi"));
   expect(island.title).toContain(I18N.overlay.openControls);
   expect(island.querySelector(".overlay-control-island__phase")?.textContent).toBe(capsuleLabels(useStore.getState().settings, "stopping").phase);
   await act(async () => setStoredUiLanguage("en"));

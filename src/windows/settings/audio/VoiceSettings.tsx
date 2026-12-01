@@ -34,7 +34,7 @@ export function VoiceSettings({ onOpenModels, onOpenAppleResources }: { onOpenMo
       <SettingsRow label={settingsPageCopy().selection}>
         {settings.profiles.length ? <SettingsSelect label={settingsPageCopy().selection} value={settings.activeProfileId} busy={busy}
           options={settings.profiles.map(profile => ({ value: profile.id, label: profile.name, ...profileSelectionState(profile, settings.targetLanguage),
-            icon: <ProviderIcon provider={profile.provider === "deepLX" ? "alibabaCloud" : profile.provider} size={32} /> }))}
+            icon: <ProviderIcon provider={profile.provider} size={32} /> }))}
           onChange={id => { void choose(id); }} /> : <button type="button" className="settings-button settings-button--quiet settings-button--compact" onClick={onOpenModels}>{I18N.settings.addProfile}</button>}
       </SettingsRow>
     </SettingsSection>

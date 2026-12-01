@@ -8,7 +8,7 @@ use super::SessionManager;
 use crate::core::audio::audio_input::{AudioInput, AudioSource};
 use crate::core::lifecycle::session::TranslationSessionController;
 use crate::core::models::UtteranceRole;
-use crate::core::protocols::realtime::live_translate::LiveTranslateServerEvent;
+use crate::core::protocols::realtime::server_event::RealtimeServerEvent;
 use crate::pipeline_log;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -55,7 +55,7 @@ pub(super) fn seed_ui_test_live_subtitles(
         };
         controller.handle_from(
             audio_source,
-            LiveTranslateServerEvent::SourceUtteranceDraft {
+            RealtimeServerEvent::SourceUtteranceDraft {
                 utterance_id: source_id,
                 text: source.into(),
                 language: Some("en".into()),
@@ -74,7 +74,7 @@ pub(super) fn seed_ui_test_live_subtitles(
         };
         controller.handle_from(
             audio_source,
-            LiveTranslateServerEvent::UtteranceText {
+            RealtimeServerEvent::UtteranceText {
                 utterance_id: owner,
                 role: UtteranceRole::Translation,
                 text: translation.into(),
@@ -84,7 +84,7 @@ pub(super) fn seed_ui_test_live_subtitles(
         );
         controller.handle_from(
             audio_source,
-            LiveTranslateServerEvent::SubtitlePreviewPair {
+            RealtimeServerEvent::SubtitlePreviewPair {
                 source_utterance_id: Some(source_id),
                 source: source.into(),
                 language: Some("en".into()),
@@ -195,7 +195,7 @@ impl SessionManager {
                 };
                 self.controller.lock().unwrap().handle_from(
                     source,
-                    LiveTranslateServerEvent::SubtitleFinalPair {
+                    RealtimeServerEvent::SubtitleFinalPair {
                         source: original.into(),
                         language: Some("en".into()),
                         translation: translation.into(),

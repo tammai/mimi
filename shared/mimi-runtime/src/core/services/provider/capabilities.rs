@@ -1,11 +1,10 @@
 //! Route-aware provider language catalogs and preference normalization.
 
-use super::{AlibabaRealtimeMode, ProviderKind, TextTranslation, XAISpeechMode};
+use super::{ProviderKind, TextTranslation, XAISpeechMode};
 use crate::core::models::{SourceLanguage, TargetLanguage, TranslationMode};
 use crate::core::protocols::{
-    realtime::baidu_translate, realtime::gemini_live, realtime::live_translate,
-    realtime::openai_realtime, realtime::tencent_cloud, realtime::volcano_engine,
-    realtime::xai_realtime, recognition::audio3, translation::deepl_languages,
+    realtime::gemini_live, realtime::openai_realtime, realtime::xai_realtime,
+    translation::deepl_languages,
 };
 
 impl XAISpeechMode {
@@ -27,60 +26,14 @@ impl XAISpeechMode {
     }
 }
 
-impl AlibabaRealtimeMode {
-    /// Qwen3.8 recognizes input automatically; all 60 text targets are available.
-    pub fn capabilities(self) -> ProviderCapabilities {
-        ProviderCapabilities {
-            source_languages: vec![SourceLanguage::Automatic],
-            target_languages: [
-                vec![TargetLanguage::Original],
-                target_languages(
-                    &live_translate::TRANSLATION_LANGUAGE_CODES
-                        .iter()
-                        .map(|code| match *code {
-                            "nb" => "no",
-                            "fil" => "tl",
-                            code => code,
-                        })
-                        .collect::<Vec<_>>(),
-                ),
-            ]
-            .concat(),
-            translation_modes: vec![TranslationMode::Turbo],
-            input_sample_rate_hz: 16_000,
-            target_pairs: Vec::new(),
-        }
-    }
-}
-
 impl ProviderKind {
     pub fn capabilities_for_route(
         self,
         route: TextTranslation,
         target: TargetLanguage,
     ) -> ProviderCapabilities {
-        self.capabilities_for_route_with_model(
-            route,
-            target,
-            crate::core::protocols::translation::qwen_mt::REALTIME_MT_MODEL,
-        )
-    }
-
-    pub fn capabilities_for_route_with_model(
-        self,
-        route: TextTranslation,
-        target: TargetLanguage,
-        model: crate::core::protocols::translation::qwen_mt::QwenMTModel,
-    ) -> ProviderCapabilities {
         if self.is_standalone_asr() {
             custom_speech_capabilities(self, route, target)
-        } else if matches!(self, Self::AlibabaCloud | Self::DeepLX) {
-            let route = if self == Self::DeepLX && route == TextTranslation::FollowService {
-                TextTranslation::DeepLX
-            } else {
-                route
-            };
-            alibaba_capabilities_with_model(route, target, model)
         } else {
             self.capabilities()
         }
@@ -88,10 +41,6 @@ impl ProviderKind {
 
     pub fn capabilities(self) -> ProviderCapabilities {
         match self {
-            Self::AlibabaCloud => alibaba_capabilities(
-                TextTranslation::FollowService,
-                TargetLanguage::SimplifiedChinese,
-            ),
             Self::OpenAIRealtime | Self::AzureOpenAIRealtime => catalog_capabilities(
                 &["auto"],
                 openai_realtime::TRANSLATION_LANGUAGE_CODES,
@@ -110,65 +59,14 @@ impl ProviderKind {
                     .insert(0, SourceLanguage::Automatic);
                 capabilities
             }
-            Self::DeepLX => {
-                alibaba_capabilities(TextTranslation::DeepLX, TargetLanguage::SimplifiedChinese)
-            }
             Self::GoogleGeminiLive => {
                 catalog_capabilities(&["auto"], gemini_live::LANGUAGE_CODES, 16_000, false)
             }
-            Self::VolcanoEngine => {
-                let mut capabilities = catalog_capabilities(
-                    volcano_engine::SOURCE_LANGUAGE_CODES,
-                    volcano_engine::TARGET_LANGUAGE_CODES,
-                    16_000,
-                    false,
-                );
-                capabilities.target_pairs = capabilities
-                    .source_languages
-                    .iter()
-                    .map(|source| {
-                        (
-                            *source,
-                            target_languages(volcano_engine::supported_target_codes(
-                                source.raw_value(),
-                            )),
-                        )
-                    })
-                    .collect();
-                capabilities
-            }
-            Self::TencentCloud => {
-                let sources = ["zh", "en", "zh_en", "ja", "ko", "yue", "id", "th", "ru"];
-                let targets = ["zh", "en", "ja", "ko", "yue", "id", "th", "ru", "zh_en"];
-                let mut capabilities = catalog_capabilities(&sources, &targets, 16_000, false);
-                capabilities.target_pairs = capabilities
-                    .source_languages
-                    .iter()
-                    .map(|source| {
-                        (
-                            *source,
-                            target_languages(tencent_cloud::supported_target_codes(
-                                source.raw_value(),
-                            )),
-                        )
-                    })
-                    .collect();
-                capabilities
-            }
-            Self::BaiduTranslate => {
-                let codes = baidu_translate::LANGUAGE_CODES
-                    .iter()
-                    .map(|(code, _)| *code)
-                    .collect::<Vec<_>>();
-                catalog_capabilities(&codes, &codes, 16_000, false)
-            }
-            Self::CustomDashScopeASR | Self::CustomOpenAIASR | Self::AppleSpeech => {
-                custom_speech_capabilities(
-                    self,
-                    TextTranslation::FollowService,
-                    TargetLanguage::Original,
-                )
-            }
+            Self::CustomOpenAIASR | Self::AppleSpeech => custom_speech_capabilities(
+                self,
+                TextTranslation::FollowService,
+                TargetLanguage::Original,
+            ),
         }
     }
 }
@@ -177,6 +75,27 @@ pub(super) fn custom_speech_capabilities(
     provider: ProviderKind,
     route: TextTranslation,
     target: TargetLanguage,
+) -> ProviderCapabilities {
+    let input_sample_rate_hz = if provider == ProviderKind::CustomOpenAIASR {
+        24_000
+    } else {
+        16_000
+    };
+    recognition_chain_capabilities(
+        route,
+        target,
+        input_sample_rate_hz,
+        provider == ProviderKind::AppleSpeech,
+    )
+}
+
+/// Language limits of a recognizer followed by an independently selected text
+/// route. Recognizers that need an explicit source never offer Automatic.
+fn recognition_chain_capabilities(
+    route: TextTranslation,
+    target: TargetLanguage,
+    input_sample_rate_hz: u32,
+    requires_explicit_source: bool,
 ) -> ProviderCapabilities {
     let mut capabilities = match route {
         TextTranslation::DeepL | TextTranslation::DeepLX => {
@@ -198,9 +117,7 @@ pub(super) fn custom_speech_capabilities(
     if target == TargetLanguage::Original {
         capabilities.source_languages = SourceLanguage::ALL.to_vec();
     }
-    if provider == ProviderKind::AppleSpeech
-        || (route == TextTranslation::Apple && target.translates_audio())
-    {
+    if requires_explicit_source || (route == TextTranslation::Apple && target.translates_audio()) {
         capabilities
             .source_languages
             .retain(|language| *language != SourceLanguage::Automatic);
@@ -212,9 +129,7 @@ pub(super) fn custom_speech_capabilities(
             .source_languages
             .insert(0, SourceLanguage::Automatic);
     }
-    if provider == ProviderKind::CustomOpenAIASR {
-        capabilities.input_sample_rate_hz = 24_000;
-    }
+    capabilities.input_sample_rate_hz = input_sample_rate_hz;
     capabilities
 }
 
@@ -224,8 +139,7 @@ pub fn xai_asr_capabilities(
     route: TextTranslation,
     target: TargetLanguage,
 ) -> ProviderCapabilities {
-    let mut capabilities =
-        custom_speech_capabilities(ProviderKind::CustomDashScopeASR, route, target);
+    let mut capabilities = recognition_chain_capabilities(route, target, 16_000, false);
     let speech = XAISpeechMode::AsrMt.capabilities();
     capabilities
         .source_languages
@@ -304,86 +218,6 @@ fn catalog_capabilities(
         target_languages,
         translation_modes: vec![TranslationMode::Turbo],
         input_sample_rate_hz: rate,
-        target_pairs: Vec::new(),
-    }
-}
-
-/// Route-aware language capabilities. A representable code is not permission
-/// to send it to a different service. Original uses the full Audio3 catalog;
-/// translated output intersects it with the selected text service's catalog.
-fn alibaba_capabilities(route: TextTranslation, target: TargetLanguage) -> ProviderCapabilities {
-    alibaba_capabilities_with_model(
-        route,
-        target,
-        crate::core::protocols::translation::qwen_mt::REALTIME_MT_MODEL,
-    )
-}
-
-fn alibaba_capabilities_with_model(
-    route: TextTranslation,
-    target: TargetLanguage,
-    model: crate::core::protocols::translation::qwen_mt::QwenMTModel,
-) -> ProviderCapabilities {
-    if matches!(route, TextTranslation::DeepL | TextTranslation::DeepLX) {
-        let (sources, targets) = independent_catalog(route);
-        let mut capabilities = catalog_capabilities(sources, targets, 16_000, true);
-        capabilities.source_languages = SourceLanguage::ALL
-            .into_iter()
-            .filter(|source| {
-                *source == SourceLanguage::Automatic
-                    || (audio3::LANGUAGE_CODES.contains(&source.raw_value())
-                        && (target == TargetLanguage::Original
-                            || sources.contains(&source.raw_value())))
-            })
-            .collect();
-        return capabilities;
-    }
-    if route.uses_chat_completions() || route == TextTranslation::Apple {
-        return ProviderCapabilities {
-            source_languages: SourceLanguage::ALL
-                .into_iter()
-                .filter(|source| {
-                    (*source == SourceLanguage::Automatic
-                        || audio3::LANGUAGE_CODES.contains(&source.raw_value()))
-                        && (route != TextTranslation::Apple
-                            || target == TargetLanguage::Original
-                            || *source != SourceLanguage::Automatic)
-                })
-                .collect(),
-            target_languages: TargetLanguage::ALL.to_vec(),
-            translation_modes: vec![TranslationMode::Turbo],
-            input_sample_rate_hz: 16_000,
-            target_pairs: Vec::new(),
-        };
-    }
-    let source_languages = SourceLanguage::ALL
-        .into_iter()
-        .filter(|source| {
-            *source == SourceLanguage::Automatic
-                || (audio3::LANGUAGE_CODES.contains(&source.raw_value())
-                    && (target == TargetLanguage::Original
-                        || model.supported_language_codes().contains(&match source {
-                            SourceLanguage::Norwegian => "nb",
-                            _ => source.raw_value(),
-                        })))
-        })
-        .collect();
-    let mut target_languages = vec![TargetLanguage::Original];
-    target_languages.extend(
-        model
-            .supported_language_codes()
-            .iter()
-            .filter_map(|code| {
-                TargetLanguage::ALL
-                    .into_iter()
-                    .find(|target| match target { TargetLanguage::Norwegian => "nb", _ => target.raw_value() } == *code)
-            }),
-    );
-    ProviderCapabilities {
-        source_languages,
-        target_languages,
-        translation_modes: vec![TranslationMode::Turbo],
-        input_sample_rate_hz: 16_000,
         target_pairs: Vec::new(),
     }
 }

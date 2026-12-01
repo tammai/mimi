@@ -4,7 +4,7 @@ use crate::clients::transport::provider_events::ProviderEventSender;
 use crate::clients::transport::provider_network::{ProviderNetwork, ProviderNetworkError};
 use crate::core::audio::pending_pcm::PendingPcmGate;
 use crate::core::models::SourceLanguage;
-use crate::core::protocols::realtime::live_translate::LiveTranslateServerEvent;
+use crate::core::protocols::realtime::server_event::RealtimeServerEvent;
 use crate::core::protocols::recognition::gemini_transcribe::{
     self, ServerEvent, TranscriptAssembler,
 };
@@ -419,7 +419,7 @@ impl GeminiTranscribeClient {
             };
             let _ = tokio::time::timeout(timeout, operation).await;
             let generation = self.inner.generation.load(Ordering::SeqCst);
-            self.emit(LiveTranslateServerEvent::SessionFinished, generation);
+            self.emit(RealtimeServerEvent::SessionFinished, generation);
         }
         self.disconnect_locked().await;
     }
@@ -522,7 +522,7 @@ impl GeminiTranscribeClient {
             match event {
                 ServerEvent::Created if !created => {
                     created = true;
-                    self.emit(LiveTranslateServerEvent::SessionCreated, generation);
+                    self.emit(RealtimeServerEvent::SessionCreated, generation);
                     let _ = setup.send(Setup::Ready);
                 }
                 ServerEvent::Created => {
@@ -569,13 +569,13 @@ impl GeminiTranscribeClient {
                                 let language = (self.source != SourceLanguage::Automatic)
                                     .then(|| self.source.raw_value().to_owned());
                                 let event = if output.is_final {
-                                    LiveTranslateServerEvent::SourceUtteranceFinal {
+                                    RealtimeServerEvent::SourceUtteranceFinal {
                                         utterance_id: output.sequence,
                                         text: output.text,
                                         language,
                                     }
                                 } else {
-                                    LiveTranslateServerEvent::SourceUtteranceDraft {
+                                    RealtimeServerEvent::SourceUtteranceDraft {
                                         utterance_id: output.sequence,
                                         text: output.text,
                                         language,
@@ -619,7 +619,7 @@ impl GeminiTranscribeClient {
     fn current(&self, generation: u64) -> bool {
         self.inner.generation.load(Ordering::SeqCst) == generation
     }
-    fn emit(&self, event: LiveTranslateServerEvent, generation: u64) {
+    fn emit(&self, event: RealtimeServerEvent, generation: u64) {
         if let Some(events) = self.inner.events.lock().unwrap().as_ref() {
             let _ = events.send_if(event, || self.current(generation));
         }
@@ -633,7 +633,7 @@ impl GeminiTranscribeClient {
         *self.inner.failure.lock().unwrap() = Some(error.clone());
         drop(content);
         self.emit(
-            LiveTranslateServerEvent::Error {
+            RealtimeServerEvent::Error {
                 code: error.to_string(),
                 message: error.to_string(),
             },

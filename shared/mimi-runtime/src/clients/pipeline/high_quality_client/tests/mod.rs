@@ -54,22 +54,166 @@ fn independent_route_configuration(
     }
 }
 
+/// Test-only pipelines: an inert synthetic recognizer (never connected unless a
+/// test opts in) paired with the text destination under test.
+fn synthetic_recognizer(key: &str, source: SourceLanguage) -> RecognitionClient {
+    RecognitionClient::OpenAI(
+        crate::clients::recognition::custom_speech_client::CustomSpeechClient::new(
+            "wss://example.com/recognition",
+            "synthetic-recognition-model",
+            key,
+            source,
+        )
+        .unwrap(),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn fixture_pipeline(
+    asr_key: &str,
+    mt: TextTranslationClient,
+    source: SourceLanguage,
+    target: TargetLanguage,
+    stable_draft_delay: Duration,
+    maximum_wait_delay: Duration,
+    threshold: usize,
+    events: ProviderEventSender,
+) -> HighQualityTranslationClient {
+    HighQualityTranslationClient::from_components(
+        synthetic_recognizer(asr_key, source),
+        mt,
+        source,
+        target,
+        stable_draft_delay,
+        maximum_wait_delay,
+        threshold,
+        events,
+    )
+}
+
+impl HighQualityTranslationClient {
+    fn new_deeplx(
+        asr_key: &str,
+        endpoint: &str,
+        token: &str,
+        source: SourceLanguage,
+        target: TargetLanguage,
+        events: ProviderEventSender,
+    ) -> Result<Self, TextTranslationError> {
+        let mt = TextTranslationClient::DeepLX(
+            crate::clients::translation::deeplx_client::DeepLXClient::new(
+                endpoint, token, source, target,
+            )
+            .map_err(TextTranslationError::DeepLX)?,
+        );
+        Ok(fixture_pipeline(
+            asr_key,
+            mt,
+            source,
+            target,
+            Duration::from_millis(250),
+            Duration::from_millis(1_000),
+            12,
+            events,
+        ))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn new_openai_compatible(
+        asr_key: &str,
+        endpoint: &str,
+        api_key: &str,
+        model: &str,
+        source: SourceLanguage,
+        target: TargetLanguage,
+        events: ProviderEventSender,
+    ) -> Result<Self, TextTranslationError> {
+        let mt = TextTranslationClient::OpenAICompatible(
+            crate::clients::translation::openai_compatible_client::OpenAICompatibleClient::new(
+                endpoint, api_key, model, source, target,
+            )
+            .map_err(TextTranslationError::OpenAICompatible)?,
+        );
+        Ok(fixture_pipeline(
+            asr_key,
+            mt,
+            source,
+            target,
+            Duration::from_millis(250),
+            Duration::from_millis(1_000),
+            12,
+            events,
+        ))
+    }
+
+    fn new_apple(
+        asr_key: &str,
+        source: SourceLanguage,
+        target: TargetLanguage,
+        events: ProviderEventSender,
+    ) -> Result<Self, TextTranslationError> {
+        let mt = if target.translates_audio() {
+            TextTranslationClient::Apple(
+                crate::clients::translation::apple_translation_client::AppleTranslationClient::new(
+                    source, target,
+                )?,
+            )
+        } else {
+            TextTranslationClient::Disabled
+        };
+        Ok(fixture_pipeline(
+            asr_key,
+            mt,
+            source,
+            target,
+            Duration::from_millis(250),
+            Duration::from_millis(1_000),
+            12,
+            events,
+        ))
+    }
+}
+
+impl HighQualityTranslationClient {
+    /// Simulates a preview translation that completes after its epoch may
+    /// have been superseded; it publishes through the same guarded lane.
+    fn late_preview_emitter(&self, preview_id: u64) -> Arc<dyn Fn(String) + Send + Sync> {
+        let client = self.clone();
+        Arc::new(move |translation| {
+            client.emit_preview(
+                preview_id,
+                RealtimeServerEvent::TranslationDraft(translation),
+            );
+        })
+    }
+}
+
+/// A pipeline whose stability timers never fire on their own, so tests drive
+/// draft and final boundaries explicitly. Its destination is unreachable.
 fn test_client(
     target_language: TargetLanguage,
     threshold: usize,
 ) -> (HighQualityTranslationClient, ProviderEventReceiver) {
     let (events, receiver) = provider_event_channel();
-    let client = HighQualityTranslationClient::new(
+    let mt = TextTranslationClient::DeepLX(
+        crate::clients::translation::deeplx_client::DeepLXClient::new(
+            "http://127.0.0.1:9/translate",
+            "",
+            SourceLanguage::Japanese,
+            target_language,
+        )
+        .unwrap(),
+    );
+    let client = fixture_pipeline(
         "test-key",
+        mt,
         SourceLanguage::Japanese,
         target_language,
-        QwenMTModel::Plus,
         Duration::from_secs(60),
         Duration::from_secs(60),
         threshold,
         events,
-    )
-    .unwrap();
+    );
     (client, receiver)
 }
 

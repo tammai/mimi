@@ -4,13 +4,13 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { I18N, setStoredUiLanguage } from "../../../../../lib/i18n";
 import { getAppleTranslationStatus, profileCredentialEditorState } from "../../../../../lib/ipc";
-import { SpeechAndTextCredentialEditor } from "../../credentials/SpeechAndTextCredentialEditor";
+import { TextTranslationEditor } from "../../credentials/TextTranslationEditor";
 import { useAppleTranslationSupport } from "./useAppleTranslationSupport";
 
 vi.mock("../../../../../lib/ipc", async original => ({ ...await original<typeof import("../../../../../lib/ipc")>(), getAppleTranslationStatus: vi.fn(), profileCredentialEditorState: vi.fn() }));
 vi.mock("./useAppleTranslationSupport", async original => ({ ...await original<typeof import("./useAppleTranslationSupport")>(), useAppleTranslationSupport: vi.fn() }));
 let host: HTMLDivElement, root: Root;
-let props: ComponentProps<typeof SpeechAndTextCredentialEditor>;
+let props: ComponentProps<typeof TextTranslationEditor>;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   Element.prototype.scrollIntoView = vi.fn();
@@ -19,12 +19,12 @@ beforeEach(() => {
   vi.mocked(profileCredentialEditorState).mockReset().mockResolvedValue({ savedFields: [] });
   vi.mocked(useAppleTranslationSupport).mockReturnValue({ support: { available: true, sourceLanguages: ["en", "ja"], targetLanguages: ["en", "ja"] }, loading: false, failed: false, refresh: vi.fn().mockResolvedValue(undefined) });
   props = { profile: { id: "test", name: "Apple", provider: "appleSpeech", credentialState: "present", speechCredentialState: "present", textCredentialState: "missing", textTranslation: "apple" },
-    inputId: "apple-text", textOnly: true, sourceLanguage: "en", targetLanguage: "ja", disabled: false, busy: false, feedback: null, onSave: vi.fn().mockResolvedValue(null),
+    inputId: "apple-text", sourceLanguage: "en", targetLanguage: "ja", disabled: false, busy: false, feedback: null, onSave: vi.fn().mockResolvedValue(null),
     confirmingDelete: false, onRequestDelete: vi.fn(), onConfirmDelete: vi.fn(), onCancelDelete: vi.fn() };
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); setStoredUiLanguage("system"); vi.unstubAllGlobals(); });
-const render = async (changes: Partial<typeof props> = {}) => { props = { ...props, ...changes }; await act(async () => root.render(<SpeechAndTextCredentialEditor {...props} />)); };
+const render = async (changes: Partial<typeof props> = {}) => { props = { ...props, ...changes }; await act(async () => root.render(<TextTranslationEditor {...props} />)); };
 const picker = () => host.querySelector<HTMLButtonElement>('.service-stage__selector [role="combobox"]')!;
 async function choose(label: string) {
   await act(async () => picker().click());
@@ -32,7 +32,7 @@ async function choose(label: string) {
   await act(async () => option.click());
 }
 
-it.each(["appleSpeech", "customDashScopeASR", "customOpenAIASR"] as const)("shows credential-free Apple Translation for %s without credential reads", async provider => {
+it.each(["appleSpeech", "customOpenAIASR"] as const)("shows credential-free Apple Translation for %s without credential reads", async provider => {
   await render({ profile: { ...props.profile, provider } });
   expect(picker().textContent).toContain(I18N.settings.textTranslationApple);
   expect(host.querySelectorAll("input, .saved-credential-input, .credential-storage-help")).toHaveLength(0);
@@ -65,7 +65,7 @@ it("drops a remote credential draft when saving Apple Translation", async () => 
   await choose(I18N.settings.textTranslationApple);
   expect(host.querySelector('input[type="password"]')).toBeNull();
   await act(async () => host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
-  expect(props.onSave).toHaveBeenCalledExactlyOnceWith({ kind: "alibabaTranslation", textTranslation: "apple", apiKey: "", endpoint: "", token: "", model: "" });
+  expect(props.onSave).toHaveBeenCalledExactlyOnceWith({ kind: "textTranslation", textTranslation: "apple", endpoint: "", token: "", model: "" });
 });
 
 it.each(["original", "en"] as const)("does not run translation checks for passthrough target %s", async targetLanguage => {
@@ -76,7 +76,7 @@ it.each(["original", "en"] as const)("does not run translation checks for passth
   expect(host.textContent).toContain(targetLanguage === "original" ? I18N.settings.appleTranslationChooseTarget : I18N.settings.appleTranslationSameLanguage);
 });
 
-it.each(["zh", "en", "ja"] as const)("keeps the native translation guide with the section heading in %s", async language => {
+it.each(["en", "ja"] as const)("keeps the native translation guide with the section heading in %s", async language => {
   setStoredUiLanguage(language);
   await render({ disabled: true });
   const stage = host.querySelector(".service-stage--translation")!;

@@ -29,10 +29,10 @@ try {
   const { SUBTITLE_DISPLAY_OPTIONS } = await server.ssrLoadModule("/src/lib/subtitles/subtitleDisplay.ts");
   const fixtures = UI_LANGUAGES.map(locale => {
     setStoredUiLanguage(locale);
-    // Only these locales use product-owned language names. For the other six,
+    // Only these locales use product-owned language names. For the others,
     // Node and WebView2 can ship different Intl/CLDR names; null delegates the
     // value check to the closed trigger and selected option in the same renderer.
-    const hasFixedLanguageNames = locale === "zh" || locale === "en" || locale === "ja";
+    const hasFixedLanguageNames = locale === "en" || locale === "ja";
     return {
       locale,
       openControls: I18N.overlay.openControls,

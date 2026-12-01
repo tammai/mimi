@@ -10,8 +10,7 @@ use crate::core::diagnostics::support_diagnostics::{
     OutputSelection, RecoveryAction, SafeFailure, TextEventKind,
 };
 use crate::core::models::{SessionStatus, UtteranceRole};
-use crate::core::protocols::realtime::live_translate::LiveTranslateServerEvent;
-use crate::core::services::provider::ProviderKind;
+use crate::core::protocols::realtime::server_event::RealtimeServerEvent;
 use mimi_runtime::core::lifecycle::recovery::NO_GENERATION;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -73,13 +72,13 @@ impl SessionManager {
         &self,
         source: AudioSource,
         generation: u64,
-        event: &LiveTranslateServerEvent,
+        event: &RealtimeServerEvent,
     ) -> bool {
         let _transition = self.generation_transition.lock().unwrap();
         if !self.accepts_event(generation, event) || self.is_paused() {
             return false;
         }
-        if let LiveTranslateServerEvent::Error { code, message } = event {
+        if let RealtimeServerEvent::Error { code, message } = event {
             self.record_source_failure(
                 Some(source),
                 SafeFailure::from_provider_error(code, message),
@@ -87,22 +86,18 @@ impl SessionManager {
         }
         let mut journal = self.diagnostic_journal.lock().unwrap();
         let text_kind = match event {
-            LiveTranslateServerEvent::SourceDraft { .. }
-            | LiveTranslateServerEvent::SourceUtteranceDraft { .. } => {
-                Some(TextEventKind::SourceDraft)
-            }
-            LiveTranslateServerEvent::SourceFinal { .. }
-            | LiveTranslateServerEvent::SourceUtteranceFinal { .. } => {
-                Some(TextEventKind::SourceFinal)
-            }
-            LiveTranslateServerEvent::TranslationDraft(_) => Some(TextEventKind::TranslationDraft),
-            LiveTranslateServerEvent::TranslationFinal(_) => Some(TextEventKind::TranslationFinal),
-            LiveTranslateServerEvent::SubtitleFinalPair { .. }
-            | LiveTranslateServerEvent::SubtitleIdentifiedFinalPair { .. }
-            | LiveTranslateServerEvent::SubtitleConfirmedPair { .. } => {
+            RealtimeServerEvent::SourceDraft { .. }
+            | RealtimeServerEvent::SourceUtteranceDraft { .. } => Some(TextEventKind::SourceDraft),
+            RealtimeServerEvent::SourceFinal { .. }
+            | RealtimeServerEvent::SourceUtteranceFinal { .. } => Some(TextEventKind::SourceFinal),
+            RealtimeServerEvent::TranslationDraft(_) => Some(TextEventKind::TranslationDraft),
+            RealtimeServerEvent::TranslationFinal(_) => Some(TextEventKind::TranslationFinal),
+            RealtimeServerEvent::SubtitleFinalPair { .. }
+            | RealtimeServerEvent::SubtitleIdentifiedFinalPair { .. }
+            | RealtimeServerEvent::SubtitleConfirmedPair { .. } => {
                 Some(TextEventKind::ConfirmedPair)
             }
-            LiveTranslateServerEvent::UtteranceText { role, is_final, .. } => {
+            RealtimeServerEvent::UtteranceText { role, is_final, .. } => {
                 Some(match (role, is_final) {
                     (UtteranceRole::Source, false) => TextEventKind::SourceDraft,
                     (UtteranceRole::Source, true) => TextEventKind::SourceFinal,
@@ -115,7 +110,7 @@ impl SessionManager {
         if let Some(kind) = text_kind {
             journal.observe_text(kind);
         }
-        if let LiveTranslateServerEvent::TranslationDeferred(recovery) = event {
+        if let RealtimeServerEvent::TranslationDeferred(recovery) = event {
             journal.record(
                 DiagnosticEvent::TranslationBackoff {
                     recovery: *recovery,
@@ -287,25 +282,14 @@ impl SessionManager {
         let now = Instant::now();
         let prefs = self.settings.preferences();
         let profile = self.settings.active_profile().ok();
-        let provider = profile.as_ref().map(|profile| profile.effective_provider());
-        let alibaba_realtime_mode = profile.as_ref().and_then(|profile| {
-            (profile.effective_provider() == ProviderKind::AlibabaCloud)
-                .then_some(profile.alibaba_realtime_mode)
-        });
-        let (provider, mode, alibaba_realtime_mode) = self
+        let provider = profile.as_ref().map(|profile| profile.provider);
+        let (provider, mode) = self
             .active_settings
             .lock()
             .unwrap()
             .as_ref()
-            .map(|config| {
-                (
-                    Some(config.provider),
-                    config.effective_translation_mode(),
-                    (config.provider == ProviderKind::AlibabaCloud)
-                        .then_some(config.alibaba_realtime_mode),
-                )
-            })
-            .unwrap_or((provider, prefs.translation_mode, alibaba_realtime_mode));
+            .map(|config| (Some(config.provider), config.effective_translation_mode()))
+            .unwrap_or((provider, prefs.translation_mode));
         let generation = self.active_generation.load(Ordering::SeqCst);
         let (
             status,
@@ -422,7 +406,6 @@ impl SessionManager {
         DiagnosticFacts {
             provider,
             mode,
-            alibaba_realtime_mode,
             status,
             output_selection,
             output_availability,

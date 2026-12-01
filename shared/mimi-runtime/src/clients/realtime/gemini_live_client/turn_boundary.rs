@@ -2,7 +2,7 @@
 
 use super::{Inner, ReceiveContext};
 use crate::clients::transport::provider_events::ProviderEventSender;
-use crate::core::protocols::realtime::live_translate::LiveTranslateServerEvent;
+use crate::core::protocols::realtime::server_event::RealtimeServerEvent;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
@@ -62,7 +62,7 @@ pub(super) async fn publish_turn_after_transcript_quiet(
             let _ = events.send(event);
         }
         if publish_session_finished {
-            let _ = events.send(LiveTranslateServerEvent::SessionFinished);
+            let _ = events.send(RealtimeServerEvent::SessionFinished);
         }
         return Some(());
     }

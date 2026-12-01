@@ -14,6 +14,5 @@ icons, capabilities, signing inputs or output directories.
 
 Keep `tauri.conf.json`, `tauri.windows.conf.json` and `tauri.linux.conf.json`
 in `src-tauri/`: Tauri discovers those names automatically. Keep frontend tool
-configuration in the repository's `config/` directory and Android configuration
-in `android/`. Runtime preferences and credentials belong in private app data,
+configuration in the repository's `config/` directory. Runtime preferences and credentials belong in private app data,
 never in any of these repository configuration directories.

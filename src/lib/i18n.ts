@@ -11,16 +11,15 @@ import * as JA from "./locales/ja";
 import * as KO from "./locales/ko";
 import * as RU from "./locales/ru";
 import * as TH from "./locales/th";
-import * as ZH from "./locales/zh";
-import * as ZH_TW from "./locales/zh-TW";
+import * as VI from "./locales/vi";
 
 import type { ServiceProvider, UiLanguage } from "./types";
 
 export type { UiLanguage } from "./types";
 export type ResolvedUiLanguage = Exclude<UiLanguage, "system">;
-export const UI_LANGUAGES = ["zh", "zh-TW", "en", "ja", "de", "ko", "fr", "th", "ru"] as const;
+export const UI_LANGUAGES = ["vi", "en", "ja", "de", "ko", "fr", "th", "ru"] as const;
 export const UI_LANGUAGE_OPTIONS = [
-  { value: "zh", label: "简体中文" }, { value: "zh-TW", label: "繁體中文" },
+  { value: "vi", label: "Tiếng Việt" },
   { value: "en", label: "English" },
   { value: "ja", label: "日本語" }, { value: "de", label: "Deutsch" },
   { value: "ko", label: "한국어" }, { value: "fr", label: "Français" },
@@ -92,16 +91,11 @@ export function effectiveUiLanguage(): ResolvedUiLanguage {
   const system = typeof navigator !== "undefined" ? navigator.language ?? "" : "";
   const parts = system.toLowerCase().split(/[-_]/);
   const base = parts[0];
-  if (base === "zh") {
-    if (parts.includes("hant")) return "zh-TW";
-    if (parts.includes("hans")) return "zh";
-    if (parts.some(part => ["tw", "hk", "mo"].includes(part))) return "zh-TW";
-  }
   return isUiLanguage(base) ? base : "en";
 }
 
 export type SettingsCopy = {
-  [Key in keyof typeof ZH.SETTINGS]: (typeof ZH.SETTINGS)[Key] extends (
+  [Key in keyof typeof VI.SETTINGS]: (typeof VI.SETTINGS)[Key] extends (
     ...args: infer Args
   ) => string
     ? (...args: Args) => string
@@ -109,8 +103,7 @@ export type SettingsCopy = {
 };
 
 const COPY = {
-  "zh-TW": { overlay: ZH_TW.OVERLAY, tray: ZH_TW.TRAY, settings: ZH_TW.SETTINGS, modes: ZH_TW.MODES, provider: ZH_TW.PROVIDER_COPY },
-  zh: { overlay: ZH.OVERLAY, tray: ZH.TRAY, settings: ZH.SETTINGS, modes: ZH.MODES, provider: ZH.PROVIDER_COPY },
+  vi: { overlay: VI.OVERLAY, tray: VI.TRAY, settings: VI.SETTINGS, modes: VI.MODES, provider: VI.PROVIDER_COPY },
   en: { overlay: EN.OVERLAY, tray: EN.TRAY, settings: EN.SETTINGS, modes: EN.MODES, provider: EN.PROVIDER_COPY },
   ja: { overlay: JA.OVERLAY, tray: JA.TRAY, settings: JA.SETTINGS, modes: JA.MODES, provider: JA.PROVIDER_COPY },
   de: { overlay: DE.OVERLAY, tray: DE.TRAY, settings: DE.SETTINGS, modes: DE.MODES, provider: DE.PROVIDER_COPY },
@@ -135,26 +128,14 @@ export function providerDisplayName(provider: ServiceProvider): string {
   switch (provider) {
     case "appleSpeech":
       return I18N.settings.appleSpeech;
-    case "customDashScopeASR":
-      return I18N.settings.customDashScopeASR;
     case "customOpenAIASR":
       return I18N.settings.customOpenAIASR;
-    case "alibabaCloud":
-      return I18N.settings.providerAlibaba;
     case "openAIRealtime":
       return I18N.settings.providerOpenAI;
     case "googleGeminiLive":
       return I18N.settings.providerGoogleGemini;
     case "azureOpenAIRealtime":
       return I18N.settings.providerAzureOpenAI;
-    case "volcanoEngine":
-      return I18N.settings.providerVolcanoEngine;
-    case "tencentCloud":
-      return I18N.settings.providerTencentCloud;
-    case "baiduTranslate":
-      return I18N.settings.providerBaiduTranslate;
-    case "deepLX":
-      return I18N.settings.providerAlibaba;
     case "xAIRealtime":
       return I18N.settings.providerXAI;
   }

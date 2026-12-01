@@ -15,20 +15,26 @@ use crate::core::services::credentials::ProviderCredentials;
 use crate::core::services::network_proxy::ProxyConfig;
 use crate::core::services::provider::{
     CustomSpeechLanguagesPatch, ProviderKind, ServiceProfile, TextTranslation, TextTranslationName,
-    DEFAULT_ALIBABA_PROFILE_ID,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
-// Metadata compatibility only: these IDs no longer select a credential source.
-pub(super) const LEGACY_ENV_ALIBABA_PROFILE_ID: &str = "alibaba-local-dev";
-const LEGACY_ENV_GEMINI_PROFILE_ID: &str = "gemini-local-dev";
+/// Provider wire values of services removed from this build. Stored profiles
+/// that use them are dropped on load rather than blocking the whole catalog.
+pub(super) const RETIRED_PROVIDER_WIRE_VALUES: &[&str] = &[
+    "alibabaCloud",
+    "volcanoEngine",
+    "tencentCloud",
+    "baiduTranslate",
+    "customDashScopeASR",
+    "deepLX",
+];
+
+// Metadata compatibility only: this ID no longer selects a credential source.
+pub(super) const LEGACY_ENV_GEMINI_PROFILE_ID: &str = "gemini-local-dev";
 
 pub(super) fn is_legacy_env_profile_id(id: &str) -> bool {
-    matches!(
-        id,
-        LEGACY_ENV_ALIBABA_PROFILE_ID | LEGACY_ENV_GEMINI_PROFILE_ID
-    )
+    id == LEGACY_ENV_GEMINI_PROFILE_ID
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,13 +56,57 @@ impl Default for ProfileCatalog {
 }
 
 impl ProfileCatalog {
-    /// Only pre-catalog installations and explicit test fixtures use this profile.
-    pub(super) fn legacy_alibaba() -> Self {
+    /// A catalog with only the built-in OpenAI profile, used by UI-test and
+    /// explicit test fixtures. New installations start with an empty catalog.
+    pub(super) fn openai_default() -> Self {
+        let profile = ServiceProfile::openai_default();
         Self {
-            active_profile_id: DEFAULT_ALIBABA_PROFILE_ID.to_string(),
-            profiles: vec![ServiceProfile::alibaba_default()],
+            active_profile_id: profile.id.clone(),
+            profiles: vec![profile],
             ..Self::default()
         }
+    }
+
+    /// Parses a stored catalog, dropping profiles of retired providers. When
+    /// the active profile is dropped, the built-in OpenAI profile becomes
+    /// active. Returns the validated catalog and whether anything was dropped.
+    pub(super) fn from_stored(bytes: &[u8]) -> Result<(Self, bool), ()> {
+        let mut value: serde_json::Value = serde_json::from_slice(bytes).map_err(|_| ())?;
+        let mut dropped_ids = Vec::new();
+        if let Some(profiles) = value
+            .get_mut("profiles")
+            .and_then(serde_json::Value::as_array_mut)
+        {
+            profiles.retain(|profile| {
+                let retired = profile
+                    .get("provider")
+                    .and_then(serde_json::Value::as_str)
+                    .is_some_and(|wire| RETIRED_PROVIDER_WIRE_VALUES.contains(&wire));
+                if retired {
+                    dropped_ids.push(
+                        profile
+                            .get("id")
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or_default()
+                            .to_owned(),
+                    );
+                }
+                !retired
+            });
+        }
+        let mut catalog: Self = serde_json::from_value(value).map_err(|_| ())?;
+        if dropped_ids.contains(&catalog.active_profile_id) {
+            let default = ServiceProfile::openai_default();
+            if !catalog
+                .profiles
+                .iter()
+                .any(|profile| profile.id == default.id)
+            {
+                catalog.profiles.push(default.clone());
+            }
+            catalog.active_profile_id = default.id;
+        }
+        Ok((catalog.validated()?, !dropped_ids.is_empty()))
     }
 
     pub(super) fn validated(self) -> Result<Self, ()> {
@@ -209,49 +259,17 @@ impl SettingsStore {
         Ok(())
     }
 
-    /// New desktop Alibaba configurations start with integrated translation.
-    /// Legacy profiles and duplicate operations retain their stored mode.
-    pub fn create_profile_for_setup(
-        &self,
-        provider: ProviderKind,
-        name: &str,
-    ) -> Result<ServiceProfile, String> {
-        let mode = if provider == ProviderKind::AlibabaCloud {
-            crate::core::services::provider::AlibabaRealtimeMode::LiveTranslate
-        } else {
-            crate::core::services::provider::AlibabaRealtimeMode::Disabled
-        };
-        self.create_profile_with_mode(provider, name, mode)
-    }
-
-    #[cfg(test)]
     pub fn create_profile(
         &self,
         provider: ProviderKind,
         name: &str,
     ) -> Result<ServiceProfile, String> {
-        self.create_profile_with_mode(
-            provider,
-            name,
-            crate::core::services::provider::AlibabaRealtimeMode::Disabled,
-        )
-    }
-
-    pub(super) fn create_profile_with_mode(
-        &self,
-        provider: ProviderKind,
-        name: &str,
-        mode: crate::core::services::provider::AlibabaRealtimeMode,
-    ) -> Result<ServiceProfile, String> {
-        let mut profile = ServiceProfile::new(
+        let profile = ServiceProfile::new(
             format!("profile-{}", uuid::Uuid::new_v4().simple()),
             name,
             provider,
         )
         .map_err(|error| error.to_string())?;
-        profile
-            .set_alibaba_realtime(mode, "")
-            .map_err(|error| error.to_string())?;
         self.mutate_catalog_with_normalization(Some(&profile.id), |catalog| {
             if catalog.profiles.len() >= MAXIMUM_PROFILE_COUNT {
                 return Err("No more service profiles can be added.".to_string());
@@ -358,64 +376,6 @@ impl SettingsStore {
         custom_speech_languages_patch: Option<CustomSpeechLanguagesPatch>,
         language_preset_patch: Option<crate::core::services::provider::ProfileLanguagePresetPatch>,
     ) -> Result<ServiceProfile, String> {
-        self.update_profile_options_with_model(
-            profile_id,
-            name,
-            speech_network_proxy,
-            text_network_proxy,
-            text_translation_name,
-            speech_recognition_name,
-            custom_speech_languages_patch,
-            language_preset_patch,
-            None,
-        )
-    }
-
-    #[cfg(test)]
-    #[allow(clippy::too_many_arguments)]
-    pub fn update_profile_options_with_model(
-        &self,
-        profile_id: &str,
-        name: Option<&str>,
-        speech_network_proxy: Option<ProxyConfig>,
-        text_network_proxy: Option<ProxyConfig>,
-        text_translation_name: Option<TextTranslationName>,
-        speech_recognition_name: Option<&str>,
-        custom_speech_languages_patch: Option<CustomSpeechLanguagesPatch>,
-        language_preset_patch: Option<crate::core::services::provider::ProfileLanguagePresetPatch>,
-        qwen_mt_model: Option<crate::core::protocols::translation::qwen_mt::QwenMTModel>,
-    ) -> Result<ServiceProfile, String> {
-        self.update_profile_options_with_realtime(
-            profile_id,
-            name,
-            speech_network_proxy,
-            text_network_proxy,
-            text_translation_name,
-            speech_recognition_name,
-            custom_speech_languages_patch,
-            language_preset_patch,
-            qwen_mt_model,
-            None,
-            None,
-        )
-    }
-
-    #[cfg(test)]
-    #[allow(clippy::too_many_arguments)]
-    pub fn update_profile_options_with_realtime(
-        &self,
-        profile_id: &str,
-        name: Option<&str>,
-        speech_network_proxy: Option<ProxyConfig>,
-        text_network_proxy: Option<ProxyConfig>,
-        text_translation_name: Option<TextTranslationName>,
-        speech_recognition_name: Option<&str>,
-        custom_speech_languages_patch: Option<CustomSpeechLanguagesPatch>,
-        language_preset_patch: Option<crate::core::services::provider::ProfileLanguagePresetPatch>,
-        qwen_mt_model: Option<crate::core::protocols::translation::qwen_mt::QwenMTModel>,
-        alibaba_realtime_mode: Option<crate::core::services::provider::AlibabaRealtimeMode>,
-        alibaba_workspace_id: Option<&str>,
-    ) -> Result<ServiceProfile, String> {
         self.update_profile_options_with_xai(
             profile_id,
             name,
@@ -425,9 +385,6 @@ impl SettingsStore {
             speech_recognition_name,
             custom_speech_languages_patch,
             language_preset_patch,
-            qwen_mt_model,
-            alibaba_realtime_mode,
-            alibaba_workspace_id,
             None,
             None,
         )
@@ -445,9 +402,6 @@ impl SettingsStore {
         speech_recognition_name: Option<&str>,
         custom_speech_languages_patch: Option<CustomSpeechLanguagesPatch>,
         language_preset_patch: Option<crate::core::services::provider::ProfileLanguagePresetPatch>,
-        qwen_mt_model: Option<crate::core::protocols::translation::qwen_mt::QwenMTModel>,
-        alibaba_realtime_mode: Option<crate::core::services::provider::AlibabaRealtimeMode>,
-        alibaba_workspace_id: Option<&str>,
         xai_speech_mode: Option<crate::core::services::provider::XAISpeechMode>,
         xai_text_model: Option<&str>,
     ) -> Result<ServiceProfile, String> {
@@ -460,9 +414,6 @@ impl SettingsStore {
             speech_recognition_name,
             custom_speech_languages_patch,
             language_preset_patch,
-            qwen_mt_model,
-            alibaba_realtime_mode,
-            alibaba_workspace_id,
             xai_speech_mode,
             xai_text_model,
             None,
@@ -480,9 +431,6 @@ impl SettingsStore {
         speech_recognition_name: Option<&str>,
         custom_speech_languages_patch: Option<CustomSpeechLanguagesPatch>,
         language_preset_patch: Option<crate::core::services::provider::ProfileLanguagePresetPatch>,
-        qwen_mt_model: Option<crate::core::protocols::translation::qwen_mt::QwenMTModel>,
-        alibaba_realtime_mode: Option<crate::core::services::provider::AlibabaRealtimeMode>,
-        alibaba_workspace_id: Option<&str>,
         xai_speech_mode: Option<crate::core::services::provider::XAISpeechMode>,
         xai_text_model: Option<&str>,
         speech_translation_mode: Option<crate::core::services::provider::SpeechTranslationMode>,
@@ -492,8 +440,6 @@ impl SettingsStore {
         self.migrate_xai_translation_profiles()?;
         let _upgrade = self.xai_translation_upgrade.lock().unwrap();
         let normalize_profile = (custom_speech_languages_patch.is_some()
-            || qwen_mt_model.is_some()
-            || alibaba_realtime_mode.is_some()
             || xai_speech_mode.is_some()
             || speech_translation_mode.is_some())
         .then_some(profile_id);
@@ -509,23 +455,6 @@ impl SettingsStore {
                     .set_speech_translation_mode(mode)
                     .map_err(|error| error.to_string())?;
             }
-            if alibaba_realtime_mode.is_some() || alibaba_workspace_id.is_some() {
-                let workspace = alibaba_workspace_id.unwrap_or(&current.alibaba_workspace_id);
-                let mode = alibaba_realtime_mode.unwrap_or(current.alibaba_realtime_mode);
-                // Creation can persist an unfinished setup. An explicit mode /
-                // workspace edit must still validate before committing any fields.
-                if mode != crate::core::services::provider::AlibabaRealtimeMode::Disabled
-                    && !crate::core::services::provider::alibaba_workspace_id_is_valid(workspace.trim())
-                {
-                    return Err(
-                        crate::core::services::provider::ServiceProfileError::InvalidAlibabaWorkspaceId
-                            .to_string(),
-                    );
-                }
-                updated
-                    .set_alibaba_realtime(mode, workspace)
-                    .map_err(|error| error.to_string())?;
-            }
             if xai_speech_mode.is_some() || xai_text_model.is_some() {
                 if current.provider != ProviderKind::XAIRealtime {
                     return Err("provider-mismatch".into());
@@ -536,12 +465,6 @@ impl SettingsStore {
                         xai_text_model.unwrap_or(&current.xai_text_model),
                     )
                     .map_err(|error| error.to_string())?;
-            }
-            if let Some(model) = qwen_mt_model {
-                if current.provider != ProviderKind::AlibabaCloud {
-                    return Err("provider-mismatch".into());
-                }
-                updated.qwen_mt_model = model;
             }
             if let Some(name) = name {
                 updated.name = name.trim().to_string();

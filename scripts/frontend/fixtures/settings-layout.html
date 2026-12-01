@@ -81,7 +81,7 @@ function diagnosticReport() {
   return JSON.stringify({
     schema: "mimi.support.v2", app_version: "fixture", os: { family: fixture.platform ?? "macos", architecture: "fixture", version: "unknown" },
     snapshot: { elapsed_since_app_start_ms: 12_000, consistency: "best_effort_observations", audio_recent_window_ms: 2_000 },
-    provider: "alibabaCloud", credentials: { state: "unknown", authentication: "unknown" }, mode: "lowLatency", session_status: status,
+    provider: "openAIRealtime", credentials: { state: "unknown", authentication: "unknown" }, mode: "lowLatency", session_status: status,
     capture: { output_selection: fixture.platform === "windows" ? "system_default" : "platform_system_audio",
       output_availability: fixture.platform === "windows" ? "available" : "unknown",
       observation: running ? { pcm_data_recent: true, sound_recent: scenario !== "silent", observation_age_ms: 100 } : null },
@@ -312,11 +312,8 @@ window.__TAURI_INTERNALS__ = {
       const snapshot = { ...current, profiles: current.profiles.map(profile => {
         if (profile.id !== args.profileId) return profile;
         const next = { ...profile, ...(args.name === undefined ? {} : { name: args.name.trim() }) };
-        if (args.alibabaRealtimeMode !== undefined) next.alibabaRealtimeMode = args.alibabaRealtimeMode;
-        if (args.alibabaWorkspaceId !== undefined) next.alibabaWorkspaceId = args.alibabaWorkspaceId;
         if (args.xaiSpeechMode !== undefined) next.xaiSpeechMode = args.xaiSpeechMode;
         if (args.xaiTextModel !== undefined) next.xaiTextModel = args.xaiTextModel;
-        if (args.qwenMtModel !== undefined) next.qwenMtModel = args.qwenMtModel;
         if (args.textTranslationName) {
           next.textTranslationNames = { ...profile.textTranslationNames };
           const { route, name } = args.textTranslationName;
@@ -381,7 +378,7 @@ window.__TAURI_INTERNALS__ = {
       const current = useStore.getState().settings;
       const snapshot = { ...current, profiles: current.profiles.map(profile => profile.id === args.profileId
         ? { ...profile,
-          ...(args.credentials.kind === "alibabaTranslation"
+          ...(args.credentials.kind === "textTranslation"
             ? { textTranslation: args.credentials.textTranslation, textCredentialState: "present", credentialState: profile.speechCredentialState ?? profile.credentialState }
             : { speechCredentialState: "present", credentialState: profile.textCredentialState === "missing" ? "missing" : "present" }) }
         : profile) };
@@ -447,7 +444,7 @@ window.applyLayoutCase = async next => {
     : ["receiving", "silent", "noData"].includes(next.state));
   document.body.dataset.window = next.surface === "overlay" ? "overlay-control" : "settings";
   document.documentElement.dataset.platform = next.platform;
-  document.documentElement.lang = next.language === "zh" ? "zh-CN" : next.language;
+  document.documentElement.lang = next.language;
   location.hash = next.category ?? (next.editor || next.listProfiles || next.emptyProfiles || next.providerPicker || next.providerConfirmation ? "service-profiles" : "voice-settings");
   localStorage.setItem("mimi.settings-theme", next.theme);
   setStoredUiLanguage(next.language);
@@ -455,7 +452,7 @@ window.applyLayoutCase = async next => {
   const appleProfile = next.editor && next.provider === "appleSpeech";
   const sourceLanguage = next.sourceLanguage ?? (appleProfile ? "en" : initial.settings.sourceLanguage);
   const targetLanguage = next.targetLanguage ?? (appleProfile ? "original" : initial.settings.targetLanguage);
-  const profile = { id: next.profileId ?? "layout-custom", name: next.profileName ?? "Fixture configuration", provider: next.provider ?? "customDashScopeASR", credentialState: "present", speechCredentialState: "present", textCredentialState: "present", textTranslation: next.textTranslation ?? (next.provider && !["customDashScopeASR", "customOpenAIASR", "alibabaCloud", "deepLX"].includes(next.provider) ? "followService" : appleProfile ? "followService" : "chatMock"), textTranslationNames: { chatMock: next.translationName ?? "" }, speechRecognitionName: next.speechRecognitionName, ...next.profileOverrides };
+  const profile = { id: next.profileId ?? "layout-custom", name: next.profileName ?? "Fixture configuration", provider: next.provider ?? "customOpenAIASR", credentialState: "present", speechCredentialState: "present", textCredentialState: "present", textTranslation: next.textTranslation ?? (next.provider && !["customOpenAIASR"].includes(next.provider) ? "followService" : appleProfile ? "followService" : "chatMock"), textTranslationNames: { chatMock: next.translationName ?? "" }, speechRecognitionName: next.speechRecognitionName, ...next.profileOverrides };
   useStore.setState({
     initializationStatus: "ready",
     settings: { ...initial.settings, uiLanguage: next.language,

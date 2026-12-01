@@ -23,26 +23,26 @@ it("retains source identity and ordering when the remaining capture fields match
   expect(sameCaptureStatus(snapshot, system)).toBe(false);
 });
 
-it.each(["en", "zh", "ja"] as const)("keeps source labels short and device/troubleshooting details in help in %s", language => {
+it.each(["en", "ja"] as const)("keeps source labels short and device/troubleshooting details in help in %s", language => {
   const view = capturePresentation(system, listening, language);
-  expect(view.source).toBe({ en: "System audio", zh: "系统声音", ja: "システム音声" }[language]);
-  expect(view.observation).toBe({ en: "No audio data", zh: "未收到音频", ja: "データなし" }[language]);
+  expect(view.source).toBe({ en: "System audio", ja: "システム音声" }[language]);
+  expect(view.observation).toBe({ en: "No audio data", ja: "データなし" }[language]);
   expect(view.help).toContain("Synthetic headphones");
-  expect(view.help).toContain({ en: "Play sound", zh: "请播放声音", ja: "音を再生" }[language]);
+  expect(view.help).toContain({ en: "Play sound", ja: "音を再生" }[language]);
   const microphone = capturePresentation({ ...system, kind: "microphone", strategy: "default_input", systemOutputDeviceName: "unrelated output" }, listening, language, "microphone");
-  expect(microphone.help).toContain({ en: "default microphone", zh: "默认麦克风", ja: "既定のマイク" }[language]);
+  expect(microphone.help).toContain({ en: "default microphone", ja: "既定のマイク" }[language]);
   expect(microphone.help).not.toContain("unrelated output");
-  expect(microphone.help).not.toContain({ en: "Play sound", zh: "请播放声音", ja: "音を再生" }[language]);
+  expect(microphone.help).not.toContain({ en: "Play sound", ja: "音を再生" }[language]);
 });
 
-it.each(["en", "zh", "ja"] as const)("distinguishes absent observations, missing PCM, silence and sound in %s", language => {
+it.each(["en", "ja"] as const)("distinguishes absent observations, missing PCM, silence and sound in %s", language => {
   const states = [null, { pcmDataRecent: false, soundRecent: false }, { pcmDataRecent: true, soundRecent: false }, { pcmDataRecent: true, soundRecent: true }];
   expect(new Set(states.map(observation => capturePresentation({ ...system, observation }, listening, language).observation)).size).toBe(4);
   expect(capturePresentation({ ...system, observation: { pcmDataRecent: false, soundRecent: true } }, listening, language).observation)
     .toBe(capturePresentation(system, listening, language).observation);
 });
 
-it.each(["en", "zh", "ja"] as const)("lifecycle states override a stale sound sample in %s", language => {
+it.each(["en", "ja"] as const)("lifecycle states override a stale sound sample in %s", language => {
   const value = { ...system, observation: { pcmDataRecent: true, soundRecent: true } };
   const lifecycle: CaptureLifecycle[] = [
     { ...listening, status: { kind: "idle" }, isActive: false },
@@ -71,16 +71,16 @@ it("never projects aggregate both-source observations onto individual sources", 
   expect(captureStatusForSource({ ...value, sources: [] }, "system", "system")).toBeNull();
 });
 
-it.each(["en", "zh", "ja"] as const)("marks disabled inputs off without stale observations, devices or troubleshooting in %s", language => {
+it.each(["en", "ja"] as const)("marks disabled inputs off without stale observations, devices or troubleshooting in %s", language => {
   const value: CaptureStatus = { ...system, kind: "microphone", actualDeviceName: "Synthetic old microphone", observation: { pcmDataRecent: true, soundRecent: true } };
   const view = capturePresentation(value, listening, language, "microphone", false);
-  expect(view.observation).toBe({ en: "Off", zh: "已关闭", ja: "オフ" }[language]);
+  expect(view.observation).toBe({ en: "Off", ja: "オフ" }[language]);
   expect(view.help).not.toContain("Synthetic old microphone");
-  expect(view.help).not.toContain({ en: "input level", zh: "输入音量", ja: "入力音量" }[language]);
+  expect(view.help).not.toContain({ en: "input level", ja: "入力音量" }[language]);
   expect(capturePresentation(value, { ...listening, status: { kind: "error", message: "synthetic-error" } }, language, "microphone", false).observation).toBe(view.observation);
 });
 
-it.each(["en", "zh", "zh-TW", "ja", "de", "fr", "ko", "th", "ru"] as const)("presents a selected Linux stream on the system lane in %s", language => {
+it.each(["en", "vi", "ja", "de", "fr", "ko", "th", "ru"] as const)("presents a selected Linux stream on the system lane in %s", language => {
   vi.stubGlobal("navigator", { userAgent: "Linux" });
   const stream: CaptureStatus = { ...system, kind: "application", strategy: "selected_application",
     actualDeviceName: "Player · Media #7", systemOutputDeviceName: null };

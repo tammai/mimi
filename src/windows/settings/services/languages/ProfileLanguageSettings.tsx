@@ -1,12 +1,12 @@
 import { useLanguageNormalizationToast } from "./useLanguageNormalizationToast";
 import { useEffect, useRef, useState } from "react";
 import { LanguageSelect } from "../../../../components/inputs/LanguageSelect";
-import { speechLanguageGuidance, targetLanguageOptionLabel } from "../../../../lib/providers/speechLanguageGuidance";
+import { speechLanguageGuidance } from "../../../../lib/providers/speechLanguageGuidance";
 import { I18N } from "../../../../lib/i18n";
 import { languageActionErrorMessage } from "../../../../lib/providers/connectionDiagnostics";
 import { activeServiceProfile, sourceLanguagesForSettings, targetLanguagesForSettings, textTranslationForProfile } from "../../../../lib/providers/providerCapabilities";
 import { useStore } from "../../../../lib/store";
-import { type SettingsDraft, type SettingsSnapshot } from "../../../../lib/types";
+import { TARGET_LANGUAGE_DISPLAY_NAMES, type SettingsDraft, type SettingsSnapshot } from "../../../../lib/types";
 import { SettingsHelp } from "../../feedback/SettingsHelp";
 import { SettingsRow } from "../../controls/SettingsPrimitives";
 import { useSettingsToast } from "../../feedback/useSettingsToast";
@@ -83,9 +83,9 @@ export function ProfileLanguageSettings({
         onChange={value => { const sourceLanguage = sources.find(language => language === value); if (sourceLanguage) void save({ sourceLanguage }); }} />
     </SettingsRow>}
     <SettingsRow label={I18N.settings.translateTo} description={I18N.settings.translationConfiguredHelp}>
-      <LanguageSelect label={I18N.settings.translateTo} value={settings.targetLanguage} valueLabel={appleTranslation ? targetLanguageOptionLabel(settings, settings.targetLanguage) : undefined}
+      <LanguageSelect label={I18N.settings.translateTo} value={settings.targetLanguage} valueLabel={appleTranslation ? TARGET_LANGUAGE_DISPLAY_NAMES[settings.targetLanguage] : undefined}
         disabled={targets.length === 1 && targets[0] === settings.targetLanguage} busy={busy}
-        options={targets.map(value => ({ value, label: targetLanguageOptionLabel(settings, value) }))}
+        options={targets.map(value => ({ value, label: TARGET_LANGUAGE_DISPLAY_NAMES[value] }))}
         onChange={value => { const targetLanguage = targets.find(language => language === value); if (targetLanguage) void save({ targetLanguage }); }} />
     </SettingsRow>
   </>;

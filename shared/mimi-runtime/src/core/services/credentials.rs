@@ -45,11 +45,7 @@ pub enum ProviderCredentialsError {
 #[serde(rename_all = "camelCase")]
 pub enum CredentialRevealField {
     ApiKey,
-    AsrApiKey,
     Token,
-    SecretId,
-    SecretKey,
-    AppKey,
 }
 
 impl CredentialRevealField {
@@ -64,29 +60,19 @@ impl CredentialRevealField {
                     || profile.provider == ProviderKind::AzureOpenAIRealtime
                     || profile.provider.is_custom_speech()
             }
-            Self::AsrApiKey => {
-                matches!(
-                    profile.provider,
-                    ProviderKind::AlibabaCloud | ProviderKind::DeepLX
-                ) || profile.provider.is_custom_speech()
-            }
             Self::Token => {
-                profile.supports_text_translation_configuration()
-                    && !matches!(
-                        profile.text_translation(),
-                        TextTranslation::FollowService | TextTranslation::Apple
-                    )
-                    && expected_text_translation == Some(profile.text_translation())
+                !matches!(
+                    profile.text_translation(),
+                    TextTranslation::FollowService | TextTranslation::Apple
+                ) && expected_text_translation == Some(profile.text_translation())
             }
-            Self::SecretId | Self::SecretKey => profile.provider == ProviderKind::TencentCloud,
-            Self::AppKey => profile.provider == ProviderKind::BaiduTranslate,
         }
     }
 }
 
-/// Write-only IPC payload and keychain representation. The tagged JSON form is
-/// used only for providers with multiple fields; historical one-key values
-/// remain raw strings in Keychain for rollback compatibility.
+/// Write-only IPC payload and stored representation. The tagged JSON form is
+/// used only for providers with multiple fields; one-key values remain raw
+/// strings for compatibility with existing stored credentials.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "kind",
@@ -97,10 +83,9 @@ impl CredentialRevealField {
 pub enum ProviderCredentials {
     /// Local recognition has no persisted credential slot.
     AppleSpeech,
-    /// Write-only request. Empty api_key reuses the profile's existing key
-    /// natively; this request variant is never stored or returned over IPC.
-    AlibabaTranslation {
-        api_key: String,
+    /// Write-only request for an independent text-translation route. It never
+    /// carries a speech key and is never stored or returned over IPC.
+    TextTranslation {
         text_translation: TextTranslation,
         endpoint: String,
         token: String,
@@ -108,27 +93,6 @@ pub enum ProviderCredentials {
         model: String,
         #[serde(default)]
         clear_token: bool,
-    },
-    DeepLX {
-        asr_api_key: String,
-        endpoint: String,
-        token: String,
-    },
-    DeepL {
-        asr_api_key: String,
-        api_key: String,
-    },
-    OpenAICompatible {
-        asr_api_key: String,
-        endpoint: String,
-        api_key: String,
-        model: String,
-    },
-    ChatMock {
-        asr_api_key: String,
-        endpoint: String,
-        api_key: String,
-        model: String,
     },
     ApiKey {
         api_key: String,
@@ -143,15 +107,6 @@ pub enum ProviderCredentials {
         deployment: String,
         transcription_deployment: String,
         api_key: String,
-    },
-    TencentCloud {
-        app_id: String,
-        secret_id: String,
-        secret_key: String,
-    },
-    BaiduTranslate {
-        app_id: String,
-        app_key: String,
     },
 }
 
@@ -412,10 +367,7 @@ impl ProviderCredentials {
         let merged = match (self, saved) {
             (Self::ApiKey { api_key }, previous) => Self::api_key(retain(
                 api_key,
-                previous
-                    .and_then(Self::alibaba_key)
-                    .or_else(|| previous.and_then(Self::direct_api_key))
-                    .unwrap_or_default(),
+                previous.and_then(Self::direct_api_key).unwrap_or_default(),
             )),
             (
                 Self::CustomSpeech {
@@ -437,7 +389,7 @@ impl ProviderCredentials {
                 let endpoint = if endpoint.trim().is_empty() {
                     old_endpoint.to_string()
                 } else {
-                    crate::core::protocols::recognition::custom_speech::endpoint(endpoint, provider)
+                    crate::core::protocols::recognition::custom_speech::endpoint(endpoint)
                         .map_err(|_| ProviderCredentialsError::InvalidCustomSpeechEndpoint)?
                         .to_string()
                 };
@@ -474,46 +426,6 @@ impl ProviderCredentials {
                     transcription_deployment: retain(transcription_deployment, old_transcription),
                 }
             }
-            (
-                Self::TencentCloud {
-                    app_id,
-                    secret_id,
-                    secret_key,
-                },
-                Some(Self::TencentCloud {
-                    app_id: old_app_id,
-                    secret_id: old_id,
-                    secret_key: old_key,
-                }),
-            ) => {
-                let app_id = retain(app_id, old_app_id);
-                let same_app = app_id.trim() == old_app_id;
-                let secret_id = retain(secret_id, if same_app { old_id } else { "" });
-                let secret_key = retain(
-                    secret_key,
-                    if same_app && secret_id.trim() == old_id {
-                        old_key
-                    } else {
-                        ""
-                    },
-                );
-                Self::TencentCloud {
-                    app_id,
-                    secret_id,
-                    secret_key,
-                }
-            }
-            (
-                Self::BaiduTranslate { app_id, app_key },
-                Some(Self::BaiduTranslate {
-                    app_id: old_id,
-                    app_key: old_key,
-                }),
-            ) => {
-                let app_id = retain(app_id, old_id);
-                let app_key = retain(app_key, if app_id.trim() == old_id { old_key } else { "" });
-                Self::BaiduTranslate { app_id, app_key }
-            }
             _ => self.clone(),
         };
         merged.validated_for_speech_mode(provider, mode)
@@ -533,7 +445,7 @@ impl ProviderCredentials {
             return Err(ProviderCredentialsError::InvalidRevealField);
         }
         let value = match (field, self) {
-            (Field::ApiKey | Field::AsrApiKey, Self::CustomSpeech { api_key, .. })
+            (Field::ApiKey, Self::CustomSpeech { api_key, .. })
                 if profile.provider.is_custom_speech() =>
             {
                 api_key
@@ -543,77 +455,6 @@ impl ProviderCredentials {
             }
             (Field::ApiKey, Self::AzureOpenAI { api_key, .. })
                 if profile.provider == ProviderKind::AzureOpenAIRealtime =>
-            {
-                api_key
-            }
-            (
-                Field::ApiKey,
-                Self::DeepL { asr_api_key, .. }
-                | Self::DeepLX { asr_api_key, .. }
-                | Self::OpenAICompatible { asr_api_key, .. }
-                | Self::ChatMock { asr_api_key, .. },
-            ) if profile.provider == ProviderKind::AlibabaCloud => asr_api_key,
-            (
-                Field::AsrApiKey,
-                Self::DeepL { asr_api_key, .. }
-                | Self::DeepLX { asr_api_key, .. }
-                | Self::OpenAICompatible { asr_api_key, .. }
-                | Self::ChatMock { asr_api_key, .. },
-            ) if matches!(
-                profile.provider,
-                ProviderKind::AlibabaCloud | ProviderKind::DeepLX
-            ) =>
-            {
-                asr_api_key
-            }
-            (Field::AsrApiKey, Self::ApiKey { api_key })
-                if matches!(
-                    profile.provider,
-                    ProviderKind::AlibabaCloud | ProviderKind::DeepLX
-                ) =>
-            {
-                api_key
-            }
-            (Field::SecretId, Self::TencentCloud { secret_id, .. })
-                if profile.provider == ProviderKind::TencentCloud =>
-            {
-                secret_id
-            }
-            (Field::SecretKey, Self::TencentCloud { secret_key, .. })
-                if profile.provider == ProviderKind::TencentCloud =>
-            {
-                secret_key
-            }
-            (Field::AppKey, Self::BaiduTranslate { app_key, .. })
-                if profile.provider == ProviderKind::BaiduTranslate =>
-            {
-                app_key
-            }
-            (Field::Token, Self::DeepL { api_key, .. })
-                if profile.supports_text_translation_configuration()
-                    && profile.text_translation() == TextTranslation::DeepL
-                    && expected_text_translation == Some(TextTranslation::DeepL) =>
-            {
-                api_key
-            }
-            (Field::Token, Self::DeepLX { token, .. })
-                if profile.supports_text_translation_configuration()
-                    && profile.text_translation() == TextTranslation::DeepLX
-                    && expected_text_translation == Some(TextTranslation::DeepLX) =>
-            {
-                token
-            }
-            (Field::Token, Self::OpenAICompatible { api_key, .. })
-                if profile.supports_text_translation_configuration()
-                    && profile.text_translation() == TextTranslation::OpenAICompatible
-                    && expected_text_translation == Some(TextTranslation::OpenAICompatible) =>
-            {
-                api_key
-            }
-            (Field::Token, Self::ChatMock { api_key, .. })
-                if profile.supports_text_translation_configuration()
-                    && profile.text_translation() == TextTranslation::ChatMock
-                    && expected_text_translation == Some(TextTranslation::ChatMock) =>
             {
                 api_key
             }
@@ -636,16 +477,10 @@ impl ProviderCredentials {
     pub const fn kind_label(&self) -> &'static str {
         match self {
             Self::AppleSpeech => "apple_speech",
-            Self::AlibabaTranslation { .. } => "alibaba_translation_update",
-            Self::DeepLX { .. } => "deeplx",
-            Self::DeepL { .. } => "deepl",
-            Self::OpenAICompatible { .. } => "openai_compatible",
-            Self::ChatMock { .. } => "chat_mock",
+            Self::TextTranslation { .. } => "text_translation_update",
             Self::ApiKey { .. } => "api_key",
             Self::CustomSpeech { .. } => "custom_speech",
             Self::AzureOpenAI { .. } => "azure_openai",
-            Self::TencentCloud { .. } => "tencent_cloud",
-            Self::BaiduTranslate { .. } => "baidu_translate",
         }
     }
 
@@ -702,84 +537,12 @@ impl ProviderCredentials {
                     api_key,
                 },
             ) if provider.is_custom_speech() => Ok(Self::CustomSpeech {
-                endpoint: crate::core::protocols::recognition::custom_speech::endpoint(
-                    endpoint, provider,
-                )
-                .map_err(|_| ProviderCredentialsError::InvalidCustomSpeechEndpoint)?
-                .to_string(),
+                endpoint: crate::core::protocols::recognition::custom_speech::endpoint(endpoint)
+                    .map_err(|_| ProviderCredentialsError::InvalidCustomSpeechEndpoint)?
+                    .to_string(),
                 model: crate::core::protocols::recognition::custom_speech::validate_model(model)
                     .map_err(|_| ProviderCredentialsError::InvalidCustomSpeechModel)?,
                 api_key: required_field(api_key, provider)?,
-            }),
-            (
-                ProviderKind::AlibabaCloud,
-                Self::DeepL {
-                    asr_api_key,
-                    api_key,
-                },
-            ) => Ok(Self::DeepL {
-                asr_api_key: required_field(asr_api_key, provider)?,
-                api_key: required_field(api_key, provider)?,
-            }),
-            (
-                ProviderKind::AlibabaCloud,
-                Self::OpenAICompatible {
-                    asr_api_key,
-                    endpoint,
-                    api_key,
-                    model,
-                },
-            ) => Ok(Self::OpenAICompatible {
-                asr_api_key: required_field(asr_api_key, provider)?,
-                endpoint: crate::core::protocols::translation::openai_compatible::endpoint(
-                    endpoint,
-                )
-                .map_err(|_| ProviderCredentialsError::InvalidOpenAICompatibleEndpoint)?
-                .to_string(),
-                api_key: optional_openai_compatible_key(api_key)?,
-                model: crate::core::protocols::translation::openai_compatible::validate_model(
-                    model,
-                )
-                .map_err(|_| ProviderCredentialsError::InvalidOpenAICompatibleModel)?,
-            }),
-            (
-                ProviderKind::AlibabaCloud,
-                Self::ChatMock {
-                    asr_api_key,
-                    endpoint,
-                    api_key,
-                    model,
-                },
-            ) => Ok(Self::ChatMock {
-                asr_api_key: required_field(asr_api_key, provider)?,
-                endpoint: crate::core::protocols::translation::openai_compatible::endpoint(
-                    endpoint,
-                )
-                .map_err(|_| ProviderCredentialsError::InvalidOpenAICompatibleEndpoint)?
-                .to_string(),
-                api_key: optional_openai_compatible_key(api_key)?,
-                model: crate::core::protocols::translation::openai_compatible::validate_model(
-                    model,
-                )
-                .map_err(|_| ProviderCredentialsError::InvalidOpenAICompatibleModel)?,
-            }),
-            (
-                ProviderKind::DeepLX,
-                Self::DeepLX {
-                    asr_api_key,
-                    endpoint,
-                    token,
-                },
-            ) => Ok(Self::DeepLX {
-                asr_api_key: required_field(asr_api_key, provider)?,
-                endpoint: crate::core::protocols::translation::deeplx::endpoint(endpoint)
-                    .map_err(|_| ProviderCredentialsError::InvalidDeepLXEndpoint)?
-                    .to_string(),
-                token: if token.trim().is_empty() {
-                    String::new()
-                } else {
-                    required_field(token, provider)?
-                },
             }),
             (provider, Self::ApiKey { api_key }) if provider.uses_api_key_only() => {
                 Ok(Self::ApiKey {
@@ -800,30 +563,6 @@ impl ProviderCredentials {
                 transcription_deployment: validated_deployment(transcription_deployment)?,
                 api_key: required_field(api_key, provider)?,
             }),
-            (
-                ProviderKind::TencentCloud,
-                Self::TencentCloud {
-                    app_id,
-                    secret_id,
-                    secret_key,
-                },
-            ) => {
-                let app_id = required_field(app_id, provider)?;
-                if !app_id.bytes().all(|byte| byte.is_ascii_digit()) || app_id.len() > 32 {
-                    return Err(ProviderCredentialsError::InvalidField);
-                }
-                Ok(Self::TencentCloud {
-                    app_id,
-                    secret_id: required_field(secret_id, provider)?,
-                    secret_key: required_field(secret_key, provider)?,
-                })
-            }
-            (ProviderKind::BaiduTranslate, Self::BaiduTranslate { app_id, app_key }) => {
-                Ok(Self::BaiduTranslate {
-                    app_id: identifier_field(app_id, provider)?,
-                    app_key: required_field(app_key, provider)?,
-                })
-            }
             _ => Err(ProviderCredentialsError::ProviderMismatch),
         }
     }
@@ -859,7 +598,6 @@ impl ProviderCredentials {
             .validated_for(provider)
     }
 
-    /// Recognizes only the two historical Alibaba credential representations.
     /// The profile account/provider never changes when its text route changes.
     pub fn decode_for_profile(
         profile: &ServiceProfile,
@@ -870,38 +608,7 @@ impl ProviderCredentials {
                 .map_err(|_| ProviderCredentialsError::InvalidStoredValue)?
                 .validated_for_speech_mode(profile.provider, profile.speech_translation_mode);
         }
-        if !matches!(
-            profile.provider,
-            ProviderKind::AlibabaCloud | ProviderKind::DeepLX
-        ) {
-            return Self::decode_from_keychain(profile.provider, value);
-        }
-        if profile.provider == ProviderKind::AlibabaCloud {
-            return Self::decode_from_keychain(ProviderKind::AlibabaCloud, value);
-        }
-        let credentials = if !value.trim_start().starts_with('{') {
-            Self::api_key(value).validated_for(ProviderKind::AlibabaCloud)?
-        } else {
-            let stored = serde_json::from_str::<Self>(value)
-                .map_err(|_| ProviderCredentialsError::InvalidStoredValue)?;
-            stored.validated_for(if matches!(stored, Self::DeepL { .. }) {
-                ProviderKind::AlibabaCloud
-            } else {
-                ProviderKind::DeepLX
-            })?
-        };
-        Ok(credentials)
-    }
-
-    pub fn alibaba_key(&self) -> Option<&str> {
-        match self {
-            Self::ApiKey { api_key } => Some(api_key),
-            Self::DeepLX { asr_api_key, .. }
-            | Self::DeepL { asr_api_key, .. }
-            | Self::OpenAICompatible { asr_api_key, .. }
-            | Self::ChatMock { asr_api_key, .. } => Some(asr_api_key),
-            _ => None,
-        }
+        Self::decode_from_keychain(profile.provider, value)
     }
 
     pub fn direct_api_key(&self) -> Option<&str> {
@@ -909,14 +616,7 @@ impl ProviderCredentials {
             Self::ApiKey { api_key } => Some(api_key),
             Self::AzureOpenAI { api_key, .. } => Some(api_key),
             Self::CustomSpeech { api_key, .. } => Some(api_key),
-            Self::AppleSpeech
-            | Self::AlibabaTranslation { .. }
-            | Self::DeepLX { .. }
-            | Self::DeepL { .. }
-            | Self::OpenAICompatible { .. }
-            | Self::ChatMock { .. }
-            | Self::TencentCloud { .. }
-            | Self::BaiduTranslate { .. } => None,
+            Self::AppleSpeech | Self::TextTranslation { .. } => None,
         }
     }
 
@@ -928,24 +628,6 @@ impl ProviderCredentials {
                 transcription_deployment,
                 api_key,
             } => Some((endpoint, deployment, transcription_deployment, api_key)),
-            _ => None,
-        }
-    }
-
-    pub fn tencent_cloud(&self) -> Option<(&str, &str, &str)> {
-        match self {
-            Self::TencentCloud {
-                app_id,
-                secret_id,
-                secret_key,
-            } => Some((app_id, secret_id, secret_key)),
-            _ => None,
-        }
-    }
-
-    pub fn baidu_translate(&self) -> Option<(&str, &str)> {
-        match self {
-            Self::BaiduTranslate { app_id, app_key } => Some((app_id, app_key)),
             _ => None,
         }
     }
@@ -973,20 +655,6 @@ fn required_field(value: &str, provider: ProviderKind) -> Result<String, Provide
         return Err(ProviderCredentialsError::InvalidField);
     }
     Ok(value.to_string())
-}
-
-fn identifier_field(
-    value: &str,
-    provider: ProviderKind,
-) -> Result<String, ProviderCredentialsError> {
-    let value = required_field(value, provider)?;
-    if !value
-        .bytes()
-        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
-    {
-        return Err(ProviderCredentialsError::InvalidField);
-    }
-    Ok(value)
 }
 
 fn validated_deployment(value: &str) -> Result<String, ProviderCredentialsError> {

@@ -10,18 +10,6 @@ pub const RECOVERY_ATTEMPTS: usize = 4;
 /// Never forward arbitrary vendor strings as adapter error codes. Both native
 /// drivers use the same authentication aliases and finite recovery codes.
 pub fn normalize_provider_error_code(code: &str) -> &'static str {
-    // Tencent events retain a typed numeric status for desktop diagnostics.
-    // Accept only its canonical i64 formatting, never appended vendor text.
-    if let Some(status) = code
-        .strip_prefix("tencent_provider_")
-        .filter(|status| status.len() <= 20)
-        .and_then(|status| {
-            let parsed = status.parse::<i64>().ok()?;
-            (parsed.to_string() == status).then_some(parsed)
-        })
-    {
-        return crate::core::protocols::realtime::tencent_cloud::provider_rejection_label(status);
-    }
     match code {
         "transport_error"
         | "custom_speech_unreachable"
@@ -34,9 +22,6 @@ pub fn normalize_provider_error_code(code: &str) -> &'static str {
         | "gemini_transcribe_not_connected"
         | "gemini_transcribe_health_timeout" => "transport_error",
         "provider_event_backlog_overflow" => "provider_event_backlog_overflow",
-        "live_translate_unexpected_session_end" => "live_translate_unexpected_session_end",
-        "alibaba_realtime_service_unavailable" => "alibaba_realtime_service_unavailable",
-        "alibaba_realtime_idle_timeout" => "alibaba_realtime_idle_timeout",
         "gemini_live_service_unavailable" => "gemini_live_service_unavailable",
         "openai_realtime_session_expired" => "openai_realtime_session_expired",
         "openai_realtime_setup_expired" => "openai_realtime_setup_expired",
@@ -47,11 +32,6 @@ pub fn normalize_provider_error_code(code: &str) -> &'static str {
         "openai_realtime_invalid_request" => "openai_realtime_invalid_request",
         "openai_realtime_service_error" => "openai_realtime_service_error",
         "openai_realtime_service_unavailable" => "openai_realtime_service_unavailable",
-        "tencent_configuration_rejected" => "tencent_configuration_rejected",
-        "tencent_service_activation_required" => "tencent_service_activation_required",
-        "tencent_quota_exhausted" => "tencent_quota_exhausted",
-        "tencent_capacity_exceeded" => "tencent_capacity_exceeded",
-        "tencent_provider_rejected" => "tencent_provider_rejected",
         "translation_backlog_overflow" => "translation_backlog_overflow",
         "translation_rate_limited" => "translation_rate_limited",
         "translation_temporarily_unavailable" => "translation_temporarily_unavailable",
@@ -76,34 +56,30 @@ pub fn normalize_provider_error_code(code: &str) -> &'static str {
 /// Provider/configuration errors shared by native session adapters. Capture
 /// permissions remain a platform effect and do not belong in this policy.
 pub fn provider_error_requires_user_action(error: &str) -> bool {
-    crate::core::protocols::recognition::audio3::failure_requires_configuration(error)
-        || matches!(
-            error,
-            "apple_translation_unavailable"
-                | "apple_translation_assets_missing"
-                | "apple_translation_language_unsupported"
-                | "apple_translation_invalid_input"
-                | "credential_authentication_failed"
-                | "custom_speech_authentication_failed"
-                | "custom_speech_credentials_missing"
-                | "custom_speech_endpoint_invalid"
-                | "custom_speech_model_invalid"
-                | "gemini_transcribe_authentication_failed"
-                | "gemini_transcribe_credentials_missing"
-                | "gemini_transcribe_language_unsupported"
-                | "xai_stt_authentication_failed"
-                | "xai_stt_credentials_missing"
-                | "xai_stt_language_unsupported"
-                | "text_translation_credentials_missing"
-                | "openai_realtime_permission_denied"
-                | "openai_realtime_quota_exhausted"
-                | "openai_realtime_model_unavailable"
-                | "openai_realtime_invalid_request"
-                | "tencent_configuration_rejected"
-                | "tencent_service_activation_required"
-                | "tencent_quota_exhausted"
-                | "invalid_configuration"
-        )
+    matches!(
+        error,
+        "apple_translation_unavailable"
+            | "apple_translation_assets_missing"
+            | "apple_translation_language_unsupported"
+            | "apple_translation_invalid_input"
+            | "credential_authentication_failed"
+            | "custom_speech_authentication_failed"
+            | "custom_speech_credentials_missing"
+            | "custom_speech_endpoint_invalid"
+            | "custom_speech_model_invalid"
+            | "gemini_transcribe_authentication_failed"
+            | "gemini_transcribe_credentials_missing"
+            | "gemini_transcribe_language_unsupported"
+            | "xai_stt_authentication_failed"
+            | "xai_stt_credentials_missing"
+            | "xai_stt_language_unsupported"
+            | "text_translation_credentials_missing"
+            | "openai_realtime_permission_denied"
+            | "openai_realtime_quota_exhausted"
+            | "openai_realtime_model_unavailable"
+            | "openai_realtime_invalid_request"
+            | "invalid_configuration"
+    )
 }
 
 /// Shared recovery ownership and attempt schedule. Adapters supply connection,
@@ -348,9 +324,6 @@ pub fn provider_error_is_retryable(code: &str) -> bool {
         normalize_provider_error_code(code),
         "transport_error"
             | "provider_event_backlog_overflow"
-            | "live_translate_unexpected_session_end"
-            | "alibaba_realtime_service_unavailable"
-            | "alibaba_realtime_idle_timeout"
             | "gemini_live_service_unavailable"
             | "openai_realtime_session_expired"
             | "openai_realtime_service_unavailable"
@@ -369,11 +342,9 @@ pub fn provider_recovery_minimum_delay(code: &str) -> Duration {
         // A new client must not bypass the MT cooldown by replacing the
         // generation after finite retries or bounded final-queue pressure.
         "translation_rate_limited" | "translation_backlog_overflow" => Duration::from_secs(8),
-        "translation_temporarily_unavailable"
-        | "live_translate_unexpected_session_end"
-        | "alibaba_realtime_idle_timeout"
-        | "gemini_live_service_unavailable"
-        | "alibaba_realtime_service_unavailable" => Duration::from_millis(600),
+        "translation_temporarily_unavailable" | "gemini_live_service_unavailable" => {
+            Duration::from_millis(600)
+        }
         "apple_speech_runtime_service_unavailable"
         | "apple_speech_runtime_timeout"
         | "apple_speech_stream_closed"
@@ -390,10 +361,7 @@ mod schedule_tests {
     fn shared_continuity_contract_bounds_connections_and_allows_a_healthy_new_window() {
         let fixtures: serde_json::Value =
             serde_json::from_str(include_str!("../../../../translation-contracts.json")).unwrap();
-        for case in fixtures["liveTranslateRecoveryContinuity"]
-            .as_array()
-            .unwrap()
-        {
+        for case in fixtures["recoveryContinuity"].as_array().unwrap() {
             let mut continuity = RecoveryContinuity::default();
             let now = Instant::now();
             let mut generation = 1;

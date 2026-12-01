@@ -52,7 +52,7 @@ async fn clear_waits_for_real_response_boundary_then_accepts_the_next_item() {
         turn.append_translation("old translation".into(), Some("old-response".into()));
     }
     sender
-        .send(LiveTranslateServerEvent::Error {
+        .send(RealtimeServerEvent::Error {
             code: "transport_error".into(),
             message: GENERIC_TRANSPORT_ERROR.into(),
         })
@@ -75,15 +75,15 @@ async fn clear_waits_for_real_response_boundary_then_accepts_the_next_item() {
         turn.complete_translation(Some("new translation".into()), Some("new-response".into()));
     assert!(!previews.iter().any(|event| matches!(
         event,
-        LiveTranslateServerEvent::SubtitleIdentifiedFinalPair { .. }
+        RealtimeServerEvent::SubtitleIdentifiedFinalPair { .. }
     )));
     let events = turn.response_done(Some("new-response".into()));
-    assert!(events.iter().any(|event| matches!(event, LiveTranslateServerEvent::SubtitleIdentifiedFinalPair {source,translation,..}
+    assert!(events.iter().any(|event| matches!(event, RealtimeServerEvent::SubtitleIdentifiedFinalPair {source,translation,..}
         if source == "new source" && translation == "new translation")));
     drop(turn);
     assert!(matches!(
         receiver.recv().await,
-        Some(LiveTranslateServerEvent::Error { .. })
+        Some(RealtimeServerEvent::Error { .. })
     ));
 }
 
@@ -276,7 +276,7 @@ async fn active_authentication_errors_keep_the_fixed_terminal_label() {
         client.disconnect().await;
         assert_eq!(
             event,
-            LiveTranslateServerEvent::Error {
+            RealtimeServerEvent::Error {
                 code: expected.into(),
                 message: GENERIC_PROVIDER_ERROR.into(),
             },
@@ -348,7 +348,7 @@ async fn configuration_mismatch_after_ready_emits_a_terminal_error() {
     client.disconnect().await;
     assert!(matches!(
         result,
-        Ok(Some(LiveTranslateServerEvent::Error { code, message }))
+        Ok(Some(RealtimeServerEvent::Error { code, message }))
             if code == "xai_session_configuration_mismatch"
                 && message == GENERIC_PROVIDER_ERROR
     ));
@@ -382,14 +382,14 @@ async fn interrupted_response_cannot_pair_its_translation_with_the_next_source()
     while let Ok(Some(event)) = tokio::time::timeout(Duration::from_millis(50), events.recv()).await
     {
         match event {
-            LiveTranslateServerEvent::SubtitleIdentifiedFinalPair {
+            RealtimeServerEvent::SubtitleIdentifiedFinalPair {
                 source,
                 translation,
                 ..
             } => {
                 pairs.push((source, translation));
             }
-            LiveTranslateServerEvent::Error { code, .. } => errors.push(code),
+            RealtimeServerEvent::Error { code, .. } => errors.push(code),
             _ => {}
         }
     }
@@ -425,7 +425,7 @@ async fn failed_response_does_not_confirm_its_completed_transcript() {
     let mut pairs = Vec::new();
     while let Ok(Some(event)) = tokio::time::timeout(Duration::from_millis(50), events.recv()).await
     {
-        if let LiveTranslateServerEvent::SubtitleIdentifiedFinalPair { .. } = event {
+        if let RealtimeServerEvent::SubtitleIdentifiedFinalPair { .. } = event {
             pairs.push(event);
         }
     }
@@ -455,10 +455,10 @@ async fn silence_only_audio_finishes_without_a_response_timeout_error() {
     }
     assert!(received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::SessionFinished)));
+        .any(|event| matches!(event, RealtimeServerEvent::SessionFinished)));
     assert!(!received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::Error { .. })));
+        .any(|event| matches!(event, RealtimeServerEvent::Error { .. })));
 }
 
 #[test]
@@ -472,7 +472,7 @@ fn transcript_safety_limit_discards_same_turn_residue_without_cross_pairing() {
     );
     assert!(matches!(
         source_error.as_slice(),
-        [LiveTranslateServerEvent::Error { code, message }]
+        [RealtimeServerEvent::Error { code, message }]
             if code == "xai_transcript_safety_limit"
                 && message == "xAI Grok Voice transcript buffering exceeded its safety limit."
     ));
@@ -499,7 +499,7 @@ fn transcript_safety_limit_discards_same_turn_residue_without_cross_pairing() {
     );
     assert!(matches!(
         source_events.as_slice(),
-        [LiveTranslateServerEvent::UtteranceText { text, language, utterance_id, role: UtteranceRole::Source, is_final: false }]
+        [RealtimeServerEvent::UtteranceText { text, language, utterance_id, role: UtteranceRole::Source, is_final: false }]
             if text == "Next sentence." && language.as_deref() == Some("en")
                 && utterance_id == "next_source"
     ));
@@ -525,12 +525,12 @@ fn transcript_safety_limit_discards_same_turn_residue_without_cross_pairing() {
     turn.response_started(Some("next_response".into()));
     let previews = turn.complete_translation(Some("次の文。".into()), Some("next_response".into()));
     assert!(
-        matches!(previews.as_slice(), [LiveTranslateServerEvent::UtteranceText { text, utterance_id, role: UtteranceRole::Translation, is_final: false, .. }] if text == "次の文。" && utterance_id == "next_source")
+        matches!(previews.as_slice(), [RealtimeServerEvent::UtteranceText { text, utterance_id, role: UtteranceRole::Translation, is_final: false, .. }] if text == "次の文。" && utterance_id == "next_source")
     );
     let pair = turn.response_done(Some("next_response".into()));
     assert!(matches!(
         pair.as_slice(),
-        [LiveTranslateServerEvent::SubtitleIdentifiedFinalPair { source, language, translation: final_translation, .. }]
+        [RealtimeServerEvent::SubtitleIdentifiedFinalPair { source, language, translation: final_translation, .. }]
             if source == "Next sentence."
                 && language.as_deref() == Some("en")
                 && final_translation == "次の文。"
@@ -549,7 +549,7 @@ fn transcript_safety_limit_discards_same_turn_residue_without_cross_pairing() {
     );
     assert!(matches!(
         combined_error.as_slice(),
-        [LiveTranslateServerEvent::Error { code, .. }]
+        [RealtimeServerEvent::Error { code, .. }]
             if code == "xai_transcript_safety_limit"
     ));
     assert!(turn.source.is_empty());
@@ -597,13 +597,13 @@ fn successful_response_waits_for_its_source_and_cannot_clear_the_next_turn() {
         .iter()
         .all(|event| !matches!(
             event,
-            LiveTranslateServerEvent::SubtitleIdentifiedFinalPair { .. }
+            RealtimeServerEvent::SubtitleIdentifiedFinalPair { .. }
         )));
     assert!(turn.response_done(Some("response_a".into())).is_empty());
     turn.input_boundary(Some("source_b".into()), false);
     let events = turn.update_source("Source A.".into(), Some("source_a".into()), None, true);
     assert!(events.iter().any(|event| matches!(event,
-        LiveTranslateServerEvent::SubtitleIdentifiedFinalPair {source, translation, ..}
+        RealtimeServerEvent::SubtitleIdentifiedFinalPair {source, translation, ..}
             if source == "Source A." && translation == "Translation A.")));
     assert_eq!(turn.item_id.as_deref(), Some("source_b"));
     assert!(turn.has_unfinished_turn());
@@ -634,7 +634,7 @@ fn identified_lanes_project_early_previews_without_crossing_overlapping_turns() 
     controller.set_atomic_preview(false);
     controller.did_connect();
     let apply = |controller: &mut crate::core::lifecycle::session::TranslationSessionController,
-                 events: Vec<LiveTranslateServerEvent>| {
+                 events: Vec<RealtimeServerEvent>| {
         for event in events {
             controller.handle(event);
         }
@@ -751,7 +751,7 @@ fn clear_retires_pending_input_before_late_completions_reach_the_real_projection
     controller.set_atomic_preview(false);
     controller.did_connect();
     let apply = |controller: &mut crate::core::lifecycle::session::TranslationSessionController,
-                 events: Vec<LiveTranslateServerEvent>| {
+                 events: Vec<RealtimeServerEvent>| {
         for event in events {
             controller.handle(event);
         }
@@ -865,7 +865,7 @@ async fn discarded_pending_input_never_lends_its_response_after_a_safety_limit()
         while let Ok(Some(event)) =
             tokio::time::timeout(Duration::from_millis(50), events.recv()).await
         {
-            if let LiveTranslateServerEvent::Error { code, .. } = &event {
+            if let RealtimeServerEvent::Error { code, .. } = &event {
                 if code == "transport_error" {
                     recovery_errors += 1;
                 } else {
@@ -1007,7 +1007,7 @@ async fn clear_with_a_new_source_before_the_cleared_response_recovers_without_cr
             .await
             .unwrap()
             .unwrap();
-        let pending_b = matches!(&event, LiveTranslateServerEvent::UtteranceText { utterance_id, role:UtteranceRole::Source, .. } if utterance_id == "source_b");
+        let pending_b = matches!(&event, RealtimeServerEvent::UtteranceText { utterance_id, role:UtteranceRole::Source, .. } if utterance_id == "source_b");
         controller.handle(event);
         if pending_b {
             break;
@@ -1019,7 +1019,7 @@ async fn clear_with_a_new_source_before_the_cleared_response_recovers_without_cr
     let mut recovery_errors = 0;
     while let Ok(Some(event)) = tokio::time::timeout(Duration::from_millis(50), events.recv()).await
     {
-        if let LiveTranslateServerEvent::Error { code, message } = &event {
+        if let RealtimeServerEvent::Error { code, message } = &event {
             assert_eq!(code, "transport_error");
             assert_eq!(message, GENERIC_PROTOCOL_ERROR);
             recovery_errors += 1;
@@ -1089,8 +1089,8 @@ async fn ambiguous_following_items_trigger_one_recovery_without_publishing_a_wro
     while let Ok(Some(event)) = tokio::time::timeout(Duration::from_millis(50), events.recv()).await
     {
         match event {
-            LiveTranslateServerEvent::SubtitleIdentifiedFinalPair { .. } => pairs.push(event),
-            LiveTranslateServerEvent::Error { code, message } => {
+            RealtimeServerEvent::SubtitleIdentifiedFinalPair { .. } => pairs.push(event),
+            RealtimeServerEvent::Error { code, message } => {
                 assert_eq!(code, "transport_error");
                 assert_eq!(message, GENERIC_PROTOCOL_ERROR);
                 assert!(crate::core::lifecycle::recovery::provider_error_is_retryable(&code));
@@ -1149,13 +1149,13 @@ async fn an_old_response_done_cannot_close_before_trailing_audio_gets_its_input_
     let mut finished = false;
     while let Ok(event) = events.try_recv() {
         match event {
-            LiveTranslateServerEvent::SubtitleIdentifiedFinalPair {
+            RealtimeServerEvent::SubtitleIdentifiedFinalPair {
                 source,
                 translation,
                 ..
             } => pairs.push((source, translation)),
-            LiveTranslateServerEvent::SessionFinished => finished = true,
-            LiveTranslateServerEvent::Error { code, .. } => panic!("unexpected error: {code}"),
+            RealtimeServerEvent::SessionFinished => finished = true,
+            RealtimeServerEvent::Error { code, .. } => panic!("unexpected error: {code}"),
             _ => {}
         }
     }
@@ -1199,9 +1199,9 @@ async fn disconnect_cancels_a_finish_wait_without_waiting_for_its_deadline() {
     while let Ok(event) = events.try_recv() {
         assert!(!matches!(
             event,
-            LiveTranslateServerEvent::Error { .. }
-                | LiveTranslateServerEvent::SessionFinished
-                | LiveTranslateServerEvent::SubtitleIdentifiedFinalPair { .. }
+            RealtimeServerEvent::Error { .. }
+                | RealtimeServerEvent::SessionFinished
+                | RealtimeServerEvent::SubtitleIdentifiedFinalPair { .. }
         ));
     }
 }
@@ -1338,12 +1338,12 @@ async fn mock_websocket_handles_revised_source_and_never_commits_in_server_vad()
     }
     assert!(received.iter().any(|event| matches!(
         event,
-        LiveTranslateServerEvent::SubtitleIdentifiedFinalPair { source, translation, .. }
+        RealtimeServerEvent::SubtitleIdentifiedFinalPair { source, translation, .. }
             if source == "Ice cream." && translation == "アイスクリーム。"
     )));
     assert!(received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::SessionFinished)));
+        .any(|event| matches!(event, RealtimeServerEvent::SessionFinished)));
 }
 
 #[tokio::test]
@@ -1418,15 +1418,15 @@ async fn finish_appends_vad_silence_before_waiting_for_the_final_turn() {
     }
     assert!(received.iter().any(|event| matches!(
         event,
-        LiveTranslateServerEvent::SubtitleIdentifiedFinalPair { source, translation, .. }
+        RealtimeServerEvent::SubtitleIdentifiedFinalPair { source, translation, .. }
             if source == "Last sentence." && translation == "最後の文。"
     )));
     assert!(received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::SessionFinished)));
+        .any(|event| matches!(event, RealtimeServerEvent::SessionFinished)));
     assert!(!received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::Error { .. })));
+        .any(|event| matches!(event, RealtimeServerEvent::Error { .. })));
 }
 
 #[tokio::test]
@@ -1468,12 +1468,12 @@ async fn failed_response_emits_fixed_error_and_is_not_a_clean_finish() {
     }
     assert!(received.iter().any(|event| matches!(
         event,
-        LiveTranslateServerEvent::Error { code, message }
+        RealtimeServerEvent::Error { code, message }
             if code == "xai_response_failed" && message == GENERIC_RESPONSE_FAILED_ERROR
     )));
     assert!(!received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::SessionFinished)));
+        .any(|event| matches!(event, RealtimeServerEvent::SessionFinished)));
 }
 
 #[tokio::test]
@@ -1504,12 +1504,12 @@ async fn transport_close_while_finishing_is_not_a_clean_finish() {
     }
     assert!(received.iter().any(|event| matches!(
         event,
-        LiveTranslateServerEvent::Error { code, message }
+        RealtimeServerEvent::Error { code, message }
             if code == "xai_session_finish_failed" && message == GENERIC_TRANSPORT_ERROR
     )));
     assert!(!received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::SessionFinished)));
+        .any(|event| matches!(event, RealtimeServerEvent::SessionFinished)));
 }
 
 #[tokio::test]
@@ -1543,13 +1543,13 @@ async fn finish_is_bounded_when_server_vad_has_not_completed_a_turn() {
     }
     assert!(received.iter().any(|event| matches!(
         event,
-        LiveTranslateServerEvent::Error { code, message }
+        RealtimeServerEvent::Error { code, message }
             if code == "xai_session_finish_timeout"
                 && message == GENERIC_FINISH_TIMEOUT_ERROR
     )));
     assert!(!received
         .iter()
-        .any(|event| matches!(event, LiveTranslateServerEvent::SessionFinished)));
+        .any(|event| matches!(event, RealtimeServerEvent::SessionFinished)));
 }
 
 #[tokio::test]

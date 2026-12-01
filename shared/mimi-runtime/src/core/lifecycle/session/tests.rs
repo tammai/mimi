@@ -9,7 +9,7 @@ fn independent_source_projection_matches_desktop_and_bounds_combined_history() {
     for source in [AudioSource::System, AudioSource::Microphone] {
         desktop.handle_from(
             source,
-            LiveTranslateServerEvent::SubtitleIdentifiedFinalPair {
+            RealtimeServerEvent::SubtitleIdentifiedFinalPair {
                 utterance_id: "same-provider-id".into(),
                 source: format!("Synthetic {source:?}"),
                 translation: format!("Translated {source:?}"),
@@ -44,7 +44,7 @@ fn stopped_independent_projection_keeps_confirmed_pairs_and_retires_activity() {
     let mut controller = TranslationSessionController::default();
     controller.begin_session();
     controller.did_connect();
-    controller.handle(LiveTranslateServerEvent::SubtitleFinalPair {
+    controller.handle(RealtimeServerEvent::SubtitleFinalPair {
         source: "Synthetic source".into(),
         translation: "Synthetic translation".into(),
         language: None,
@@ -66,14 +66,14 @@ fn stopping_zero_history_keeps_the_final_before_a_newer_preview() {
     let mut controller = TranslationSessionController::default();
     controller.begin_session();
     controller.did_connect();
-    controller.handle(LiveTranslateServerEvent::SubtitleConfirmedPair {
+    controller.handle(RealtimeServerEvent::SubtitleConfirmedPair {
         utterance_id: 1,
         source_utterance_id: None,
         source: "Accepted source".into(),
         translation: "Accepted translation".into(),
         language: None,
     });
-    controller.handle(LiveTranslateServerEvent::SubtitlePreviewPair {
+    controller.handle(RealtimeServerEvent::SubtitlePreviewPair {
         source_utterance_id: Some(2),
         source: "New preview".into(),
         translation: "Preview translation".into(),
@@ -87,8 +87,8 @@ fn stopping_zero_history_keeps_the_final_before_a_newer_preview() {
     assert!(stopped.subtitles.history.is_empty());
 }
 
-fn identified_source(id: &str, is_final: bool) -> LiveTranslateServerEvent {
-    LiveTranslateServerEvent::UtteranceText {
+fn identified_source(id: &str, is_final: bool) -> RealtimeServerEvent {
+    RealtimeServerEvent::UtteranceText {
         utterance_id: id.into(),
         role: UtteranceRole::Source,
         text: format!("Synthetic {id} source."),
@@ -123,9 +123,10 @@ fn old_source_activity_preserves_current_preview_recovery_timeout_and_completion
             Some(now + TRANSLATION_PENDING_TIMEOUT)
         );
         match mode {
-            "preview" => controller
-                .handle(LiveTranslateServerEvent::PreviewTranslationStarted { request_id: 7 }),
-            "recovery" => controller.handle(LiveTranslateServerEvent::TranslationDeferred(
+            "preview" => {
+                controller.handle(RealtimeServerEvent::PreviewTranslationStarted { request_id: 7 })
+            }
+            "recovery" => controller.handle(RealtimeServerEvent::TranslationDeferred(
                 TranslationRecovery {
                     reason: TranslationRecoveryReason::RateLimited,
                     retry_after_ms: 4_000,
@@ -138,7 +139,7 @@ fn old_source_activity_preserves_current_preview_recovery_timeout_and_completion
             "completed" => {
                 controller.handle_ordered_from_at(
                     AudioSource::System,
-                    LiveTranslateServerEvent::SubtitleIdentifiedFinalPair {
+                    RealtimeServerEvent::SubtitleIdentifiedFinalPair {
                         utterance_id: "current".into(),
                         source: "Synthetic current source.".into(),
                         translation: "Synthetic current translation.".into(),
@@ -246,7 +247,7 @@ fn pending_deadline_is_shared_and_drafts_do_not_extend_it() {
     controller.did_connect();
     controller.handle_from_at(
         AudioSource::System,
-        LiveTranslateServerEvent::TranslationStarted,
+        RealtimeServerEvent::TranslationStarted,
         now,
     );
     let deadline = now + TRANSLATION_PENDING_TIMEOUT;
@@ -256,7 +257,7 @@ fn pending_deadline_is_shared_and_drafts_do_not_extend_it() {
     );
     controller.handle_from_at(
         AudioSource::System,
-        LiveTranslateServerEvent::TranslationDraft("草稿".into()),
+        RealtimeServerEvent::TranslationDraft("草稿".into()),
         now + Duration::from_secs(5),
     );
     let mut before = controller.state.subtitles.clone();
@@ -278,19 +279,19 @@ fn a_new_request_replaces_the_deadline_and_final_or_stop_cancels_it() {
     let mut controller = TranslationSessionController::default();
     controller.handle_from_at(
         AudioSource::System,
-        LiveTranslateServerEvent::TranslationStarted,
+        RealtimeServerEvent::TranslationStarted,
         now,
     );
     controller.handle_from_at(
         AudioSource::System,
-        LiveTranslateServerEvent::TranslationStarted,
+        RealtimeServerEvent::TranslationStarted,
         now + Duration::from_secs(5),
     );
     assert!(!controller
         .expire_translation_pending_from(AudioSource::System, now + TRANSLATION_PENDING_TIMEOUT));
     controller.handle_from_at(
         AudioSource::System,
-        LiveTranslateServerEvent::TranslationFinal("译文".into()),
+        RealtimeServerEvent::TranslationFinal("译文".into()),
         now + Duration::from_secs(7),
     );
     assert_eq!(
@@ -300,7 +301,7 @@ fn a_new_request_replaces_the_deadline_and_final_or_stop_cancels_it() {
     assert!(!controller.tick(now + Duration::from_secs(12)));
     controller.handle_from_at(
         AudioSource::System,
-        LiveTranslateServerEvent::TranslationStarted,
+        RealtimeServerEvent::TranslationStarted,
         now + Duration::from_secs(13),
     );
     controller.did_stop();
@@ -317,12 +318,12 @@ fn pending_deadlines_remain_independent_per_audio_source() {
     controller.set_audio_input(AudioInput::Both);
     controller.handle_from_at(
         AudioSource::System,
-        LiveTranslateServerEvent::TranslationStarted,
+        RealtimeServerEvent::TranslationStarted,
         now,
     );
     controller.handle_from_at(
         AudioSource::Microphone,
-        LiveTranslateServerEvent::TranslationStarted,
+        RealtimeServerEvent::TranslationStarted,
         now + Duration::from_secs(2),
     );
     assert!(controller.tick(now + TRANSLATION_PENDING_TIMEOUT));
@@ -342,24 +343,23 @@ fn pending_deadlines_remain_independent_per_audio_source() {
 #[test]
 fn identified_late_final_keeps_newer_text_language_and_pending_owner() {
     let mut controller = SourceSessionController::default();
-    let source = |id: &str, text: &str, language: &str| LiveTranslateServerEvent::UtteranceText {
+    let source = |id: &str, text: &str, language: &str| RealtimeServerEvent::UtteranceText {
         utterance_id: id.into(),
         role: UtteranceRole::Source,
         text: text.into(),
         is_final: true,
         language: Some(language.into()),
     };
-    let pair = |id: &str, text: &str, language: &str| {
-        LiveTranslateServerEvent::SubtitleIdentifiedFinalPair {
+    let pair =
+        |id: &str, text: &str, language: &str| RealtimeServerEvent::SubtitleIdentifiedFinalPair {
             utterance_id: id.into(),
             source: text.into(),
             translation: format!("译文 {text}"),
             language: Some(language.into()),
-        }
-    };
+        };
     controller.handle(source("A", "Older sentence", "en"));
     controller.handle(source("B", "새로운 문장", "ko"));
-    controller.handle(LiveTranslateServerEvent::TranslationStarted);
+    controller.handle(RealtimeServerEvent::TranslationStarted);
     controller.handle(pair("A", "Older sentence", "en"));
     assert!(controller.state.is_translation_pending);
     assert_eq!(
@@ -387,7 +387,7 @@ fn identified_late_final_keeps_newer_text_language_and_pending_owner() {
         Some("B")
     );
     assert_eq!(controller.state.subtitles.history.len(), 2);
-    controller.handle(LiveTranslateServerEvent::TranslationStarted);
+    controller.handle(RealtimeServerEvent::TranslationStarted);
     let pending = controller.state.clone();
     controller.handle(pair("A", "Older sentence", "en"));
     assert_eq!(controller.state, pending);
@@ -398,20 +398,20 @@ fn registered_complete_previews_keep_late_finals_out_of_the_current_pair() {
     let mut controller = SourceSessionController::default();
     let before = controller.state.clone();
     for id in ["A", "B"] {
-        controller.handle(LiveTranslateServerEvent::UtteranceRegistered {
+        controller.handle(RealtimeServerEvent::UtteranceRegistered {
             utterance_id: id.into(),
         });
     }
     assert_eq!(controller.state, before);
     let preview =
-        |source: &str, translation: &str| LiveTranslateServerEvent::SubtitleIdentifiedPreviewPair {
+        |source: &str, translation: &str| RealtimeServerEvent::SubtitleIdentifiedPreviewPair {
             utterance_id: "B".into(),
             source: source.into(),
             translation: translation.into(),
             language: Some("ko".into()),
         };
     controller.handle(preview("Synthetic B", "Synthetic translated B"));
-    controller.handle(LiveTranslateServerEvent::SubtitleIdentifiedFinalPair {
+    controller.handle(RealtimeServerEvent::SubtitleIdentifiedFinalPair {
         utterance_id: "A".into(),
         source: "Synthetic A".into(),
         translation: "Synthetic translated A".into(),
@@ -460,14 +460,14 @@ fn registered_complete_previews_keep_late_finals_out_of_the_current_pair() {
         .unwrap();
     assert_eq!(revised.source.text, "Synthetic B revised");
     assert_eq!(revised.translation.text, "Synthetic translation revised");
-    controller.handle(LiveTranslateServerEvent::SubtitleIdentifiedFinalPair {
+    controller.handle(RealtimeServerEvent::SubtitleIdentifiedFinalPair {
         utterance_id: "B".into(),
         source: "Synthetic B final".into(),
         translation: "Synthetic translation final".into(),
         language: Some("ko".into()),
     });
     let confirmed = controller.state.clone();
-    controller.handle(LiveTranslateServerEvent::SubtitleIdentifiedPreviewPair {
+    controller.handle(RealtimeServerEvent::SubtitleIdentifiedPreviewPair {
         utterance_id: "B".into(),
         source: "Obsolete source".into(),
         translation: "Obsolete translation".into(),
@@ -476,11 +476,11 @@ fn registered_complete_previews_keep_late_finals_out_of_the_current_pair() {
     assert_eq!(controller.state, confirmed);
     controller.clear_subtitles();
     let cleared = controller.state.clone();
-    controller.handle(LiveTranslateServerEvent::UtteranceRegistered {
+    controller.handle(RealtimeServerEvent::UtteranceRegistered {
         utterance_id: "B".into(),
     });
     controller.handle(preview("Cleared source", "Cleared translation"));
-    controller.handle(LiveTranslateServerEvent::SubtitleIdentifiedFinalPair {
+    controller.handle(RealtimeServerEvent::SubtitleIdentifiedFinalPair {
         utterance_id: "B".into(),
         source: "Cleared source".into(),
         translation: "Cleared translation".into(),
@@ -493,7 +493,7 @@ fn registered_complete_previews_keep_late_finals_out_of_the_current_pair() {
 fn identified_pair_is_atomic_while_stopping_and_repeated_ids_remain_distinct() {
     let mut controller = TranslationSessionController::default();
     for id in ["first", "second"] {
-        controller.handle(LiveTranslateServerEvent::UtteranceText {
+        controller.handle(RealtimeServerEvent::UtteranceText {
             utterance_id: id.into(),
             role: UtteranceRole::Source,
             text: "Repeat sentence".into(),
@@ -501,7 +501,7 @@ fn identified_pair_is_atomic_while_stopping_and_repeated_ids_remain_distinct() {
             language: Some("en".into()),
         });
         controller.begin_stopping();
-        controller.handle(LiveTranslateServerEvent::SubtitleIdentifiedFinalPair {
+        controller.handle(RealtimeServerEvent::SubtitleIdentifiedFinalPair {
             utterance_id: id.into(),
             source: "Repeat sentence".into(),
             translation: "重复句子".into(),
@@ -519,7 +519,7 @@ fn identified_pair_is_atomic_while_stopping_and_repeated_ids_remain_distinct() {
 #[test]
 fn replayed_confirmation_cannot_clear_pending_work_or_rewind_a_live_pair() {
     let mut controller = SourceSessionController::default();
-    let replay = LiveTranslateServerEvent::SubtitleConfirmedPair {
+    let replay = RealtimeServerEvent::SubtitleConfirmedPair {
         source_utterance_id: None,
         utterance_id: 1,
         source: "Synthetic final".into(),
@@ -527,17 +527,17 @@ fn replayed_confirmation_cannot_clear_pending_work_or_rewind_a_live_pair() {
         translation: "Synthetic final translation".into(),
     };
     controller.handle(replay.clone());
-    controller.handle(LiveTranslateServerEvent::SubtitlePreviewPair {
+    controller.handle(RealtimeServerEvent::SubtitlePreviewPair {
         source_utterance_id: None,
         source: "New synthetic source".into(),
         language: Some("ja".into()),
         translation: "New synthetic translation".into(),
     });
-    controller.handle(LiveTranslateServerEvent::TranslationStarted);
+    controller.handle(RealtimeServerEvent::TranslationStarted);
     let expected = controller.state.clone();
     controller.handle(replay);
     assert_eq!(controller.state, expected);
-    controller.handle(LiveTranslateServerEvent::SubtitleConfirmedPair {
+    controller.handle(RealtimeServerEvent::SubtitleConfirmedPair {
         source_utterance_id: None,
         utterance_id: 2,
         source: " ".into(),
@@ -550,14 +550,14 @@ fn replayed_confirmation_cannot_clear_pending_work_or_rewind_a_live_pair() {
 #[test]
 fn oversized_events_cannot_clear_pending_recovery_or_claim_a_confirmation() {
     let mut controller = SourceSessionController::default();
-    controller.handle(LiveTranslateServerEvent::SubtitlePreviewPair {
+    controller.handle(RealtimeServerEvent::SubtitlePreviewPair {
         source_utterance_id: None,
         source: "Synthetic complete source".into(),
         language: Some("ja".into()),
         translation: "Synthetic complete translation".into(),
     });
-    controller.handle(LiveTranslateServerEvent::TranslationStarted);
-    controller.handle(LiveTranslateServerEvent::PreviewTranslationStarted { request_id: 7 });
+    controller.handle(RealtimeServerEvent::TranslationStarted);
+    controller.handle(RealtimeServerEvent::PreviewTranslationStarted { request_id: 7 });
     controller.state.translation_recovery =
         Some(crate::core::diagnostics::latency::TranslationRecovery {
             reason: crate::core::diagnostics::latency::TranslationRecoveryReason::RateLimited,
@@ -567,13 +567,13 @@ fn oversized_events_cannot_clear_pending_recovery_or_claim_a_confirmation() {
     let expected = controller.state.clone();
     let oversized = "x".repeat(crate::core::models::MAX_SUBTITLE_TEXT_BYTES + 1);
     for event in [
-        LiveTranslateServerEvent::SourceUtteranceFinal {
+        RealtimeServerEvent::SourceUtteranceFinal {
             utterance_id: 1,
             text: oversized.clone(),
             language: Some("en".into()),
         },
-        LiveTranslateServerEvent::TranslationDraft(oversized.clone()),
-        LiveTranslateServerEvent::SubtitleConfirmedPair {
+        RealtimeServerEvent::TranslationDraft(oversized.clone()),
+        RealtimeServerEvent::SubtitleConfirmedPair {
             source_utterance_id: None,
             utterance_id: 1,
             source: "valid".into(),
@@ -584,7 +584,7 @@ fn oversized_events_cannot_clear_pending_recovery_or_claim_a_confirmation() {
         controller.handle(event);
         assert_eq!(controller.state, expected);
     }
-    controller.handle(LiveTranslateServerEvent::SubtitleConfirmedPair {
+    controller.handle(RealtimeServerEvent::SubtitleConfirmedPair {
         source_utterance_id: None,
         utterance_id: 1,
         source: "Synthetic valid final".into(),
@@ -600,24 +600,24 @@ fn oversized_events_cannot_clear_pending_recovery_or_claim_a_confirmation() {
 fn preview_http_pending_is_owner_matched_and_does_not_change_final_pairing() {
     let mut controller = SourceSessionController::default();
     controller.did_connect();
-    controller.handle(LiveTranslateServerEvent::PreviewTranslationStarted { request_id: 1 });
+    controller.handle(RealtimeServerEvent::PreviewTranslationStarted { request_id: 1 });
     assert!(controller.state.is_translation_preview_pending);
     assert!(!controller.state.is_translation_pending);
-    controller.handle(LiveTranslateServerEvent::SourceDraft {
+    controller.handle(RealtimeServerEvent::SourceDraft {
         text: "Synthetic source".into(),
         language: Some("en".into()),
     });
-    controller.handle(LiveTranslateServerEvent::TranslationDraft(
+    controller.handle(RealtimeServerEvent::TranslationDraft(
         "Synthetic partial".into(),
     ));
     assert!(controller.state.is_translation_preview_pending);
     assert!(controller.state.subtitles.history.is_empty());
-    controller.handle(LiveTranslateServerEvent::PreviewTranslationStarted { request_id: 2 });
-    controller.handle(LiveTranslateServerEvent::PreviewTranslationFinished { request_id: 1 });
+    controller.handle(RealtimeServerEvent::PreviewTranslationStarted { request_id: 2 });
+    controller.handle(RealtimeServerEvent::PreviewTranslationFinished { request_id: 1 });
     assert!(controller.state.is_translation_preview_pending);
     controller.clear_translation_pending();
     assert!(controller.state.is_translation_preview_pending);
-    controller.handle(LiveTranslateServerEvent::PreviewTranslationFinished { request_id: 2 });
+    controller.handle(RealtimeServerEvent::PreviewTranslationFinished { request_id: 2 });
     assert!(!controller.state.is_translation_preview_pending);
     assert!(!controller.state.is_translation_pending);
     assert!(controller.state.subtitles.history.is_empty());
@@ -626,14 +626,14 @@ fn preview_http_pending_is_owner_matched_and_does_not_change_final_pairing() {
 #[test]
 fn preview_cleanup_cannot_clear_a_final_and_final_start_clears_old_preview() {
     let mut controller = SourceSessionController::default();
-    controller.handle(LiveTranslateServerEvent::PreviewTranslationStarted { request_id: 1 });
-    controller.handle(LiveTranslateServerEvent::TranslationStarted);
+    controller.handle(RealtimeServerEvent::PreviewTranslationStarted { request_id: 1 });
+    controller.handle(RealtimeServerEvent::TranslationStarted);
     assert!(!controller.state.is_translation_preview_pending);
     assert!(controller.state.is_translation_pending);
-    controller.handle(LiveTranslateServerEvent::PreviewTranslationFinished { request_id: 1 });
+    controller.handle(RealtimeServerEvent::PreviewTranslationFinished { request_id: 1 });
     assert!(controller.state.is_translation_pending);
-    controller.handle(LiveTranslateServerEvent::PreviewTranslationStarted { request_id: 2 });
-    controller.handle(LiveTranslateServerEvent::PreviewTranslationFinished { request_id: 2 });
+    controller.handle(RealtimeServerEvent::PreviewTranslationStarted { request_id: 2 });
+    controller.handle(RealtimeServerEvent::PreviewTranslationFinished { request_id: 2 });
     assert!(!controller.state.is_translation_preview_pending);
     assert!(controller.state.is_translation_pending);
 }
@@ -650,7 +650,7 @@ fn preview_pending_is_cleared_on_each_session_lifecycle_boundary() {
     ];
     for boundary in boundaries {
         let mut controller = SourceSessionController::default();
-        controller.handle(LiveTranslateServerEvent::PreviewTranslationStarted { request_id: 1 });
+        controller.handle(RealtimeServerEvent::PreviewTranslationStarted { request_id: 1 });
         boundary(&mut controller);
         assert!(!controller.state.is_translation_preview_pending);
         assert!(controller.preview_pending_id.is_none());
@@ -667,8 +667,8 @@ fn translation_backoff_is_nonterminal_and_lifecycle_or_valid_text_clears_it() {
     };
     let mut controller = SourceSessionController::default();
     controller.did_connect();
-    controller.handle(LiveTranslateServerEvent::TranslationStarted);
-    controller.handle(LiveTranslateServerEvent::TranslationDeferred(recovery));
+    controller.handle(RealtimeServerEvent::TranslationStarted);
+    controller.handle(RealtimeServerEvent::TranslationDeferred(recovery));
     assert_eq!(controller.state.status, SessionStatus::Listening);
     assert!(controller.state.status.is_active());
     assert!(!controller.state.is_translation_pending);
@@ -678,21 +678,21 @@ fn translation_backoff_is_nonterminal_and_lifecycle_or_valid_text_clears_it() {
         retry_scheduled: false,
         ..recovery
     };
-    controller.handle(LiveTranslateServerEvent::TranslationDeferred(idle_recovery));
-    controller.handle(LiveTranslateServerEvent::SourceDraft {
+    controller.handle(RealtimeServerEvent::TranslationDeferred(idle_recovery));
+    controller.handle(RealtimeServerEvent::SourceDraft {
         text: "recognition keeps running without a scheduled retry".into(),
         language: Some("en".into()),
     });
     assert_eq!(controller.state.translation_recovery, Some(idle_recovery));
     assert_eq!(controller.state.status, SessionStatus::Listening);
     assert!(!controller.state.is_translation_pending);
-    controller.handle(LiveTranslateServerEvent::TranslationDeferred(recovery));
-    controller.handle(LiveTranslateServerEvent::SourceDraft {
+    controller.handle(RealtimeServerEvent::TranslationDeferred(recovery));
+    controller.handle(RealtimeServerEvent::SourceDraft {
         text: "new synthetic recognition".into(),
         language: Some("en".into()),
     });
     assert_eq!(controller.state.translation_recovery, Some(recovery));
-    controller.handle(LiveTranslateServerEvent::TranslationDraft(
+    controller.handle(RealtimeServerEvent::TranslationDraft(
         "valid synthetic preview".into(),
     ));
     assert_eq!(controller.state.translation_recovery, None);
@@ -702,15 +702,15 @@ fn translation_backoff_is_nonterminal_and_lifecycle_or_valid_text_clears_it() {
         SourceSessionController::did_stop,
         SourceSessionController::begin_connecting,
     ] {
-        controller.handle(LiveTranslateServerEvent::TranslationDeferred(recovery));
+        controller.handle(RealtimeServerEvent::TranslationDeferred(recovery));
         finish(&mut controller);
         assert_eq!(controller.state.translation_recovery, None);
     }
     controller.did_connect();
-    controller.handle(LiveTranslateServerEvent::TranslationDeferred(recovery));
-    controller.handle(LiveTranslateServerEvent::TranslationStarted);
+    controller.handle(RealtimeServerEvent::TranslationDeferred(recovery));
+    controller.handle(RealtimeServerEvent::TranslationStarted);
     assert_eq!(controller.state.translation_recovery, None);
-    controller.handle(LiveTranslateServerEvent::TranslationDeferred(recovery));
+    controller.handle(RealtimeServerEvent::TranslationDeferred(recovery));
     controller.did_fail("credential_authentication_failed");
     assert_eq!(controller.state.translation_recovery, None);
     assert!(!controller.state.status.is_active());
@@ -736,25 +736,21 @@ fn session_follows_the_happy_path_lifecycle() {
 #[test]
 fn server_events_update_subtitle_state() {
     let mut controller = SourceSessionController::default();
-    controller.handle(LiveTranslateServerEvent::SourceDraft {
+    controller.handle(RealtimeServerEvent::SourceDraft {
         text: "Hello wor".into(),
         language: Some("en".into()),
     });
-    controller.handle(LiveTranslateServerEvent::TranslationDraft(
-        "你好，世".into(),
-    ));
+    controller.handle(RealtimeServerEvent::TranslationDraft("你好，世".into()));
 
     assert_eq!(controller.state.subtitles.source.text, "Hello wor");
     assert!(!controller.state.subtitles.source.is_final);
     assert_eq!(controller.state.subtitles.translation.text, "你好，世");
 
-    controller.handle(LiveTranslateServerEvent::SourceFinal {
+    controller.handle(RealtimeServerEvent::SourceFinal {
         text: "Hello world.".into(),
         language: Some("en".into()),
     });
-    controller.handle(LiveTranslateServerEvent::TranslationFinal(
-        "你好，世界。".into(),
-    ));
+    controller.handle(RealtimeServerEvent::TranslationFinal("你好，世界。".into()));
 
     assert_eq!(controller.state.subtitles.history.len(), 1);
     assert!(controller.state.subtitles.translation.is_final);
@@ -767,7 +763,7 @@ fn server_events_update_subtitle_state() {
 #[test]
 fn a_new_connection_clears_the_previously_detected_language() {
     let mut controller = SourceSessionController::default();
-    controller.handle(LiveTranslateServerEvent::SourceDraft {
+    controller.handle(RealtimeServerEvent::SourceDraft {
         text: "こんにちは".into(),
         language: Some("ja".into()),
     });
@@ -784,7 +780,7 @@ fn a_new_connection_clears_the_previously_detected_language() {
 fn service_errors_move_the_session_to_error() {
     let mut controller = SourceSessionController::default();
     controller.begin_connecting();
-    controller.handle(LiveTranslateServerEvent::Error {
+    controller.handle(RealtimeServerEvent::Error {
         code: "invalid_value".into(),
         message: "Bad language".into(),
     });
@@ -800,15 +796,13 @@ fn translation_activity_follows_the_real_plus_request_lifecycle() {
     let mut controller = SourceSessionController::default();
     controller.did_connect();
 
-    controller.handle(LiveTranslateServerEvent::TranslationStarted);
+    controller.handle(RealtimeServerEvent::TranslationStarted);
     assert!(controller.state.is_translation_pending);
 
-    controller.handle(LiveTranslateServerEvent::TranslationFinal(
-        "翻译完成。".into(),
-    ));
+    controller.handle(RealtimeServerEvent::TranslationFinal("翻译完成。".into()));
     assert!(!controller.state.is_translation_pending);
 
-    controller.handle(LiveTranslateServerEvent::TranslationStarted);
+    controller.handle(RealtimeServerEvent::TranslationStarted);
     controller.did_fail("Request failed");
     assert!(!controller.state.is_translation_pending);
 }
@@ -817,14 +811,12 @@ fn translation_activity_follows_the_real_plus_request_lifecycle() {
 fn pausing_clears_translation_activity_without_discarding_subtitles() {
     let mut controller = SourceSessionController::default();
     controller.did_connect();
-    controller.handle(LiveTranslateServerEvent::SourceFinal {
+    controller.handle(RealtimeServerEvent::SourceFinal {
         text: "Please wait.".into(),
         language: Some("en".into()),
     });
-    controller.handle(LiveTranslateServerEvent::TranslationFinal(
-        "请稍等。".into(),
-    ));
-    controller.handle(LiveTranslateServerEvent::TranslationStarted);
+    controller.handle(RealtimeServerEvent::TranslationFinal("请稍等。".into()));
+    controller.handle(RealtimeServerEvent::TranslationStarted);
     let subtitles_before_pause = controller.state.subtitles.clone();
 
     controller.did_pause();
@@ -838,11 +830,11 @@ fn pausing_clears_translation_activity_without_discarding_subtitles() {
 fn clearing_translation_pending_keeps_status_and_subtitles() {
     let mut controller = SourceSessionController::default();
     controller.did_connect();
-    controller.handle(LiveTranslateServerEvent::SourceFinal {
+    controller.handle(RealtimeServerEvent::SourceFinal {
         text: "Hello.".into(),
         language: Some("en".into()),
     });
-    controller.handle(LiveTranslateServerEvent::TranslationStarted);
+    controller.handle(RealtimeServerEvent::TranslationStarted);
     assert!(controller.state.is_translation_pending);
     let subtitles_before = controller.state.subtitles.clone();
 
@@ -854,7 +846,7 @@ fn clearing_translation_pending_keeps_status_and_subtitles() {
     assert!(controller.state.is_translation_timed_out);
     assert_eq!(controller.state.subtitles, subtitles_before);
 
-    controller.handle(LiveTranslateServerEvent::TranslationStarted);
+    controller.handle(RealtimeServerEvent::TranslationStarted);
     assert!(!controller.state.is_translation_timed_out);
 }
 
@@ -862,11 +854,11 @@ fn clearing_translation_pending_keeps_status_and_subtitles() {
 fn clearing_subtitles_does_not_change_session_status() {
     let mut controller = SourceSessionController::default();
     controller.did_connect();
-    controller.handle(LiveTranslateServerEvent::SourceFinal {
+    controller.handle(RealtimeServerEvent::SourceFinal {
         text: "Hello.".into(),
         language: Some("en".into()),
     });
-    controller.handle(LiveTranslateServerEvent::TranslationFinal("你好。".into()));
+    controller.handle(RealtimeServerEvent::TranslationFinal("你好。".into()));
 
     controller.clear_subtitles();
 
@@ -878,8 +870,8 @@ fn clearing_subtitles_does_not_change_session_status() {
 fn clear_resets_pending_work_without_stopping_and_new_preview_remains_owned() {
     let mut controller = SourceSessionController::default();
     controller.did_connect();
-    controller.handle(LiveTranslateServerEvent::TranslationStarted);
-    controller.handle(LiveTranslateServerEvent::PreviewTranslationStarted { request_id: 1 });
+    controller.handle(RealtimeServerEvent::TranslationStarted);
+    controller.handle(RealtimeServerEvent::PreviewTranslationStarted { request_id: 1 });
     controller.state.is_translation_timed_out = true;
     controller.state.translation_recovery =
         Some(crate::core::diagnostics::latency::TranslationRecovery {
@@ -893,10 +885,10 @@ fn clear_resets_pending_work_without_stopping_and_new_preview_remains_owned() {
     assert!(!controller.state.is_translation_preview_pending);
     assert!(!controller.state.is_translation_timed_out);
     assert!(controller.state.translation_recovery.is_none());
-    controller.handle(LiveTranslateServerEvent::PreviewTranslationStarted { request_id: 2 });
-    controller.handle(LiveTranslateServerEvent::PreviewTranslationFinished { request_id: 1 });
+    controller.handle(RealtimeServerEvent::PreviewTranslationStarted { request_id: 2 });
+    controller.handle(RealtimeServerEvent::PreviewTranslationFinished { request_id: 1 });
     assert!(controller.state.is_translation_preview_pending);
-    controller.handle(LiveTranslateServerEvent::PreviewTranslationFinished { request_id: 2 });
+    controller.handle(RealtimeServerEvent::PreviewTranslationFinished { request_id: 2 });
     assert!(!controller.state.is_translation_preview_pending);
 }
 
@@ -904,24 +896,24 @@ fn clear_resets_pending_work_without_stopping_and_new_preview_remains_owned() {
 fn stopping_ignores_flushed_tail_subtitles() {
     let mut controller = SourceSessionController::default();
     controller.did_connect();
-    controller.handle(LiveTranslateServerEvent::SourceFinal {
+    controller.handle(RealtimeServerEvent::SourceFinal {
         text: "Last real line.".into(),
         language: Some("en".into()),
     });
-    controller.handle(LiveTranslateServerEvent::TranslationFinal(
+    controller.handle(RealtimeServerEvent::TranslationFinal(
         "最后一句正常字幕。".into(),
     ));
     let subtitles_before_stopping = controller.state.subtitles.clone();
 
     controller.begin_stopping();
-    controller.handle(LiveTranslateServerEvent::SourceFinal {
+    controller.handle(RealtimeServerEvent::SourceFinal {
         text: "Translation mode ended.".into(),
         language: Some("en".into()),
     });
-    controller.handle(LiveTranslateServerEvent::TranslationFinal(
+    controller.handle(RealtimeServerEvent::TranslationFinal(
         "翻译模式已结束。".into(),
     ));
-    controller.handle(LiveTranslateServerEvent::SessionFinished);
+    controller.handle(RealtimeServerEvent::SessionFinished);
 
     assert_eq!(controller.state.status, SessionStatus::Stopping);
     assert_eq!(controller.state.subtitles, subtitles_before_stopping);
@@ -933,7 +925,7 @@ fn stopping_accepts_a_provider_confirmed_atomic_tail_pair() {
     controller.did_connect();
     controller.begin_stopping();
 
-    controller.handle(LiveTranslateServerEvent::SubtitleFinalPair {
+    controller.handle(RealtimeServerEvent::SubtitleFinalPair {
         source: "Confirmed tail".into(),
         language: Some("en".into()),
         translation: "已确认的尾句".into(),
@@ -955,7 +947,7 @@ fn stopping_accepts_a_provider_confirmed_atomic_tail_pair() {
 fn unknown_server_events_leave_state_unchanged() {
     let mut controller = SourceSessionController::default();
     let before = controller.state.clone();
-    controller.handle(LiveTranslateServerEvent::Ignored {
+    controller.handle(RealtimeServerEvent::Ignored {
         kind: "response.created".into(),
     });
     assert_eq!(controller.state, before);
@@ -965,7 +957,7 @@ fn unknown_server_events_leave_state_unchanged() {
 fn atomic_pair_updates_history_and_detected_language_together() {
     let mut controller = SourceSessionController::default();
     controller.did_connect();
-    controller.handle(LiveTranslateServerEvent::SubtitleFinalPair {
+    controller.handle(RealtimeServerEvent::SubtitleFinalPair {
         source: "Hello.".into(),
         language: Some("en".into()),
         translation: "你好。".into(),
@@ -988,14 +980,14 @@ fn atomic_pair_updates_history_and_detected_language_together() {
 fn stamped_utterance_text_reaches_the_snapshot_with_its_identity() {
     let mut controller = SourceSessionController::default();
     controller.did_connect();
-    controller.handle(LiveTranslateServerEvent::UtteranceText {
+    controller.handle(RealtimeServerEvent::UtteranceText {
         utterance_id: "item_source".into(),
         role: UtteranceRole::Source,
         text: "Hello.".into(),
         is_final: true,
         language: Some("en".into()),
     });
-    controller.handle(LiveTranslateServerEvent::UtteranceText {
+    controller.handle(RealtimeServerEvent::UtteranceText {
         utterance_id: "item_source".into(),
         role: UtteranceRole::Translation,
         text: "你好。".into(),

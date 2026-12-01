@@ -104,7 +104,7 @@ window.applyUpdateCase = async (options = {}) => {
   else if (next.state === "restartError") await activeSession.performAction();
 
   document.documentElement.dataset.platform = next.platform;
-  document.documentElement.lang = next.language === "zh" ? "zh-CN" : next.language;
+  document.documentElement.lang = next.language;
   history.replaceState(null, "", "#application-settings");
   localStorage.setItem("mimi.settings-theme", next.theme);
   setStoredUiLanguage(next.language);

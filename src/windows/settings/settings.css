@@ -2862,25 +2862,6 @@
   flex-wrap: wrap;
   gap: 4px;
 }
-.tencent-setup-help,
-.tencent-setup-help__label,
-.tencent-setup-help__actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.tencent-setup-help {
-  flex-wrap: wrap;
-  gap: 8px 12px;
-}
-.tencent-setup-help__label {
-  font-size: 14px;
-}
-.tencent-setup-help__actions {
-  margin-inline-start: auto;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-}
 .service-stage__heading h3 {
   margin: 0;
   color: var(--settings-text);
@@ -3415,34 +3396,20 @@
 
 
 /* Setup actions share the input column and a consistent trailing alignment. */
-.alibaba-realtime-settings {
-  border-top: 0;
-  margin-top: 16px;
-  padding-top: 0;
-}
-.alibaba-setup-control,
 .service-setup-control {
   display: grid;
   grid-column: 2;
   min-width: 0;
   gap: 6px;
 }
-.alibaba-setup-control > .alibaba-setup-link,
-.service-setup-control > .translation-setup-link,
-.service-setup-control > .translation-setup-keyless {
+.service-setup-control > .translation-setup-link {
   justify-self: end;
 }
 @media (max-width: 700px) {
-  .service-stage .settings-field > .alibaba-setup-control,
   .service-stage .settings-field > .service-setup-control {
     grid-column: 1 / -1;
   }
 }
-.alibaba-setup-field-label {
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.alibaba-setup-link,
 .translation-setup-link {
   display: inline-flex;
   align-items: center;
@@ -3488,7 +3455,6 @@
   line-height: 1.5;
 }
 .service-editor-module > .profile-form { margin: 0; }
-.service-editor-module .alibaba-realtime-settings { margin: 0; gap: 16px; }
 .service-editor-module .credential-panel { border-top: 0; padding-top: 0; }
 .service-editor-module .service-stages { margin: 0; gap: 24px; }
 .service-editor-module .service-stage { border-top: 0; padding-top: 0; gap: 16px; }
@@ -3502,11 +3468,8 @@
 .service-editor-module--languages .profile-language-settings { display: grid; gap: 16px; }
 .service-editor-module--management .service-detail__actions { margin: 0; }
 .service-editor-module .service-stage__field-label { gap: 6px; }
-.service-editor-module .alibaba-setup-link,
 .service-editor-module .translation-setup-link { font-size: inherit; min-height: 24px; }
-.service-editor-module .alibaba-setup-control,
 .service-editor-module .service-setup-control { gap: 8px; }
-.translation-setup-keyless { color: var(--settings-text-muted); font-size: inherit; }
 .service-editor-module .service-stage .settings-field,
 .service-editor-module .service-detail__name > .settings-field,
 .service-detail .service-proxies .settings-row,
@@ -3525,12 +3488,10 @@
   .service-editor-module--languages .settings-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .service-editor-module .service-stage .settings-field > .config-input-group,
   .service-editor-module .service-stage .settings-field > .settings-select-wrap,
-  .service-editor-module .service-stage .settings-field > .alibaba-setup-control,
   .service-editor-module .service-stage .settings-field > .service-setup-control { grid-column: 1 / -1; }
   .service-editor-module .service-stage__heading { gap: 8px 12px; }
 }
 
-.service-editor-module .settings-field:has(> .alibaba-setup-control) > :first-child,
 .service-editor-module .settings-field:has(> .service-setup-control) > :first-child {
   align-self: start;
   min-height: 36px;
@@ -3548,7 +3509,6 @@
 .services-home .services-toolbar { margin-bottom: 16px; }
 @media (max-width: 700px) {
   #service-profiles-panel > #audio-input { padding: 16px; }
-  .service-editor-module .settings-field:has(> .alibaba-setup-control) > :first-child,
   .service-editor-module .settings-field:has(> .service-setup-control) > :first-child { min-height: auto; }
 }
 

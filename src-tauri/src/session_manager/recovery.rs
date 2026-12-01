@@ -13,7 +13,7 @@ use crate::audio::SystemAudioCaptureFailure;
 use crate::clients::transport::provider_events::ProviderEvent;
 use crate::core::audio::audio_input::AudioSource;
 use crate::core::diagnostics::support_diagnostics::{RecoveryAction, SafeFailure};
-use crate::core::protocols::realtime::live_translate::LiveTranslateServerEvent;
+use crate::core::protocols::realtime::server_event::RealtimeServerEvent;
 use crate::core::services::provider::ProviderKind;
 use crate::pipeline_log;
 use mimi_runtime::core::lifecycle::health::{probe_connection_health, HEALTH_CHECK_INTERVAL};
@@ -326,7 +326,7 @@ impl SessionManager {
                             source,
                             generation,
                             ProviderEvent::unsequenced(
-                                LiveTranslateServerEvent::Error {
+                                RealtimeServerEvent::Error {
                                     code: label.into(),
                                     message: label.into(),
                                 },

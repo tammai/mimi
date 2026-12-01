@@ -13,13 +13,13 @@ afterEach(() => vi.useRealTimers());
 const SETTINGS: SettingsSnapshot = {
   profiles: [
     {
-      id: "alibaba-default",
-      name: "Alibaba Cloud",
-      provider: "alibabaCloud",
+      id: "openai-default",
+      name: "OpenAI",
+      provider: "openAIRealtime",
       credentialState: "present",
     },
   ],
-  activeProfileId: "alibaba-default",
+  activeProfileId: "openai-default",
   sourceLanguage: "auto",
   targetLanguage: "zh",
   translationMode: "lowLatency",

@@ -20,7 +20,6 @@ mod text_translation;
 use text_translation::TextTranslationClient;
 
 use crate::clients::recognition::recognition_client::{RecognitionClient, RecognitionClientError};
-use crate::clients::translation::qwen_mt_client::QwenMTClient;
 use crate::clients::transport::provider_events::{
     provider_event_channel, ProviderEventReceiver, ProviderEventSender,
 };
@@ -29,8 +28,8 @@ use crate::core::diagnostics::latency::{
     TranslationLatency, TranslationLatencyKind, TranslationRecovery, TranslationRecoveryReason,
 };
 use crate::core::models::{SourceLanguage, TargetLanguage};
-use crate::core::protocols::realtime::live_translate::LiveTranslateServerEvent;
-use crate::core::protocols::translation::qwen_mt::{QwenMTClientError, QwenMTModel};
+use crate::core::protocols::realtime::server_event::RealtimeServerEvent;
+use crate::core::protocols::translation::text_translation_error::TextTranslationError;
 use crate::core::services::configuration::LiveTranslationConfiguration;
 #[cfg(test)]
 use crate::core::services::credentials::ProviderCredentials;
@@ -59,10 +58,8 @@ const ASR_BRIDGE_FINISH_TIMEOUT: Duration =
 const OVERLOAD_ERROR_CODE: &str = "translation_backlog_overflow";
 const OVERLOAD_ERROR_MESSAGE: &str = "Translation fell behind live audio. mimi is reconnecting.";
 
-type PartialHandler = Arc<dyn Fn(String) + Send + Sync>;
-
-fn recognition_error(error: RecognitionClientError) -> QwenMTClientError {
-    QwenMTClientError::RequestFailed {
+fn recognition_error(error: RecognitionClientError) -> TextTranslationError {
+    TextTranslationError::RequestFailed {
         status_code: if error.is_authentication_failure() || error.is_missing_credentials() {
             401
         } else if error.is_invalid_configuration() {
@@ -229,7 +226,7 @@ struct PipelineState {
     /// `(text, revision_after_final)`. An identical final with no intervening
     /// draft is a duplicate; the same spoken line after a new draft is not.
     last_server_final: Option<(String, u64)>,
-    /// Positive Audio3 sentence IDs belong to the current recognizer task.
+    /// Positive recognizer sentence IDs belong to the current recognizer task.
     /// One watermark rejects replays without depending on draft delivery.
     last_source_utterance_id: Option<u64>,
     /// Identity of the newest observed cumulative draft, independently of
@@ -291,7 +288,6 @@ pub struct HighQualityTranslationClient {
     translation_latency: Arc<std::sync::Mutex<Option<TranslationLatency>>>,
     stable_draft_delay: Duration,
     maximum_wait_delay: Duration,
-    streams_finals: bool,
 }
 
 impl HighQualityTranslationClient {
@@ -300,14 +296,6 @@ impl HighQualityTranslationClient {
             self.asr_client.network_endpoint(),
             self.mt.network_endpoint(),
         )
-    }
-
-    #[cfg(test)]
-    pub(in crate::clients) fn qwen_model_for_test(&self) -> Option<(QwenMTModel, bool)> {
-        match self.mt.as_ref() {
-            TextTranslationClient::Qwen(_, model) => Some((*model, self.streams_finals)),
-            _ => None,
-        }
     }
 
     pub fn set_audio_pending_gate(&self, gate: crate::core::audio::pending_pcm::PendingPcmGate) {
@@ -330,53 +318,6 @@ impl HighQualityTranslationClient {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn new(
-        api_key: &str,
-        source_language: SourceLanguage,
-        target_language: TargetLanguage,
-        final_model: QwenMTModel,
-        stable_draft_delay: Duration,
-        maximum_wait_delay: Duration,
-        long_incomplete_commit_threshold: usize,
-        events: ProviderEventSender,
-    ) -> Result<Self, QwenMTClientError> {
-        let asr_client = RecognitionClient::alibaba(api_key, source_language)
-            .map_err(|_| QwenMTClientError::MissingAPIKey)?;
-        let streams_finals = final_model != QwenMTModel::Plus;
-        let domain_hint = Some(
-            crate::core::protocols::translation::qwen_mt::QwenMTDomainHint::spoken_dialogue(
-                source_language,
-                target_language,
-            ),
-        );
-        let filler_terms =
-            crate::core::protocols::translation::qwen_mt::QwenMTDomainHint::filler_terms(
-                source_language,
-                target_language,
-            );
-        let mt = QwenMTClient::new(
-            api_key,
-            source_language,
-            target_language,
-            final_model,
-            domain_hint,
-            filler_terms,
-            Duration::from_secs(8),
-        )?;
-        Ok(Self::from_components(
-            asr_client,
-            TextTranslationClient::Qwen(mt, final_model),
-            source_language,
-            target_language,
-            stable_draft_delay,
-            maximum_wait_delay,
-            long_incomplete_commit_threshold,
-            streams_finals,
-            events,
-        ))
-    }
-
-    #[allow(clippy::too_many_arguments)]
     fn from_components(
         asr_client: RecognitionClient,
         mt: TextTranslationClient,
@@ -385,7 +326,6 @@ impl HighQualityTranslationClient {
         stable_draft_delay: Duration,
         maximum_wait_delay: Duration,
         long_incomplete_commit_threshold: usize,
-        streams_finals: bool,
         events: ProviderEventSender,
     ) -> Self {
         Self {
@@ -428,124 +368,7 @@ impl HighQualityTranslationClient {
             translation_latency: Default::default(),
             stable_draft_delay,
             maximum_wait_delay,
-            streams_finals,
         }
-    }
-
-    pub fn new_deeplx(
-        asr_key: &str,
-        endpoint: &str,
-        token: &str,
-        source: SourceLanguage,
-        target: TargetLanguage,
-        events: ProviderEventSender,
-    ) -> Result<Self, QwenMTClientError> {
-        let asr = RecognitionClient::alibaba(asr_key, source)
-            .map_err(|_| QwenMTClientError::MissingAPIKey)?;
-        let mt = TextTranslationClient::DeepLX(
-            crate::clients::translation::deeplx_client::DeepLXClient::new(
-                endpoint, token, source, target,
-            )
-            .map_err(QwenMTClientError::DeepLX)?,
-        );
-        Ok(Self::from_components(
-            asr,
-            mt,
-            source,
-            target,
-            Duration::from_millis(250),
-            Duration::from_millis(1_000),
-            12,
-            false,
-            events,
-        ))
-    }
-
-    pub fn new_deepl(
-        asr_key: &str,
-        api_key: &str,
-        source: SourceLanguage,
-        target: TargetLanguage,
-        events: ProviderEventSender,
-    ) -> Result<Self, QwenMTClientError> {
-        let asr = RecognitionClient::alibaba(asr_key, source)
-            .map_err(|_| QwenMTClientError::MissingAPIKey)?;
-        let mt = TextTranslationClient::DeepL(
-            crate::clients::translation::deepl_client::DeepLClient::new(api_key, source, target)
-                .map_err(QwenMTClientError::DeepL)?,
-        );
-        Ok(Self::from_components(
-            asr,
-            mt,
-            source,
-            target,
-            Duration::from_millis(250),
-            Duration::from_millis(1_000),
-            12,
-            false,
-            events,
-        ))
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub fn new_openai_compatible(
-        asr_key: &str,
-        endpoint: &str,
-        api_key: &str,
-        model: &str,
-        source: SourceLanguage,
-        target: TargetLanguage,
-        events: ProviderEventSender,
-    ) -> Result<Self, QwenMTClientError> {
-        let asr = RecognitionClient::alibaba(asr_key, source)
-            .map_err(|_| QwenMTClientError::MissingAPIKey)?;
-        let mt = TextTranslationClient::OpenAICompatible(
-            crate::clients::translation::openai_compatible_client::OpenAICompatibleClient::new(
-                endpoint, api_key, model, source, target,
-            )
-            .map_err(QwenMTClientError::OpenAICompatible)?,
-        );
-        Ok(Self::from_components(
-            asr,
-            mt,
-            source,
-            target,
-            Duration::from_millis(250),
-            Duration::from_millis(1_000),
-            12,
-            false,
-            events,
-        ))
-    }
-
-    pub fn new_apple(
-        asr_key: &str,
-        source: SourceLanguage,
-        target: TargetLanguage,
-        events: ProviderEventSender,
-    ) -> Result<Self, QwenMTClientError> {
-        let asr = RecognitionClient::alibaba(asr_key, source)
-            .map_err(|_| QwenMTClientError::MissingAPIKey)?;
-        let mt = if target.translates_audio() {
-            TextTranslationClient::Apple(
-                crate::clients::translation::apple_translation_client::AppleTranslationClient::new(
-                    source, target,
-                )?,
-            )
-        } else {
-            TextTranslationClient::Disabled
-        };
-        Ok(Self::from_components(
-            asr,
-            mt,
-            source,
-            target,
-            Duration::from_millis(250),
-            Duration::from_millis(1_000),
-            12,
-            false,
-            events,
-        ))
     }
 
     /// All standalone recognizers consume the same independently typed text
@@ -554,7 +377,7 @@ impl HighQualityTranslationClient {
         asr: RecognitionClient,
         configuration: &LiveTranslationConfiguration,
         events: ProviderEventSender,
-    ) -> Result<Self, QwenMTClientError> {
+    ) -> Result<Self, TextTranslationError> {
         let mt = TextTranslationClient::independent(configuration)?;
         Ok(Self::from_components(
             asr,
@@ -564,7 +387,6 @@ impl HighQualityTranslationClient {
             Duration::from_millis(250),
             Duration::from_millis(1_000),
             12,
-            false,
             events,
         ))
     }
@@ -572,25 +394,14 @@ impl HighQualityTranslationClient {
     pub fn new_xai(
         configuration: &LiveTranslationConfiguration,
         events: ProviderEventSender,
-    ) -> Result<Self, QwenMTClientError> {
-        let key = configuration
-            .credentials
-            .direct_api_key()
-            .ok_or(QwenMTClientError::MissingAPIKey)?;
+    ) -> Result<Self, TextTranslationError> {
+        let key = configuration.credentials.direct_api_key().ok_or(
+            TextTranslationError::RequestFailed {
+                status_code: 401,
+                message: "Add the speech recognition API key in Settings.".into(),
+            },
+        )?;
         let asr = RecognitionClient::xai(key, configuration.source_language)
-            .map_err(recognition_error)?;
-        Self::with_independent_text(asr, configuration, events)
-    }
-
-    pub fn new_alibaba_independent(
-        configuration: &LiveTranslationConfiguration,
-        events: ProviderEventSender,
-    ) -> Result<Self, QwenMTClientError> {
-        let key = configuration
-            .credentials
-            .alibaba_key()
-            .ok_or(QwenMTClientError::MissingAPIKey)?;
-        let asr = RecognitionClient::alibaba(key, configuration.source_language)
             .map_err(recognition_error)?;
         Self::with_independent_text(asr, configuration, events)
     }
@@ -598,13 +409,13 @@ impl HighQualityTranslationClient {
     pub fn new_custom(
         configuration: &LiveTranslationConfiguration,
         events: ProviderEventSender,
-    ) -> Result<Self, QwenMTClientError> {
+    ) -> Result<Self, TextTranslationError> {
         let asr = RecognitionClient::standalone(configuration).map_err(recognition_error)?;
         Self::with_independent_text(asr, configuration, events)
     }
 
     /// Connects the recognizer and resets all draft/final workers.
-    pub async fn connect(&self) -> Result<(), QwenMTClientError> {
+    pub async fn connect(&self) -> Result<(), TextTranslationError> {
         self.mt_work_allowed.store(false, Ordering::SeqCst);
         let budget = self
             .state
@@ -637,14 +448,14 @@ impl HighQualityTranslationClient {
         Ok(())
     }
 
-    pub async fn send_audio(&self, pcm_data: &[u8]) -> Result<(), QwenMTClientError> {
+    pub async fn send_audio(&self, pcm_data: &[u8]) -> Result<(), TextTranslationError> {
         self.asr_client
             .send_audio(pcm_data)
             .await
             .map_err(recognition_error)
     }
 
-    pub async fn ping(&self, timeout: Duration) -> Result<(), QwenMTClientError> {
+    pub async fn ping(&self, timeout: Duration) -> Result<(), TextTranslationError> {
         self.asr_client
             .ping(timeout)
             .await
@@ -674,7 +485,7 @@ impl HighQualityTranslationClient {
             .wait_for_asr_bridge_finish(ASR_BRIDGE_FINISH_TIMEOUT)
             .await
         {
-            pipeline_log!("audio3 asr bridge finish timed out");
+            pipeline_log!("asr bridge finish timed out");
         }
         if self.mt_work_allowed.load(Ordering::SeqCst) {
             self.flush_pending_draft().await;
@@ -727,11 +538,11 @@ impl HighQualityTranslationClient {
         revision
     }
 
-    fn emit_content(&self, revision: u64, event: LiveTranslateServerEvent) {
+    fn emit_content(&self, revision: u64, event: RealtimeServerEvent) {
         let _ = self.events.send_content(revision, event);
     }
 
-    fn emit(&self, event: LiveTranslateServerEvent) {
+    fn emit(&self, event: RealtimeServerEvent) {
         let _ = self.events.send(event);
     }
 }
@@ -748,14 +559,14 @@ fn source_draft_event(
     source_utterance_id: Option<u64>,
     text: String,
     language: Option<String>,
-) -> LiveTranslateServerEvent {
+) -> RealtimeServerEvent {
     match source_utterance_id {
-        Some(utterance_id) => LiveTranslateServerEvent::SourceUtteranceDraft {
+        Some(utterance_id) => RealtimeServerEvent::SourceUtteranceDraft {
             utterance_id,
             text,
             language,
         },
-        None => LiveTranslateServerEvent::SourceDraft { text, language },
+        None => RealtimeServerEvent::SourceDraft { text, language },
     }
 }
 

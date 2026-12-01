@@ -212,8 +212,8 @@ The VM's Openbox X11 desktop uses a compositor for transparent windows. It
 also checks normal installed-app startup, language switching, privacy
 defaults, and the `.deb` update entry. Xlib threading is initialized before
 GTK starts, avoiding an intermittent native startup abort found by this test.
-An installed production-mode build also connected to Alibaba Cloud using an
-isolated Secret Service credential, captured generated English speech from
+An installed production-mode build also connected to a cloud speech
+service (since removed from this fork) using an isolated Secret Service credential, captured generated English speech from
 the system output, and displayed Chinese translations. This is a functional
 check, not a provider latency benchmark. Physical Linux audio hardware, public
 x86_64 artifacts, and other GNOME/KDE/Wayland compositors remain separate

@@ -20,7 +20,7 @@ async fn facade_routes_recognition_and_translation_to_distinct_proxies() {
         url: Some(format!("http://{}", text_proxy.local_addr().unwrap())),
     };
     let configuration =
-        custom_configuration(ProviderKind::CustomDashScopeASR, TargetLanguage::Japanese)
+        custom_configuration(ProviderKind::CustomOpenAIASR, TargetLanguage::Japanese)
             .with_text_credentials(TextTranslationCredentials::OpenAICompatible {
                 endpoint: format!("http://{destination_address}/v1"),
                 model: "synthetic-model".into(),
@@ -89,7 +89,7 @@ async fn facade_routes_recognition_and_translation_to_distinct_proxies() {
         panic!("expected independent pipeline")
     };
     client
-        .handle_asr_event(LiveTranslateServerEvent::SourceUtteranceFinal {
+        .handle_asr_event(RealtimeServerEvent::SourceUtteranceFinal {
             utterance_id: 1,
             text: "Synthetic source".into(),
             language: None,
@@ -99,7 +99,7 @@ async fn facade_routes_recognition_and_translation_to_distinct_proxies() {
         loop {
             if matches!(
                 events.recv().await,
-                Some(LiveTranslateServerEvent::SubtitleConfirmedPair { .. })
+                Some(RealtimeServerEvent::SubtitleConfirmedPair { .. })
             ) {
                 break;
             }
@@ -129,11 +129,7 @@ async fn facade_routes_recognition_and_translation_to_distinct_proxies() {
 #[test]
 fn independent_factory_freely_combines_recognizers_and_typed_text_destinations() {
     use crate::clients::translation::translation_client::TranslationClient;
-    for provider in [
-        ProviderKind::XAIRealtime,
-        ProviderKind::AlibabaCloud,
-        ProviderKind::CustomOpenAIASR,
-    ] {
+    for provider in [ProviderKind::XAIRealtime, ProviderKind::CustomOpenAIASR] {
         for (credentials, expected) in [
             (
                 TextTranslationCredentials::DeepL {
@@ -184,7 +180,7 @@ fn independent_factory_freely_combines_recognizers_and_typed_text_destinations()
     let (events, _) = provider_event_channel();
     assert!(matches!(
         HighQualityTranslationClient::new_xai(&configuration, events),
-        Err(QwenMTClientError::MissingTextTranslation)
+        Err(TextTranslationError::MissingTextTranslation)
     ));
     let configuration =
         independent_route_configuration(ProviderKind::XAIRealtime, TargetLanguage::Original)
@@ -220,14 +216,6 @@ async fn fixed_typed_destinations_use_the_text_proxy_without_contacting_the_spee
         ),
         (
             ProviderKind::CustomOpenAIASR,
-            TextTranslationCredentials::XAI {
-                api_key: "synthetic-grok-key".into(),
-                model: "selected-grok-model".into(),
-            },
-            "api.x.ai:443",
-        ),
-        (
-            ProviderKind::AlibabaCloud,
             TextTranslationCredentials::XAI {
                 api_key: "synthetic-grok-key".into(),
                 model: "selected-grok-model".into(),
@@ -274,7 +262,7 @@ async fn fixed_typed_destinations_use_the_text_proxy_without_contacting_the_spee
                 .unwrap();
         });
         client
-            .handle_asr_event(LiveTranslateServerEvent::SourceUtteranceFinal {
+            .handle_asr_event(RealtimeServerEvent::SourceUtteranceFinal {
                 utterance_id: 1,
                 text: "Synthetic route selection".into(),
                 language: Some("en".into()),
@@ -331,7 +319,7 @@ async fn xai_loopback_confirmed_pair(
         loop {
             let envelope = receiver.recv_with_revision().await.unwrap();
             match envelope.event {
-                LiveTranslateServerEvent::SubtitleConfirmedPair {
+                RealtimeServerEvent::SubtitleConfirmedPair {
                     source_utterance_id,
                     source,
                     translation,
@@ -343,7 +331,7 @@ async fn xai_loopback_confirmed_pair(
                     assert_eq!(envelope.content_revision, expected_revision);
                     return;
                 }
-                LiveTranslateServerEvent::Error { code, .. } => {
+                RealtimeServerEvent::Error { code, .. } => {
                     panic!("Synthetic pipeline failed: {code}")
                 }
                 _ => {}
@@ -356,11 +344,9 @@ async fn xai_loopback_confirmed_pair(
 
 #[tokio::test]
 async fn custom_recognition_original_mode_commits_without_constructing_or_accounting_for_mt() {
-    for provider in [
-        ProviderKind::CustomDashScopeASR,
-        ProviderKind::CustomOpenAIASR,
-    ] {
-        let configuration = custom_configuration(provider, TargetLanguage::Original);
+    {
+        let configuration =
+            custom_configuration(ProviderKind::CustomOpenAIASR, TargetLanguage::Original);
         let (sender, mut events) = provider_event_channel();
         let client = HighQualityTranslationClient::new_custom(&configuration, sender).unwrap();
         assert!(matches!(
@@ -368,14 +354,14 @@ async fn custom_recognition_original_mode_commits_without_constructing_or_accoun
             TextTranslationClient::Disabled
         ));
         client
-            .handle_asr_event(LiveTranslateServerEvent::SourceUtteranceFinal {
+            .handle_asr_event(RealtimeServerEvent::SourceUtteranceFinal {
                 utterance_id: 1,
                 text: "Synthetic original sentence".into(),
                 language: Some("en".into()),
             })
             .await;
         assert!(
-            matches!(events.recv().await, Some(LiveTranslateServerEvent::SubtitleConfirmedPair {
+            matches!(events.recv().await, Some(RealtimeServerEvent::SubtitleConfirmedPair {
                 source_utterance_id: Some(1), source, translation, ..
             }) if source == "Synthetic original sentence" && translation == source)
         );
@@ -404,13 +390,13 @@ async fn custom_recognition_original_mode_commits_without_constructing_or_accoun
 }
 
 #[test]
-fn custom_recognition_translation_cannot_reuse_the_recognition_key_as_a_qwen_key() {
+fn custom_recognition_translation_cannot_reuse_the_recognition_key_as_a_text_key() {
     let configuration =
-        custom_configuration(ProviderKind::CustomDashScopeASR, TargetLanguage::Japanese);
+        custom_configuration(ProviderKind::CustomOpenAIASR, TargetLanguage::Japanese);
     let (sender, _events) = provider_event_channel();
     assert!(matches!(
         HighQualityTranslationClient::new_custom(&configuration, sender),
-        Err(QwenMTClientError::MissingTextTranslation)
+        Err(TextTranslationError::MissingTextTranslation)
     ));
 }
 
@@ -424,7 +410,7 @@ async fn assert_independent_chat_final_order(chatmock: bool) {
     use tokio::io::AsyncWriteExt;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let mut configuration =
-        custom_configuration(ProviderKind::CustomDashScopeASR, TargetLanguage::Japanese);
+        custom_configuration(ProviderKind::CustomOpenAIASR, TargetLanguage::Japanese);
     configuration.text_credentials = Some(if chatmock {
         TextTranslationCredentials::ChatMock {
             endpoint: format!("http://{}/v1", listener.local_addr().unwrap()),
@@ -483,7 +469,7 @@ async fn assert_independent_chat_final_order(chatmock: bool) {
         .unwrap();
     for utterance_id in 1..=2 {
         client
-            .handle_asr_event(LiveTranslateServerEvent::SourceUtteranceFinal {
+            .handle_asr_event(RealtimeServerEvent::SourceUtteranceFinal {
                 utterance_id,
                 text: format!("Synthetic sentence {utterance_id}"),
                 language: Some("en".into()),
@@ -493,7 +479,7 @@ async fn assert_independent_chat_final_order(chatmock: bool) {
     let pairs = tokio::time::timeout(Duration::from_secs(5), async {
         let mut pairs = Vec::new();
         while pairs.len() < 2 {
-            if let Some(LiveTranslateServerEvent::SubtitleConfirmedPair {
+            if let Some(RealtimeServerEvent::SubtitleConfirmedPair {
                 source_utterance_id,
                 source,
                 translation,
@@ -522,157 +508,6 @@ async fn assert_independent_chat_final_order(chatmock: bool) {
             ),
         ]
     );
-    server.await.unwrap();
-    client.disconnect().await;
-}
-
-#[tokio::test]
-async fn repeated_document_preview_and_finals_do_not_send_session_history_as_tm_list() {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let endpoint = format!("http://{}/translate", listener.local_addr().unwrap());
-    let document = "Synthetic document with an earlier sentence and a later tail.";
-    let prefix = "Synthetic document with an earlier sentence";
-    let server = tokio::spawn(async move {
-        for (input, output) in [
-            (document, "Synthetic first complete document translation"),
-            (prefix, "Synthetic shorter prefix translation"),
-            (document, "Synthetic repeated complete document translation"),
-        ] {
-            let (mut socket, _) = tokio::time::timeout(Duration::from_secs(5), listener.accept())
-                .await
-                .unwrap()
-                .unwrap();
-            let request = read_synthetic_request(&mut socket).await;
-            let body_start = request
-                .windows(4)
-                .position(|bytes| bytes == b"\r\n\r\n")
-                .unwrap()
-                + 4;
-            let json: serde_json::Value = serde_json::from_slice(&request[body_start..]).unwrap();
-            assert_eq!(json["messages"].as_array().unwrap().len(), 1);
-            assert_eq!(json["messages"][0]["content"], input);
-            assert_eq!(json["model"], "qwen-mt-lite");
-            assert_eq!(json["stream"], true);
-            assert!(json["translation_options"].get("tm_list").is_none(),
-                    "confirmed history must not be presented as a style example for a new prefix or final");
-            assert!(json["translation_options"].get("domains").is_none());
-            let event = serde_json::json!({"choices":[{"delta":{"content":output}}]});
-            let response = format!("data: {event}\n\ndata: [DONE]\n\n");
-            write_synthetic_response(&mut socket, 200, &response).await;
-        }
-        assert!(
-            tokio::time::timeout(Duration::from_millis(100), listener.accept())
-                .await
-                .is_err()
-        );
-    });
-    let (sender, mut events) = provider_event_channel();
-    let mut client = HighQualityTranslationClient::new(
-        "synthetic-key",
-        SourceLanguage::English,
-        TargetLanguage::Japanese,
-        QwenMTModel::Lite,
-        Duration::from_secs(60),
-        Duration::from_secs(60),
-        12,
-        sender,
-    )
-    .unwrap();
-    let TextTranslationClient::Qwen(mt, _) = Arc::make_mut(&mut client.mt) else {
-        panic!("fixture uses Qwen")
-    };
-    mt.use_synthetic_endpoint(endpoint.parse().unwrap());
-    let mut controller = crate::core::lifecycle::session::TranslationSessionController::default();
-    client
-        .handle_asr_event(LiveTranslateServerEvent::SourceFinal {
-            text: document.into(),
-            language: Some("en".into()),
-        })
-        .await;
-    tokio::time::timeout(Duration::from_secs(5), async {
-        loop {
-            let event = events.recv().await.unwrap();
-            let confirmed = matches!(
-                event,
-                LiveTranslateServerEvent::SubtitleConfirmedPair { .. }
-            );
-            controller.handle(event);
-            if confirmed {
-                break;
-            }
-        }
-    })
-    .await
-    .unwrap();
-    client
-        .wait_for_final_translations(Duration::from_secs(1))
-        .await;
-    assert_eq!(
-        controller.state.subtitles.translation.text,
-        "Synthetic first complete document translation"
-    );
-    controller.clear_subtitles();
-    client
-        .handle_asr_event(LiveTranslateServerEvent::SourceDraft {
-            text: prefix.into(),
-            language: Some("en".into()),
-        })
-        .await;
-    let revision = client.state.lock().await.draft_revision;
-    client
-        .start_preview(prefix.into(), Some("en".into()), revision)
-        .await;
-    tokio::time::timeout(Duration::from_secs(5), async {
-        loop {
-            let event = events.recv().await.unwrap();
-            let completed = matches!(event, LiveTranslateServerEvent::SubtitlePreviewPair { .. });
-            controller.handle(event);
-            if completed {
-                break;
-            }
-        }
-    })
-    .await
-    .unwrap();
-    assert!(controller.state.subtitles.history.is_empty());
-    assert_eq!(
-        controller.state.subtitles.preview_pair,
-        Some(crate::core::models::PreviewSubtitlePair {
-            utterance_id: None,
-            source: prefix.into(),
-            translation: "Synthetic shorter prefix translation".into(),
-        })
-    );
-    client
-        .handle_asr_event(LiveTranslateServerEvent::SourceFinal {
-            text: document.into(),
-            language: Some("en".into()),
-        })
-        .await;
-    tokio::time::timeout(Duration::from_secs(5), async {
-        loop {
-            let event = events.recv().await.unwrap();
-            let confirmed = matches!(
-                event,
-                LiveTranslateServerEvent::SubtitleConfirmedPair { .. }
-            );
-            controller.handle(event);
-            if confirmed {
-                break;
-            }
-        }
-    })
-    .await
-    .unwrap();
-    assert!(controller.state.subtitles.preview_pair.is_none());
-    assert_eq!(controller.state.subtitles.source.text, document);
-    assert_eq!(
-        controller.state.subtitles.translation.text,
-        "Synthetic repeated complete document translation"
-    );
-    client
-        .wait_for_final_translations(Duration::from_secs(1))
-        .await;
     server.await.unwrap();
     client.disconnect().await;
 }
@@ -708,7 +543,7 @@ async fn deeplx_finals_preserve_pairs_and_order_through_real_http() {
     .unwrap();
     for text in ["first synthetic sentence.", "second synthetic sentence."] {
         client
-            .handle_asr_event(LiveTranslateServerEvent::SourceFinal {
+            .handle_asr_event(RealtimeServerEvent::SourceFinal {
                 text: text.into(),
                 language: Some("en".into()),
             })
@@ -717,7 +552,7 @@ async fn deeplx_finals_preserve_pairs_and_order_through_real_http() {
     let mut pairs = Vec::new();
     tokio::time::timeout(Duration::from_secs(3), async {
         while pairs.len() < 2 {
-            if let Some(LiveTranslateServerEvent::SubtitleConfirmedPair {
+            if let Some(RealtimeServerEvent::SubtitleConfirmedPair {
                 source,
                 translation,
                 ..
@@ -791,7 +626,7 @@ async fn openai_compatible_finals_preserve_pairs_and_order_through_real_http() {
         .unwrap();
     for text in ["first synthetic sentence.", "second synthetic sentence."] {
         client
-            .handle_asr_event(LiveTranslateServerEvent::SourceFinal {
+            .handle_asr_event(RealtimeServerEvent::SourceFinal {
                 text: text.into(),
                 language: Some("en".into()),
             })
@@ -800,7 +635,7 @@ async fn openai_compatible_finals_preserve_pairs_and_order_through_real_http() {
     let mut pairs = Vec::new();
     tokio::time::timeout(Duration::from_secs(3), async {
         while pairs.len() < 2 {
-            if let Some(LiveTranslateServerEvent::SubtitleConfirmedPair {
+            if let Some(RealtimeServerEvent::SubtitleConfirmedPair {
                 source,
                 translation,
                 ..
@@ -958,15 +793,15 @@ async fn xai_stt_chunks_reach_real_mt_before_speech_final_and_original_never_req
         tokio::time::timeout(Duration::from_secs(2), async {
             loop {
                 match receiver.recv().await.unwrap() {
-                    LiveTranslateServerEvent::SourceUtteranceDraft {
+                    RealtimeServerEvent::SourceUtteranceDraft {
                         utterance_id: 1,
                         text,
                         ..
                     } if text == "first synthetic draft" => break,
-                    LiveTranslateServerEvent::SubtitleConfirmedPair { .. } => {
+                    RealtimeServerEvent::SubtitleConfirmedPair { .. } => {
                         panic!("An interim STT result became a durable subtitle")
                     }
-                    LiveTranslateServerEvent::Error { code, .. } => {
+                    RealtimeServerEvent::Error { code, .. } => {
                         panic!("Synthetic pipeline failed: {code}")
                     }
                     _ => {}
@@ -1067,7 +902,7 @@ async fn xai_stt_chunks_reach_real_mt_before_speech_final_and_original_never_req
         while let Ok(event) = receiver.try_recv() {
             assert!(!matches!(
                 event,
-                LiveTranslateServerEvent::SubtitleConfirmedPair { .. }
+                RealtimeServerEvent::SubtitleConfirmedPair { .. }
             ));
         }
         assert!(

@@ -95,7 +95,7 @@ async fn application_target_change_waits_for_old_system_capture_without_stopping
 #[tokio::test]
 async fn audio_input_switch_seals_old_events_before_resetting_confirmation_ids() {
     let controller = Arc::new(Mutex::new(TranslationSessionController::default()));
-    let confirmed = LiveTranslateServerEvent::SubtitleConfirmedPair {
+    let confirmed = RealtimeServerEvent::SubtitleConfirmedPair {
         source_utterance_id: Some(1),
         utterance_id: 1,
         source: "Synthetic confirmed system".into(),
@@ -125,7 +125,7 @@ async fn audio_input_switch_seals_old_events_before_resetting_confirmation_ids()
             let _content = content.lock().await;
             for event in [
                 confirmed,
-                LiveTranslateServerEvent::SourceDraft {
+                RealtimeServerEvent::SourceDraft {
                     text: "Retired synthetic draft".into(),
                     language: Some("ja".into()),
                 },
@@ -172,7 +172,7 @@ fn audio_input_switch_superseded_or_failed_save_never_resets_live_watermarks() {
         let sequence = AtomicU64::new(epoch);
         let mut controller = TranslationSessionController::default();
         controller.did_connect();
-        let final_event = LiveTranslateServerEvent::SubtitleConfirmedPair {
+        let final_event = RealtimeServerEvent::SubtitleConfirmedPair {
             source_utterance_id: Some(1),
             utterance_id: 1,
             source: "Synthetic original".into(),
@@ -509,7 +509,7 @@ fn profile_selection_reconnects_only_a_live_unpaused_session() {
 #[test]
 fn profile_selection_commit_keeps_previous_configuration_on_failed_or_stale_selection() {
     let old = LiveTranslationConfiguration::for_provider(
-        ProviderKind::AlibabaCloud,
+        ProviderKind::XAIRealtime,
         "synthetic-old",
         SourceLanguage::Japanese,
         crate::core::models::TargetLanguage::English,
@@ -588,7 +588,7 @@ async fn pause_claim_after_switch_validation_inherits_the_saved_configuration() 
     let owner = Arc::new(AtomicU64::new(121));
     let active_settings = Arc::new(Mutex::new(Some(
         LiveTranslationConfiguration::for_provider(
-            crate::core::services::provider::ProviderKind::AlibabaCloud,
+            crate::core::services::provider::ProviderKind::XAIRealtime,
             "test-key",
             SourceLanguage::English,
             crate::core::models::TargetLanguage::SimplifiedChinese,

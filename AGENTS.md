@@ -7,25 +7,23 @@ Mimi is a Tauri v2 desktop app (Rust backend + React/TypeScript frontend) that l
 Preserve these product constraints:
 
 - Capture system audio by default. Microphone capture requires explicit selection and starting a session. Allow either or both sources, with independent capture, bounded queues, recognition sessions and subtitle state. Never mix sources, silently fall back, or request microphone permission for system-only sessions. Changing selected sources requires stopping and clears the audio-recording opt-in. Preserve source identity in subtitles and recordings.
-- Desktop subtitle history retention and selected-input audio recording are off by default. Android fresh installs retain three recent confirmed captions in memory; existing installations preserve their prior setting, including the legacy zero default. When enabled, save bounded confirmed subtitles and/or selected audio to private local session files as content arrives. Do not keep full session transcripts or PCM recordings in memory; only bounded overlay display content and size/limit metadata may remain there. New sessions and normal exit finalize the local files. Disabling an option clears its current-session content; saved sessions require explicit deletion.
+- Desktop subtitle history retention and selected-input audio recording are off by default. When enabled, save bounded confirmed subtitles and/or selected audio to private local session files as content arrives. Do not keep full session transcripts or PCM recordings in memory; only bounded overlay display content and size/limit metadata may remain there. New sessions and normal exit finalize the local files. Disabling an option clears its current-session content; saved sessions require explicit deletion.
 - Store production API credentials in a dedicated private local file, separate from preferences and profile metadata. This explicit user request supersedes the earlier OS-keychain-only rule. Native credential stores are compatibility sources for automatic one-time import and verified retirement of Mimi-owned old items; never touch them in normal snapshots, reads, saves, deletes, switching or updates after import. Delete old items only after durable local write and read-back verification; checkpoint successful slots and cleanup for retry. Use atomic writes, Unix 0700/0600 protection and private Windows ACLs. Keep keys out of environment variables, source control, diagnostics and exports. Development uses the same editable local-file design with its own app-scoped directory. Do not read `.env`, create environment-backed presets, or automatically share production configuration or credentials.
 - Keep diagnostics content-free: timing, counts, language codes, status codes, and sanitized error labels are acceptable; recognized or translated text is not.
 
 ## Repository map
 
 - `shared/mimi-core/`: the single Rust implementation of subtitle state,
-  transcript alignment and final translation policy. Desktop imports it directly;
-  Android calls it through `shared/mimi-android-jni/`. Keep capture,
-  platform credentials and rendering in native adapters.
+  transcript alignment and final translation policy. Desktop imports it
+  directly. Keep capture, platform credentials and rendering in native adapters.
 
 - `shared/mimi-runtime/`: the single portable provider/translation runtime:
   models, configuration, wire protocols, clients, bounded PCM pipeline, MT
   scheduling, session controller, recovery policies and connection probes.
-  Desktop imports it; Android's production engine calls it through JNI. Do not
-  recreate these rules in Kotlin or add another desktop implementation.
+  Desktop imports it. Do not add another desktop implementation of these rules.
 - `src-tauri/src/core/` and `src-tauri/src/clients/`: compatibility re-exports of
   shared modules plus desktop adapters. Portable behavior belongs in the shared
-  crates, which have direct Rust and actual JNI regression coverage.
+  crates, which have direct Rust regression coverage.
 - `src-tauri/src/audio/`: system-audio capture (macOS ScreenCaptureKit via `screen-capture-kit`, Windows WASAPI loopback via `cpal` + `rubato`), Linux PulseAudio / PipeWire-Pulse output monitors, optional default microphone capture, and the bounded PCM send pipeline.
 - `src-tauri/src/session_manager.rs`: the desktop session state owner and constructor;
   `session_manager/` owns lifecycle, per-source resources, request generations,
@@ -52,18 +50,16 @@ Preserve these product constraints:
 - `src/`: React frontend — `src/windows/{overlay,overlay-control,settings}/` contain the three product surfaces; `src/lib/{ipc,store,types,i18n}.ts` define the IPC contract.
   Settings feature folders and `src/lib` domain folders hold their implementations;
   keep window/IPC/store entry points visible and avoid forwarding-only barrels.
-- `android/.../captions/`: native caption rendering and preview. `capture/CaptureLane.kt`
-  owns one input's recorder/worker; `MimiService` owns cross-lane session coordination.
 - The product website lives in the separate `yuxino-labs/mimi-web`
   repository. Never add a website copy, subtree, or generated site assets to
   this application repository.
-- `shared/provider-copy.json`: shared service descriptions, setup prerequisites and Alibaba mode copy in all nine UI languages. Run `python3 -B scripts/providers/sync-provider-copy.py` after editing; desktop TypeScript and Android resources are generated. Keep platform-specific permissions/navigation in their native resources. See `docs/development/shared-provider-copy.md`.
-- `README.md`: the Simplified Chinese entry point; `README_EN.md` is English.
+- `shared/provider-copy.json`: service descriptions, setup prerequisites and OpenAI-compatible presets in every desktop UI language (vi, en, ja, de, ko, fr, th, ru). Run `python3 -B scripts/providers/sync-provider-copy.py` after editing; the desktop TypeScript copy is generated. See `docs/development/shared-provider-copy.md`.
+- `README.md`: the Vietnamese entry point; `README_EN.md` is English.
   Other localized READMEs live in `docs/readme/`; contribution and security
   guides live in `.github/`.
   Preserve the release, download-count, CI, license and platform badges when
   simplifying READMEs. Keep language switching in one navigation row; the
-  Chinese entry does not need a second English pitch or quick-start banner.
+  Vietnamese entry does not need a second English pitch or quick-start banner.
   Lead with Mimi as a free, open-source alternative to paid live subtitle
   software; distinguish that value from any separate provider API charges.
 - `docs/plans/`: current accepted design records; completed checklists and
@@ -172,34 +168,23 @@ Preserve these product constraints:
   reviews the combined diff, runs the required checks on that exact source, and
   completes PR/CI/merge and cleanup before treating the cycle as delivered.
 
-## PC and Android parity
+## Shared runtime boundary
 
 - Change common subtitle/translation rules in `shared/mimi-core` and provider /
-  scheduling rules in `shared/mimi-runtime`, never by adding
-  another Kotlin or desktop implementation. Update shared behavioral fixtures and
-  run both direct Rust and actual JNI tests. Shared source changes must trigger
-  both desktop and Android CI. A packaging or JNI failure must fail the build;
-  never silently fall back to an independent reducer.
-
-- The user's durable requirement is that a desktop business fix must automatically
-  reach Android through the same source, without a second manual implementation.
-  Desktop portable modules stay re-export-only; Android production enters
-  `SharedRuntimeEngine`. Retired Kotlin engines and text clients belong in Git
-  history; do not restore them as production fallbacks or test implementations.
-- Run `python3 -B scripts/shared/check-shared-runtime.py` for this architecture boundary.
-  It is required by canonical/shared checks, Android preBuild/native builds and
-  desktop CI. Its rejection tests prove known fork attempts fail. Do not weaken
-  its checks or narrow Android CI's desktop/shared source coverage to make a
-  one-platform change pass.
-- Maintain shared provider behavior through `shared/translation-contracts.json`,
-  direct Rust and actual JNI tests. Test the current shared implementation;
-  retain golden wire data instead of a second executable provider implementation.
-  A provider/API fix updates the shared implementation and fixtures; verify both
-  platform adapters before publishing. Native UI/capture changes need their own
-  checks and do not automatically make unsupported features available.
-- Keep text translation separate from recognition on both platforms. Protocols, optional authentication, response filtering, source/result pairing, cancellation, and final deadlines must follow the same contract where the feature exists.
-- Keep platform-native UI and capture implementations. Record intentional feature or resource-limit differences in [platform parity](docs/development/platform-parity.md); do not silently imply an Android feature exists because desktop supports it.
-- Shared fixture and provider changes trigger both desktop and Android CI. Verify both suites before publishing their changes.
+  scheduling rules in `shared/mimi-runtime`, never by adding another desktop
+  implementation. Update shared behavioral fixtures and run the shared crates'
+  Rust tests (`./scripts/check.sh --quick shared`).
+- Desktop portable modules in `src-tauri/src/core/` and `src-tauri/src/clients/`
+  stay re-export-only. Run `python3 -B scripts/shared/check-shared-runtime.py`
+  for this architecture boundary; canonical/shared checks and CI require it, and
+  its rejection tests prove known fork attempts fail. Do not weaken its checks.
+- Maintain shared provider behavior through `shared/translation-contracts.json`
+  and direct Rust tests. Retain golden wire data instead of a second executable
+  provider implementation; a provider/API fix updates the shared implementation
+  and its fixtures.
+- Keep text translation separate from recognition. Protocols, optional authentication, response filtering, source/result pairing, cancellation, and final deadlines follow the same contract for every text translation service.
+- This repository is desktop only (macOS, Windows, Linux). The former Android
+  app remains in Git history; do not restore it piecemeal.
 
 ## Build artifacts and task cleanup
 
@@ -243,7 +228,7 @@ Preserve these product constraints:
   Do not put unrelated packaging, release scripts or a repeated full suite in
   the preview path. Check in proportion to the changed behavior: frontend-only
   changes need frontend checks and affected native interactions; adapter changes
-  need focused Rust checks; shared rules still need direct Rust and actual JNI.
+  need focused Rust checks; shared rules still need the shared crates' Rust tests.
   Use the no-argument canonical check for changes spanning these layers, build /
   signing / dependency changes, or release preparation. CI retains platform
   coverage. Report focused and complete verification separately.
@@ -283,7 +268,7 @@ Before committing, inspect the diff for credentials, recordings, subtitle conten
 
 ## Release language
 
-- Write public release notes in English first, followed by Simplified Chinese, using `## English` and `## 中文` sections. Translate the same changes, installation/update requirements, and verification limits; keep links, filenames, version numbers, and checksums exact.
-- Keep release titles concise: product and version, with any descriptive subtitle in English and Chinese. Do not publish Chinese-only or English-only release descriptions.
+- Write public release notes in English first, followed by Vietnamese, using `## English` and `## Tiếng Việt` sections. Translate the same changes, installation/update requirements, and verification limits; keep links, filenames, version numbers, and checksums exact.
+- Keep release titles concise: product and version, with any descriptive subtitle in English and Vietnamese. Do not publish Vietnamese-only or English-only release descriptions.
 - Use the same reviewed bilingual notes for GitHub Releases and updater metadata. Check generated release text before publishing; autogenerated commit lists alone are not bilingual release notes.
-- Credit other contributors for work first shipped in that release with plain `@username` mentions, then verify their GitHub Contributors avatars on the public release page. Omit self-thanks when the maintainer publishes their own work. Do not repeat historical credit on later releases just because they bundle the same Android APK or other existing work.
+- Credit other contributors for work first shipped in that release with plain `@username` mentions, then verify their GitHub Contributors avatars on the public release page. Omit self-thanks when the maintainer publishes their own work. Do not repeat historical credit on later releases just because they bundle existing work.

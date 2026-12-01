@@ -29,7 +29,7 @@ fn profile_snapshots_keep_speech_names_when_credentials_are_unavailable() {
 #[test]
 fn profile_snapshots_keep_translation_names_when_credentials_are_unavailable() {
     let store = SettingsStore::in_memory(Box::new(PartiallyUnavailableSecretStore), false);
-    let mut profile = ServiceProfile::alibaba_default();
+    let mut profile = ServiceProfile::openai_default();
     profile
         .set_text_translation_name(TextTranslation::OpenAICompatible, "Work translator")
         .unwrap();
@@ -82,7 +82,7 @@ fn custom_language_metadata_and_filtered_snapshot_survive_unavailable_credential
         }
     }
     let unknown = ServiceProfilePayload::unavailable(
-        ServiceProfile::new("old", "Legacy", ProviderKind::CustomDashScopeASR).unwrap(),
+        ServiceProfile::new("old", "Legacy", ProviderKind::CustomOpenAIASR).unwrap(),
     );
     assert!(serde_json::to_value(unknown).unwrap()["customSpeechSourceLanguages"].is_null());
 }

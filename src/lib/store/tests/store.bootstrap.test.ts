@@ -11,7 +11,7 @@ vi.mock("../../ipc", async (original) => ({ ...await original<typeof import("../
 }));
 
 const initial = useStore.getState();
-const settings: SettingsSnapshot = { ...initial.settings, activeProfileId: "existing", profiles: [{ id: "existing", provider: "alibabaCloud", name: "Current service", credentialState: "present" }] };
+const settings: SettingsSnapshot = { ...initial.settings, activeProfileId: "existing", profiles: [{ id: "existing", provider: "openAIRealtime", name: "Current service", credentialState: "present" }] };
 const session: SessionStateEvent = { ...initial.session, status: { kind: "listening" }, isActive: true };
 beforeEach(() => {
   disposeStoreSnapshotStreams();

@@ -12,11 +12,10 @@
     <a href="https://github.com/yuxino/mimi/releases/latest"><img src="https://img.shields.io/badge/macOS-13%2B-555?style=flat&amp;logo=apple&amp;logoColor=white" alt="macOS 13+"></a>
     <a href="https://github.com/yuxino/mimi/releases/latest"><img src="https://img.shields.io/badge/Windows-x64-0078D4?style=flat&amp;logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTF2MTFIMHptMTMgMGgxMXYxMUgxM3pNMCAxM2gxMXYxMUgwem0xMyAwaDExdjExSDEzeiIvPjwvc3ZnPg%3D%3D&amp;logoColor=white" alt="Windows x64"></a>
     <a href="https://github.com/yuxino/mimi/releases/latest"><img src="https://img.shields.io/badge/Linux-x86__64-FCC624?style=flat&amp;logo=linux&amp;logoColor=white" alt="Linux"></a>
-    <a href="../../android/README.md"><img src="https://img.shields.io/badge/Android-app-3DDC84?style=flat&amp;logo=android&amp;logoColor=white" alt="Android"></a>
   </p>
   <p><a href="https://github.com/yuxino/mimi/releases/latest"><strong>Mimi herunterladen</strong></a> · <a href="https://mimi.yuxino.cn/de/">Website</a> · <a href="../usage.de.md">Anleitung</a></p>
   <p>
-    <a href="../../README_EN.md">English</a> · <a href="../../README.md">简体中文</a> · <a href="zh-TW.md">繁體中文</a> · <a href="ja.md">日本語</a> · <a href="th.md">ภาษาไทย</a> · <a href="ko.md">한국어</a> · <a href="fr.md">Français</a> · <a href="de.md">Deutsch</a> · <a href="ru.md">Русский</a>
+    <a href="../../README.md">Tiếng Việt</a> · <a href="../../README_EN.md">English</a> · <a href="ja.md">日本語</a> · <a href="th.md">ภาษาไทย</a> · <a href="ko.md">한국어</a> · <a href="fr.md">Français</a> · <a href="de.md">Deutsch</a> · <a href="ru.md">Русский</a>
   </p>
 </div>
 
@@ -39,7 +38,7 @@ Für Cloud-Dienste brauchst du eigene API-Zugangsdaten; Gebühren können anfall
 
 Auf einem unterstützten Mac mit Apple-Chip und macOS 26+ kannst du nach dem Laden der Sprachressourcen [lokale Apple-Dienste ohne API-Schlüssel](../provider-setup.md#apple-speech) verwenden.
 
-1. **Herunterladen und installieren**: Wähle auf der [Downloadseite](https://github.com/yuxino/mimi/releases/latest) das passende Paket: DMG für macOS 13+ (Apple-Chip / Intel), EXE für Windows x64 oder AppImage / DEB für Linux x86_64. Für Handys ab Android 10 gibt es die [Android-Anleitung (Englisch)](../../android/README.md#start).
+1. **Herunterladen und installieren**: Wähle auf der [Downloadseite](https://github.com/yuxino/mimi/releases/latest) das passende Paket: DMG für macOS 13+ (Apple-Chip / Intel), EXE für Windows x64 oder AppImage / DEB für Linux x86_64.
 2. **Dienst einrichten**: Füge unter Einstellungen → Modelle & Dienste OpenAI, Gemini, xAI oder einen anderen unterstützten Dienst hinzu. Trage deine API-Zugangsdaten ein und speichere. Die [Einrichtungsanleitung (Englisch)](../provider-setup.md#choose) erklärt, wo du sie bekommst und was du eintragen musst.
 3. **Audio und Sprachen wählen**: Wähle in den Audio- und Spracheinstellungen die gesprochene Sprache und die Zielsprache. Computerton ist vorausgewählt. Wähle das Mikrofon für deine eigene Stimme oder aktiviere beide Quellen.
 4. **Untertitel starten**: Aktiviere Live-Untertitel auf der Untertitelseite, erteile die angefragten Berechtigungen und spiele ein Video, einen Stream oder andere Inhalte mit Sprache ab.

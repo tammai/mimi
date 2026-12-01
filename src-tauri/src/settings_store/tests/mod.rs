@@ -13,7 +13,7 @@ use crate::core::services::network_proxy::ProxyConfig;
 use crate::core::services::provider::{
     CustomSpeechLanguagesPatch, ProviderKind, TextTranslation, TextTranslationName,
 };
-use crate::core::services::provider::{ProviderPreferences, DEFAULT_ALIBABA_PROFILE_ID};
+use crate::core::services::provider::{ProviderPreferences, ServiceProfile, DEFAULT_PROFILE_ID};
 use std::cell::Cell;
 use std::collections::HashSet;
 use std::fs::OpenOptions;
@@ -47,9 +47,6 @@ fn save_realtime_speech_mode(
         None,
         None,
         None,
-        None,
-        None,
-        None,
         Some(mode),
     )
 }
@@ -73,14 +70,11 @@ fn save_xai_options(
     mode: Option<crate::core::services::provider::XAISpeechMode>,
     model: Option<&str>,
 ) -> Result<ServiceProfile, String> {
-    store.update_profile_options_with_xai(
-        id, None, None, None, None, None, None, None, None, None, None, mode, model,
-    )
+    store.update_profile_options_with_xai(id, None, None, None, None, None, None, None, mode, model)
 }
 
 fn xai_text_request(key: &str, model: &str) -> ProviderCredentials {
-    ProviderCredentials::AlibabaTranslation {
-        api_key: String::new(),
+    ProviderCredentials::TextTranslation {
         text_translation: TextTranslation::XAI,
         endpoint: String::new(),
         token: key.into(),
@@ -280,14 +274,38 @@ fn custom_speech_request(endpoint: &str, model: &str, key: &str) -> ProviderCred
     }
 }
 
+/// Selects a custom recognizer with an OpenAI-compatible text route, the
+/// remaining configuration that accepts every source and target language.
+fn select_expanded_language_profile(store: &SettingsStore) -> ServiceProfile {
+    let profile = store
+        .create_profile(ProviderKind::CustomOpenAIASR, "Expanded languages")
+        .unwrap();
+    store
+        .save_credentials(
+            &profile.id,
+            &custom_speech_request(
+                "wss://speech.example/realtime",
+                "speech-model",
+                "synthetic-asr",
+            ),
+        )
+        .unwrap();
+    store
+        .save_credentials(
+            &profile.id,
+            &openai_compatible_request("https://translation.example/v1", "", "synthetic-model"),
+        )
+        .unwrap();
+    store.select_profile(&profile.id).unwrap();
+    store.profile(&profile.id).unwrap()
+}
+
 fn translation_request(
     translation: TextTranslation,
-    key: &str,
     endpoint: &str,
     token: &str,
 ) -> ProviderCredentials {
-    ProviderCredentials::AlibabaTranslation {
-        api_key: key.into(),
+    ProviderCredentials::TextTranslation {
         text_translation: translation,
         endpoint: endpoint.into(),
         token: token.into(),
@@ -296,14 +314,8 @@ fn translation_request(
     }
 }
 
-fn openai_compatible_request(
-    asr_key: &str,
-    endpoint: &str,
-    api_key: &str,
-    model: &str,
-) -> ProviderCredentials {
-    ProviderCredentials::AlibabaTranslation {
-        api_key: asr_key.into(),
+fn openai_compatible_request(endpoint: &str, api_key: &str, model: &str) -> ProviderCredentials {
+    ProviderCredentials::TextTranslation {
         text_translation: TextTranslation::OpenAICompatible,
         endpoint: endpoint.into(),
         token: api_key.into(),
@@ -313,8 +325,7 @@ fn openai_compatible_request(
 }
 
 fn chatmock_request(endpoint: &str, key: &str, model: &str) -> ProviderCredentials {
-    ProviderCredentials::AlibabaTranslation {
-        api_key: String::new(),
+    ProviderCredentials::TextTranslation {
         text_translation: TextTranslation::ChatMock,
         endpoint: endpoint.into(),
         token: key.into(),

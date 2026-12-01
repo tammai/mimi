@@ -6,15 +6,6 @@ export interface AudioApplication { id: string; name: string; iconDataUrl?: stri
 export interface ApplicationSnapshot { supported: boolean; applications: AudioApplication[] }
 const copy = {
   en: SUPPLEMENTAL_EN.applicationAudio_copy,
-  zh: {
-    title: "采集应用", all: "全部应用", application: "应用",
-    search: "搜索应用", refresh: "刷新应用列表", refreshed: "应用列表已刷新。", loading: "正在加载应用…",
-    empty: "没有找到应用，请打开目标应用后刷新。", noMatch: "没有匹配的应用。", missing: "不可用",
-    unavailable: "所选应用已不可用，请打开应用后重新选择，或选择全部应用。",
-    unsupported: "应用声音采集支持 macOS 和 Windows 11（build 20348 及以上）。",
-    failed: "无法加载应用，请刷新重试。", saveFailed: "采集应用未能切换，请查看字幕状态后重试。",
-    help: "仅采集所选应用的声音，浏览器标签页属于同一个应用。选择应用不会将它静音。Windows 上重新打开应用后需要重新选择。",
-  },
   ja: {
     title: "音声を取得するアプリ", all: "すべてのアプリ", application: "アプリ",
     search: "アプリを検索", refresh: "アプリ一覧を更新", refreshed: "アプリ一覧を更新しました。", loading: "アプリを読み込み中…",
@@ -28,15 +19,6 @@ const copy = {
 };
 const playbackStreamCopy = {
   en: SUPPLEMENTAL_EN.playbackStream_copy,
-  zh: {
-    title: "采集音频流", all: "全部系统声音", application: "音频流",
-    search: "搜索音频流", refresh: "刷新音频流", refreshed: "音频流列表已刷新。", loading: "正在加载音频流…",
-    empty: "没有找到音频流，请先播放声音再刷新。", noMatch: "没有匹配的音频流。", missing: "不可用",
-    unavailable: "所选音频流已不可用，请播放声音后重新选择，或选择全部系统声音。",
-    unsupported: "音频流采集需要 Linux 上的 PulseAudio 或 PipeWire-Pulse。",
-    failed: "无法加载音频流，请刷新重试。", saveFailed: "音频流未能切换，请查看字幕状态后重试。",
-    help: "每次采集一条播放流，同一应用的多条流分别列出。不改变播放路由或音量。音频流关闭或 Mimi 重启后需要重新选择。",
-  },
   ja: {
     title: "取得する音声ストリーム", all: "すべてのシステム音声", application: "音声ストリーム",
     search: "音声ストリームを検索", refresh: "音声ストリームを更新", refreshed: "音声ストリーム一覧を更新しました。", loading: "音声ストリームを読み込み中…",

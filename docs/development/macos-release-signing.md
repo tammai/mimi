@@ -8,9 +8,8 @@ public key in `src-tauri/tauri.conf.json`.
 
 ## Prepare
 
-1. Update all version files, including Android `versionName` and its increasing
-   `versionCode`, and `docs/releases/vVERSION.md` on `main`. Release
-   notes must contain `## English` followed by `## 中文`, covering the same
+1. Update all version files and `docs/releases/vVERSION.md` on `main`. Release
+   notes must contain `## English` followed by `## Tiếng Việt`, covering the same
    changes and limits. For the first fixed-signed release, explain the possible
    one-time recording grant, unsigned-by-Apple/not-notarized status, and separate
    Keychain prompt limitation. Do not claim that installed updates were tested
@@ -100,9 +99,7 @@ trust cleanup is attempted after verification with a 15-second timeout. If
 macOS authorization services do not respond, the disposable VM is discarded
 when the job ends. No private code-signing key is imported,
 and user machines are not asked to change certificate trust. Windows still
-builds in CI. The final staging job runs only after macOS, Windows, Linux and
-the signed Android APK pass. The APK shares this release and its checksum list;
-do not create an `android-v*` release.
+builds in CI. The final staging job runs only after macOS, Windows and Linux pass.
 
 The signing-only matrix uses the official `macos-15` ARM64 runner pool. It does
 not launch Mimi or compile Swift. Keep Rust, MSRV and ordinary Mac bundle checks
@@ -120,16 +117,9 @@ success or failure. Verification records retain stable IDs and hashes.
 
 ## Publish after acceptance
 
-For the Android upgrade check, launch the current public APK in an isolated
-emulator and choose an interface language in Mimi before installing the draft
-over it. Confirm the chosen language before replacement and again after a cold
-launch. Setting it through the test shell before the old app's first launch
-has also yielded an empty selection on a same-version reinstall.
-
 Wait for explicit maintainer approval after testing the draft assets. Before
 publication, verify the tag still matches the signed source, all tag CI jobs
-passed, the draft contains exactly the expected 18 assets (including the Android
-mapping archive), remote asset digests match `SHA256SUMS.txt`, and `latest.json`
+passed, the draft contains exactly the expected 16 assets, remote asset digests match `SHA256SUMS.txt`, and `latest.json`
 passes the manifest verifier. Recheck
 that this version is newer than the current Latest. Then, and only then, publish:
 

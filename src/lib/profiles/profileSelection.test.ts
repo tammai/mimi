@@ -4,11 +4,11 @@ import { profileLanguagePresetLabel } from "./profileLanguagePreset";
 import { profileSelectionState } from "./profileSelection";
 import type { ServiceProfile } from "../types";
 
-const ready: ServiceProfile = { id: "ready", name: "Saved service", provider: "alibabaCloud", credentialState: "present" };
+const ready: ServiceProfile = { id: "ready", name: "Saved service", provider: "googleGeminiLive", credentialState: "present" };
 
 afterEach(() => setStoredUiLanguage("system"));
 
-it.each(["zh", "zh-TW", "en", "ja", "de", "ko", "fr", "th", "ru"] as const)(
+it.each(["vi", "en", "ja", "de", "ko", "fr", "th", "ru"] as const)(
   "uses existing %s reasons without adding status text to ready choices", language => {
     setStoredUiLanguage(language);
     expect(profileSelectionState(ready, "zh")).toEqual({ disabled: false, description: undefined });
@@ -42,14 +42,8 @@ it("does not infer unavailable native speech from an aggregate state with no spe
   }
 });
 
-it("requires a workspace only for Alibaba simultaneous translation and recovers after setup", () => {
-  const profile: ServiceProfile = { ...ready, alibabaRealtimeMode: "liveTranslate", alibabaWorkspaceId: "  " };
-  expect(profileSelectionState(profile, "zh")).toEqual({ disabled: true, description: I18N.settings.appleSpeechNeedsSetup });
-  expect(profileSelectionState({ ...profile, alibabaWorkspaceId: " workspace-id " }, "zh").disabled).toBe(false);
-  expect(profileSelectionState({ ...profile, alibabaRealtimeMode: "disabled" }, "zh").disabled).toBe(false);
-});
 
-it.each(["appleSpeech", "customDashScopeASR", "customOpenAIASR"] as const)(
+it.each(["appleSpeech", "customOpenAIASR"] as const)(
   "uses the candidate %s preset before the current target and preserves its label", provider => {
     const profile: ServiceProfile = { ...ready, provider, credentialState: "missing", speechCredentialState: "present", textCredentialState: "missing" };
     expect(profileSelectionState(profile, "original").disabled).toBe(false);
@@ -63,7 +57,7 @@ it.each(["appleSpeech", "customDashScopeASR", "customOpenAIASR"] as const)(
   },
 );
 
-it.each(["customDashScopeASR", "customOpenAIASR", "deepLX"] as const)(
+it.each(["customOpenAIASR"] as const)(
   "accepts a ready %s snapshot without requiring secret fields in the frontend", provider => {
     expect(profileSelectionState({ ...ready, provider, textTranslation: "chatMock" }, "zh"))
       .toEqual({ disabled: false, description: undefined });

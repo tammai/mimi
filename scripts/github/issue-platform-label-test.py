@@ -32,7 +32,7 @@ class IssueTemplateTest(unittest.TestCase):
         self.assertEqual(form["type"], "Bug")
         self.assertEqual(form["title"], "[Bug] ")
         platform = field(form, "platform")
-        self.assertEqual(platform["attributes"]["options"], ["macOS", "Windows", "Linux", "Android"])
+        self.assertEqual(platform["attributes"]["options"], ["macOS", "Windows", "Linux"])
         self.assertTrue(platform["validations"]["required"])
         for field_id in ("os_version", "steps", "expected", "actual"):
             self.assertTrue(field(form, field_id)["validations"]["required"])
@@ -78,8 +78,8 @@ class PlatformLabelTest(unittest.TestCase):
         self.assertIsNone(MODULE.chosen_platform_label(None))
 
     def test_replaces_only_a_stale_platform_label(self):
-        add, remove = MODULE.platform_label_changes({"bug", "platform: macOS"}, "platform: Android")
-        self.assertEqual(add, {"platform: Android"})
+        add, remove = MODULE.platform_label_changes({"bug", "platform: macOS"}, "platform: Linux")
+        self.assertEqual(add, {"platform: Linux"})
         self.assertEqual(remove, {"platform: macOS"})
 
     def test_leaves_labels_alone_when_the_form_did_not_choose_a_platform(self):
@@ -93,7 +93,7 @@ class PlatformLabelTest(unittest.TestCase):
 
     def test_apply_adds_and_replaces_labels_through_the_issue_api(self):
         issue = {
-            "body": "### 平台 / Platform\n\nAndroid\n",
+            "body": "### 平台 / Platform\n\nLinux\n",
             "labels": [{"name": "bug"}, {"name": "platform: macOS"}],
         }
         calls = []
@@ -106,7 +106,7 @@ class PlatformLabelTest(unittest.TestCase):
 
         with patch.object(MODULE, "_api", fake_api):
             add, remove = MODULE.apply_platform_label("yuxino/Mimi", "427")
-        self.assertEqual(add, {"platform: Android"})
+        self.assertEqual(add, {"platform: Linux"})
         self.assertEqual(remove, {"platform: macOS"})
         self.assertEqual(calls[0][0], "GET")
         self.assertEqual(calls[1], (
@@ -117,7 +117,7 @@ class PlatformLabelTest(unittest.TestCase):
         self.assertEqual(calls[2], (
             "POST",
             "repos/yuxino/Mimi/issues/427/labels",
-            {"labels": ["platform: Android"]},
+            {"labels": ["platform: Linux"]},
         ))
 
     def test_apply_skips_pull_requests_and_feature_requests(self):

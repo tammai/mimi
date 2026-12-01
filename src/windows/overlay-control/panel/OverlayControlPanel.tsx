@@ -1,7 +1,7 @@
 import { profileSelectionState } from "../../../lib/profiles/profileSelection";
 import { SettingsToastRegion } from "../../settings/feedback/SettingsToast";
 import { activeServiceProfile } from "../../../lib/providers/providerCapabilities";
-import { speechLanguageGuidance, targetLanguageOptionLabel } from "../../../lib/providers/speechLanguageGuidance";
+import { speechLanguageGuidance } from "../../../lib/providers/speechLanguageGuidance";
 import { SettingsHelp } from "../../settings/feedback/SettingsHelp";
 import { SessionErrorFeedback } from "../../../components/feedback/session/SessionErrorFeedback";
 import { useDesktopShortcuts } from "../../../lib/shortcuts/useDesktopShortcuts";
@@ -19,6 +19,7 @@ import {
 } from "../../../lib/ipc";
 import { SUBTITLE_DISPLAY_OPTIONS, subtitleDisplayShortcut } from "../../../lib/subtitles/subtitleDisplay";
 import type { SubtitleDisplayMode } from "../../../lib/types";
+import { TARGET_LANGUAGE_DISPLAY_NAMES } from "../../../lib/types";
 import {
   type OverlayActivityPhaseKind,
   type AudioRecordingStatus,
@@ -276,8 +277,8 @@ export function OverlayControlPanel({
               <LanguageSelect
                 label={I18N.settings.translateTo}
                 value={settings.targetLanguage}
-                valueLabel={targetLanguageOptionLabel(settings, settings.targetLanguage)}
-                options={model.targetOptions.map(language => ({ value: language, label: targetLanguageOptionLabel(settings, language) }))}
+                valueLabel={TARGET_LANGUAGE_DISPLAY_NAMES[settings.targetLanguage]}
+                options={model.targetOptions.map(language => ({ value: language, label: TARGET_LANGUAGE_DISPLAY_NAMES[language] }))}
                 disabled={model.targetOptions.length === 0 || (model.targetOptions.length === 1 && model.targetOptions[0] === settings.targetLanguage)}
                 busy={sessionControlsBusy}
                 onChange={value => performAction("target", () => onSwitchTargetLanguage(value as TargetLanguage), false)}
@@ -288,7 +289,7 @@ export function OverlayControlPanel({
             <Select label={I18N.settings.currentProfile} value={settings.activeProfileId}
               valueLabel={I18N.settings.noActiveProfile}
               options={settings.profiles.map((profile) => ({ value: profile.id, label: profile.name, ...profileSelectionState(profile, settings.targetLanguage),
-                icon: <ProviderIcon provider={profile.provider === "deepLX" ? "alibabaCloud" : profile.provider} size={32} /> }))}
+                icon: <ProviderIcon provider={profile.provider} size={32} /> }))}
               busy={sessionControlsBusy}
               onChange={(profileId) => {
                 const profile = settings.profiles.find(profile => profile.id === profileId);

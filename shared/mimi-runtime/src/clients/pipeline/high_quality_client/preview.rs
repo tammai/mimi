@@ -4,9 +4,9 @@
 //! final ownership or refund a request that has already started.
 
 use super::{
-    abort_task, next_nonzero, pipeline_log, source_draft_event, Arc, DraftTimerKind, Duration,
-    HighQualityTranslationClient, LiveTranslateServerEvent, Ordering, PartialHandler,
-    PipelineState, PreviewCancellationReason, PreviewCandidate, QwenMTClientError, TaskSlot,
+    abort_task, next_nonzero, pipeline_log, source_draft_event, DraftTimerKind, Duration,
+    HighQualityTranslationClient, Ordering, PipelineState, PreviewCancellationReason,
+    PreviewCandidate, RealtimeServerEvent, TaskSlot, TextTranslationError,
     TranslationEvidenceIdentity, TranslationLatency, TranslationLatencyKind, TranslationRecovery,
     TranslationRecoveryReason, TranslationWorkOwner, MAX_PREVIEW_REQUEST_AGE,
 };
@@ -146,7 +146,7 @@ impl HighQualityTranslationClient {
         revision: u64,
     ) {
         if !crate::core::models::subtitle_text_within_limit(&text) {
-            self.emit(LiveTranslateServerEvent::text_limit_error());
+            self.emit(RealtimeServerEvent::text_limit_error());
             return;
         }
         let mut inner = self.state.lock().await;
@@ -214,7 +214,7 @@ impl HighQualityTranslationClient {
                     text.clone(),
                     language.clone(),
                 ));
-                self.emit(LiveTranslateServerEvent::TranslationDraft(String::new()));
+                self.emit(RealtimeServerEvent::TranslationDraft(String::new()));
             }
             return;
         }
@@ -263,19 +263,17 @@ impl HighQualityTranslationClient {
                     preview_id,
                     source_draft_event(source_utterance_id, text.clone(), language),
                 );
-                self.emit_preview(preview_id, LiveTranslateServerEvent::TranslationDraft(text));
+                self.emit_preview(preview_id, RealtimeServerEvent::TranslationDraft(text));
             }
             self.clear_preview_task(preview_id, false).await;
             return;
         }
-        let partial_handler = self.preview_partial_handler(preview_id);
         let deadline = tokio::time::Instant::now() + MAX_PREVIEW_REQUEST_AGE;
         let result = self
             .translate_with_retry(
                 &text,
                 language.as_deref(),
                 deadline,
-                partial_handler,
                 TranslationWorkOwner::Preview(preview_id),
                 TranslationEvidenceIdentity {
                     #[cfg(any(test, feature = "development-debugger"))]
@@ -309,11 +307,11 @@ impl HighQualityTranslationClient {
                                 });
                         self.emit_preview(
                             preview_id,
-                            LiveTranslateServerEvent::TranslationDraft(translation.text.clone()),
+                            RealtimeServerEvent::TranslationDraft(translation.text.clone()),
                         );
                         self.emit_preview(
                             preview_id,
-                            LiveTranslateServerEvent::SubtitlePreviewPair {
+                            RealtimeServerEvent::SubtitlePreviewPair {
                                 source_utterance_id,
                                 source: text.clone(),
                                 language: language.clone(),
@@ -337,7 +335,7 @@ impl HighQualityTranslationClient {
                     ) {
                         self.finish_preview_http(&mut inner, preview_id);
                         if error.is_authentication_failure()
-                            || matches!(error, QwenMTClientError::UnsupportedSource)
+                            || matches!(error, TextTranslationError::UnsupportedSource)
                         {
                             inner.pipeline_failed = true;
                             self.handle_translation_failure(&error);
@@ -350,7 +348,7 @@ impl HighQualityTranslationClient {
                                 },
                                 |cooldown| cooldown.reason,
                             );
-                            self.emit(LiveTranslateServerEvent::TranslationDeferred(
+                            self.emit(RealtimeServerEvent::TranslationDeferred(
                                 TranslationRecovery {
                                     reason,
                                     retry_after_ms: inner
@@ -385,20 +383,10 @@ impl HighQualityTranslationClient {
         self.clear_preview_task(preview_id, completed).await;
     }
 
-    pub(super) fn emit_preview(&self, preview_id: u64, event: LiveTranslateServerEvent) {
+    pub(super) fn emit_preview(&self, preview_id: u64, event: RealtimeServerEvent) {
         let _ = self
             .events
             .send_if(event, || self.preview_is_current(preview_id));
-    }
-
-    pub(super) fn preview_partial_handler(&self, preview_id: u64) -> PartialHandler {
-        let client = self.clone();
-        Arc::new(move |partial| {
-            client.emit_preview(
-                preview_id,
-                LiveTranslateServerEvent::TranslationDraft(partial),
-            );
-        })
     }
 
     pub(super) fn preview_is_current(&self, preview_id: u64) -> bool {
@@ -449,7 +437,7 @@ impl HighQualityTranslationClient {
             inner.preview_http_pending = None;
             self.emit_preview(
                 request_id,
-                LiveTranslateServerEvent::PreviewTranslationFinished { request_id },
+                RealtimeServerEvent::PreviewTranslationFinished { request_id },
             );
         }
     }
@@ -470,7 +458,7 @@ impl HighQualityTranslationClient {
         if let Some(request_id) = inner.cancel_preview() {
             self.emit_preview(
                 request_id,
-                LiveTranslateServerEvent::PreviewTranslationFinished { request_id },
+                RealtimeServerEvent::PreviewTranslationFinished { request_id },
             );
         }
     }

@@ -12,11 +12,10 @@
     <a href="https://github.com/yuxino/mimi/releases/latest"><img src="https://img.shields.io/badge/macOS-13%2B-555?style=flat&amp;logo=apple&amp;logoColor=white" alt="macOS 13+"></a>
     <a href="https://github.com/yuxino/mimi/releases/latest"><img src="https://img.shields.io/badge/Windows-x64-0078D4?style=flat&amp;logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTF2MTFIMHptMTMgMGgxMXYxMUgxM3pNMCAxM2gxMXYxMUgwem0xMyAwaDExdjExSDEzeiIvPjwvc3ZnPg%3D%3D&amp;logoColor=white" alt="Windows x64"></a>
     <a href="https://github.com/yuxino/mimi/releases/latest"><img src="https://img.shields.io/badge/Linux-x86__64-FCC624?style=flat&amp;logo=linux&amp;logoColor=white" alt="Linux"></a>
-    <a href="../../android/README.md"><img src="https://img.shields.io/badge/Android-app-3DDC84?style=flat&amp;logo=android&amp;logoColor=white" alt="Android"></a>
   </p>
   <p><a href="https://github.com/yuxino/mimi/releases/latest"><strong>Télécharger Mimi</strong></a> · <a href="https://mimi.yuxino.cn/fr/">Site web</a> · <a href="../usage.fr.md">Mode d’emploi</a></p>
   <p>
-    <a href="../../README_EN.md">English</a> · <a href="../../README.md">简体中文</a> · <a href="zh-TW.md">繁體中文</a> · <a href="ja.md">日本語</a> · <a href="th.md">ภาษาไทย</a> · <a href="ko.md">한국어</a> · <a href="fr.md">Français</a> · <a href="de.md">Deutsch</a> · <a href="ru.md">Русский</a>
+    <a href="../../README.md">Tiếng Việt</a> · <a href="../../README_EN.md">English</a> · <a href="ja.md">日本語</a> · <a href="th.md">ภาษาไทย</a> · <a href="ko.md">한국어</a> · <a href="fr.md">Français</a> · <a href="de.md">Deutsch</a> · <a href="ru.md">Русский</a>
   </p>
 </div>
 
@@ -39,7 +38,7 @@ Les services cloud nécessitent vos propres identifiants API et peuvent être pa
 
 Sur un Mac compatible avec puce Apple et macOS 26+, les [services locaux Apple](../provider-setup.md#apple-speech) fonctionnent sans clé API après le téléchargement des ressources linguistiques.
 
-1. **Téléchargez et installez Mimi** : choisissez le fichier adapté sur la [page de téléchargement](https://github.com/yuxino/mimi/releases/latest) : DMG pour macOS 13+ (puce Apple / Intel), EXE pour Windows x64 ou AppImage / DEB pour Linux x86_64. Pour les téléphones sous Android 10 ou ultérieur, suivez le [guide Android (anglais)](../../android/README.md#start).
+1. **Téléchargez et installez Mimi** : choisissez le fichier adapté sur la [page de téléchargement](https://github.com/yuxino/mimi/releases/latest) : DMG pour macOS 13+ (puce Apple / Intel), EXE pour Windows x64 ou AppImage / DEB pour Linux x86_64.
 2. **Configurez un service** dans Réglages → Modèles et services. Ajoutez OpenAI, Gemini, xAI ou un autre service pris en charge, saisissez vos identifiants API, puis enregistrez. Le [guide de configuration (anglais)](../provider-setup.md#choose) explique où les obtenir et quoi saisir.
 3. **Choisissez le son et les langues** dans les réglages audio : langue parlée et langue de traduction. Le son de l’ordinateur est sélectionné par défaut. Choisissez le microphone pour votre propre voix, ou activez les deux sources.
 4. **Lancez les sous-titres** depuis la page Sous-titres. Activez les sous-titres en direct, accordez les autorisations demandées, puis lancez une vidéo, une diffusion ou un autre contenu avec des voix.

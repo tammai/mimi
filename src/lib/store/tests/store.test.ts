@@ -20,16 +20,6 @@ describe("local preview store", () => {
     } finally { useStore.setState(original, true); }
   });
 
-  it("creates Alibaba previews in LiveTranslate without rewriting legacy configurations", async () => {
-    const original = useStore.getState();
-    try {
-      useStore.setState({ session: { ...original.session, isActive: false, isPaused: false, status: { kind: "idle" } } });
-      const before = structuredClone(useStore.getState().settings.profiles);
-      const result = await useStore.getState().createProfile("alibabaCloud", "New Alibaba");
-      expect(result.profiles.at(-1)).toMatchObject({ alibabaRealtimeMode: "liveTranslate", alibabaWorkspaceId: "", credentialState: "missing" });
-      expect(result.profiles.slice(0, -1)).toEqual(before);
-    } finally { useStore.setState(original, true); }
-  });
 
   it("keeps profile names, recognition and translation aliases, and proxies independent across repeated metadata patches", async () => {
     const original = useStore.getState();
@@ -235,14 +225,14 @@ describe("local preview store", () => {
       ...current,
       session: {
         ...current.session,
-        status: { kind: "error" as const, message: "audio3_error.setup.unsupported_language.UNSUPPORTED_LANGUAGE" },
+        status: { kind: "error" as const, message: "gemini_transcribe_language_unsupported" },
       },
     };
     const replacement = {
       ...first,
       session: {
         ...first.session,
-        status: { kind: "error" as const, message: "audio3_error.setup.timeout.CLIENT_ERROR" },
+        status: { kind: "error" as const, message: "custom_speech_setup_timeout" },
       },
     };
 
@@ -253,13 +243,13 @@ describe("local preview store", () => {
 
   it("requires a new DeepL key in preview mode and never retains it in settings", async () => {
     const original = useStore.getState();
-    const profile = { ...original.settings.profiles[0], provider: "alibabaCloud" as const, credentialState: "present" as const, textTranslation: "followService" as const };
+    const profile = { ...original.settings.profiles[0], provider: "customOpenAIASR" as const, credentialState: "missing" as const, speechCredentialState: "present" as const, textCredentialState: "missing" as const, textTranslation: "followService" as const };
     useStore.setState({
       settings: { ...original.settings, profiles: [profile], activeProfileId: profile.id },
       session: { ...original.session, isActive: false, status: { kind: "idle" } },
     });
     try {
-      const credentials = { kind: "alibabaTranslation" as const, model: "", apiKey: "", textTranslation: "deepL" as const, endpoint: "", token: "" };
+      const credentials = { kind: "textTranslation" as const, model: "", textTranslation: "deepL" as const, endpoint: "", token: "" };
       await expect(useStore.getState().saveProfileCredentials(profile.id, credentials)).rejects.toThrow("credential-empty");
       const saved = await useStore.getState().saveProfileCredentials(profile.id, { ...credentials, token: "synthetic-deepl-key" });
       expect(saved.profiles[0].textTranslation).toBe("deepL");
@@ -272,13 +262,13 @@ describe("local preview store", () => {
 
   it("requires explicit third-party configuration and never includes it in preview snapshots", async () => {
     const original = useStore.getState();
-    const profile = { ...original.settings.profiles[0], provider: "alibabaCloud" as const, credentialState: "present" as const, textTranslation: "followService" as const };
+    const profile = { ...original.settings.profiles[0], provider: "customOpenAIASR" as const, credentialState: "missing" as const, speechCredentialState: "present" as const, textCredentialState: "missing" as const, textTranslation: "followService" as const };
     useStore.setState({
       settings: { ...original.settings, profiles: [profile], activeProfileId: profile.id },
       session: { ...original.session, isActive: false, status: { kind: "idle" } },
     });
     try {
-      const credentials = { kind: "alibabaTranslation" as const, apiKey: "", textTranslation: "openAICompatible" as const, endpoint: "https://synthetic.example/v1", token: "synthetic-translation-key", model: "synthetic-model" };
+      const credentials = { kind: "textTranslation" as const, textTranslation: "openAICompatible" as const, endpoint: "https://synthetic.example/v1", token: "synthetic-translation-key", model: "synthetic-model" };
       for (const field of ["endpoint", "model"] as const) {
         await expect(useStore.getState().saveProfileCredentials(profile.id, { ...credentials, [field]: "" })).rejects.toThrow("credential-empty");
       }
@@ -295,10 +285,10 @@ describe("local preview store", () => {
 
 it.each(["chatMock", "openAICompatible"] as const)("preview accepts keyless %s without changing speech credentials", async (textTranslation) => {
   const original = useStore.getState();
-  const profile = { ...original.settings.profiles[0], provider: "alibabaCloud" as const, credentialState: "present" as const, textTranslation: "followService" as const };
+  const profile = { ...original.settings.profiles[0], provider: "customOpenAIASR" as const, credentialState: "missing" as const, speechCredentialState: "present" as const, textCredentialState: "missing" as const, textTranslation: "followService" as const };
   try {
     useStore.setState({ settings: { ...original.settings, profiles: [profile] }, session: { ...original.session, isActive: false, isPaused: false, status: { kind: "idle" } } });
-    const credentials = { kind: "alibabaTranslation" as const, apiKey: "", textTranslation, endpoint: "http://127.0.0.1:8000/v1", model: "", token: "" };
+    const credentials = { kind: "textTranslation" as const, textTranslation, endpoint: "http://127.0.0.1:8000/v1", model: "", token: "" };
     await expect(useStore.getState().saveProfileCredentials(profile.id, credentials)).rejects.toThrow("credential-empty");
     await useStore.getState().saveProfileCredentials(profile.id, { ...credentials, model: "synthetic-model" });
     expect(useStore.getState().settings.profiles[0]).toMatchObject({ textTranslation, credentialState: "present" });
@@ -310,11 +300,11 @@ it.each([false, true])("quick-switches Original and translation while preserving
   const session = { ...original.session, status: { kind: "listening" as const }, isActive: !isPaused, isPaused };
   try {
     useStore.setState({ session, settings: { ...original.settings, targetLanguage: "ja", sourceLanguage: "en", languageCapabilities: undefined,
-      profiles: [{ id: "ali", name: "Alibaba", provider: "alibabaCloud", credentialState: "present" }], activeProfileId: "ali" } });
+      profiles: [{ id: "asr", name: "Custom", provider: "customOpenAIASR", credentialState: "present", speechCredentialState: "present", textCredentialState: "present", textTranslation: "deepL" }], activeProfileId: "asr" } });
     await useStore.getState().switchTargetLanguage("original");
     expect(useStore.getState().settings.targetLanguage).toBe("original");
     expect(useStore.getState().session).toBe(session);
-    useStore.setState({ settings: { ...useStore.getState().settings, sourceLanguage: "no" } });
+    useStore.setState({ settings: { ...useStore.getState().settings, sourceLanguage: "ak" } });
     await useStore.getState().switchTargetLanguage("ja");
     expect(useStore.getState().settings.targetLanguage).toBe("ja");
     expect(useStore.getState().settings.sourceLanguage).toBe("auto");
@@ -325,7 +315,7 @@ it.each([false, true])("quick-switches Original and translation while preserving
       expect(useStore.getState().settings.targetLanguage).toBe("ja");
     }
     useStore.setState({ session, settings: { ...useStore.getState().settings,
-      profiles: [{ id: "ali", name: "OpenAI", provider: "openAIRealtime", credentialState: "present" }] } });
+      profiles: [{ id: "asr", name: "OpenAI", provider: "openAIRealtime", credentialState: "present" }] } });
     await expect(useStore.getState().switchTargetLanguage("original")).rejects.toThrow("target_switch_unsupported");
   } finally { useStore.setState(original, true); }
 });
@@ -347,7 +337,7 @@ it("keeps arbitrary provider content out of the compact error cause", () => {
 });
 it("keeps custom declarations independent and normalizes only the active source in the browser preview", async () => {
   const original = useStore.getState();
-  const profile = { id: "custom", name: "Custom", provider: "customDashScopeASR" as const, credentialState: "missing" as const, textTranslation: "openAICompatible" as const };
+  const profile = { id: "custom", name: "Custom", provider: "customOpenAIASR" as const, credentialState: "missing" as const, textTranslation: "openAICompatible" as const };
   try {
     useStore.setState({ settings: { ...original.settings, profiles: [profile], activeProfileId: profile.id, sourceLanguage: "fr", targetLanguage: "zh" } });
     const narrowed = await useStore.getState().updateProfile(profile.id, undefined, { customSpeechSourceLanguages: ["en", "en"] });
@@ -441,21 +431,10 @@ it.each([false, true])("switches an integrated provider target while preserving 
   } finally { useStore.setState(original, true); }
 });
 
-it("uses Tencent's current source pair constraints for quick target changes", async () => {
-  const original = useStore.getState();
-  try {
-    useStore.setState({ settings: { ...original.settings, activeProfileId: "tencent", sourceLanguage: "ru", targetLanguage: "en", languageCapabilities: undefined,
-      profiles: [{ id: "tencent", name: "Tencent", provider: "tencentCloud", credentialState: "present" }] } });
-    await expect(useStore.getState().switchTargetLanguage("ja")).rejects.toThrow("target_switch_unsupported");
-    expect(useStore.getState().settings.targetLanguage).toBe("en");
-    await useStore.getState().switchTargetLanguage("zh");
-    expect(useStore.getState().settings.targetLanguage).toBe("zh");
-  } finally { useStore.setState(original, true); }
-});
 
 it.each([false, true])("restores saved pairs across profiles and temporary changes while preserving pause=%s", async isPaused => {
   const original = useStore.getState();
-  const japanese = { ...original.settings.profiles[0], id: "japanese", name: "Japanese", provider: "alibabaCloud" as const, languagePreset: { sourceLanguage: "ja" as const, targetLanguage: "zh" as const } };
+  const japanese = { ...original.settings.profiles[0], id: "japanese", name: "Japanese", provider: "customOpenAIASR" as const, credentialState: "present" as const, speechCredentialState: "present" as const, textCredentialState: "present" as const, textTranslation: "openAICompatible" as const, languagePreset: { sourceLanguage: "ja" as const, targetLanguage: "zh" as const } };
   const english = { ...japanese, id: "english", name: "English", languagePreset: { sourceLanguage: "en" as const, targetLanguage: "zh" as const } };
   const session = { ...original.session, isActive: !isPaused, isPaused, status: { kind: "listening" as const } };
   try {
@@ -474,7 +453,7 @@ it.each([false, true])("restores saved pairs across profiles and temporary chang
 
 it("saves and clears activation languages without changing the current languages", async () => {
   const original = useStore.getState();
-  const profile = { ...original.settings.profiles[0], provider: "alibabaCloud" as const, credentialStorage: "localFile" as const };
+  const profile = { ...original.settings.profiles[0], provider: "customOpenAIASR" as const, credentialState: "present" as const, speechCredentialState: "present" as const, textCredentialState: "present" as const, textTranslation: "openAICompatible" as const, credentialStorage: "localFile" as const };
   try {
     useStore.setState({ session: { ...original.session, isActive: false, isPaused: false, status: { kind: "idle" } }, settings: { ...original.settings, profiles: [profile], activeProfileId: profile.id, sourceLanguage: "en", targetLanguage: "zh", languageCapabilities: undefined } });
     await useStore.getState().updateProfile(profile.id, undefined, { languagePreset: { sourceLanguage: "ja", targetLanguage: "zh" } });
@@ -507,12 +486,12 @@ it("creates independent xAI text previews while preserving old Voice and separat
     expect(created.profiles.at(-1)).toMatchObject({ xaiSpeechMode: "asrMt", textTranslation: "xAI", speechCredentialState: "missing", textCredentialState: "missing" });
     expect(created.profiles[0]).toEqual(legacy);
     await useStore.getState().updateProfile(legacy.id, undefined, { xaiSpeechMode: "asrMt" });
-    await useStore.getState().saveProfileCredentials(legacy.id, { kind: "alibabaTranslation", apiKey: "", textTranslation: "followService", endpoint: "", token: "", model: "" });
+    await useStore.getState().saveProfileCredentials(legacy.id, { kind: "textTranslation", textTranslation: "followService", endpoint: "", token: "", model: "" });
     expect(useStore.getState().settings.targetLanguage).toBe("original");
     const switched = await useStore.getState().updateProfile(legacy.id, undefined, { xaiSpeechMode: "voice" });
     expect(switched.targetLanguage).not.toBe("original");
     const before = structuredClone(useStore.getState().settings);
-    await expect(useStore.getState().saveProfileCredentials(legacy.id, { kind: "alibabaTranslation", apiKey: "", textTranslation: "xAI", endpoint: "", token: "synthetic-text-key", model: "bad\nmodel" })).rejects.toThrow();
+    await expect(useStore.getState().saveProfileCredentials(legacy.id, { kind: "textTranslation", textTranslation: "xAI", endpoint: "", token: "synthetic-text-key", model: "bad\nmodel" })).rejects.toThrow();
     expect(useStore.getState().settings).toEqual(before);
   } finally { useStore.setState(original, true); }
 });
@@ -531,7 +510,7 @@ it.each(["openAIRealtime", "googleGeminiLive", "azureOpenAIRealtime"] as const)(
     await useStore.getState().updateProfile(current.id, undefined, { speechTranslationMode: "simultaneous" });
     expect(useStore.getState().settings.profiles[0]).toMatchObject({ speechTranslationMode: "simultaneous", textTranslation: "deepL", textCredentialState: "present" });
     const before = useStore.getState().settings;
-    await expect(useStore.getState().saveProfileCredentials(current.id, { kind: "alibabaTranslation", apiKey: "", textTranslation: "deepL", endpoint: "", token: "synthetic", model: "" })).rejects.toThrow("provider-mismatch");
+    await expect(useStore.getState().saveProfileCredentials(current.id, { kind: "textTranslation", textTranslation: "deepL", endpoint: "", token: "synthetic", model: "" })).rejects.toThrow("provider-mismatch");
     expect(useStore.getState().settings).toBe(before);
   } finally { useStore.setState(original, true); }
 });

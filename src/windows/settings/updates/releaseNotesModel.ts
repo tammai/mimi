@@ -1,6 +1,9 @@
 import type { UiLanguage } from "../../../lib/i18n";
 
 export type ReleaseNotesLanguage = Exclude<UiLanguage, "system">;
+/** Chinese release sections are recognized only so their text is not merged
+ * into the preceding section; Chinese is no longer a UI language. */
+type ReleaseNotesHeadingLanguage = ReleaseNotesLanguage | "zh";
 export const RELEASE_NOTES_SOURCE_LIMIT = 32_000;
 const DISPLAY_LIMIT = 8_000;
 
@@ -8,7 +11,7 @@ const DISPLAY_LIMIT = 8_000;
  * hide a later translation. Language headings inside code are ordinary text. */
 export function selectLocalizedReleaseNotes(notes: string, language: ReleaseNotesLanguage): string {
   const source = notes.replace(/\r\n?/g, "\n").slice(0, RELEASE_NOTES_SOURCE_LIMIT).trim();
-  const sections: Partial<Record<ReleaseNotesLanguage, string[]>> = {};
+  const sections: Partial<Record<ReleaseNotesHeadingLanguage, string[]>> = {};
   const preamble: string[] = [];
   let current = preamble;
   let fence: string | undefined;
@@ -28,17 +31,18 @@ export function selectLocalizedReleaseNotes(notes: string, language: ReleaseNote
       current.push(line);
     }
   }
-  const selected = [language, "en", "zh", "ja"]
-    .map(locale => sections[locale as ReleaseNotesLanguage]?.join("\n").trim())
+  const selected = ([language, "en"] as const)
+    .map(locale => sections[locale]?.join("\n").trim())
     .find(body => body);
   return (selected ?? preamble.join("\n")).trim().slice(0, DISPLAY_LIMIT);
 }
 
-function headingLanguage(heading: string): ReleaseNotesLanguage | undefined {
+function headingLanguage(heading: string): ReleaseNotesHeadingLanguage | undefined {
   switch (heading.toLowerCase()) {
     case "english": case "en": return "en";
-    case "中文": case "简体中文": case "chinese": case "simplified chinese": case "zh": return "zh";
-    case "繁體中文": case "繁体中文": case "traditional chinese": case "zh-tw": case "zh-hant": return "zh-TW";
+    case "tiếng việt": case "vietnamese": case "vi": return "vi";
+    case "中文": case "简体中文": case "chinese": case "simplified chinese": case "zh":
+    case "繁體中文": case "繁体中文": case "traditional chinese": case "zh-tw": case "zh-hant": return "zh";
     case "deutsch": case "german": case "de": return "de";
     case "français": case "french": case "fr": return "fr";
     case "한국어": case "korean": case "ko": return "ko";

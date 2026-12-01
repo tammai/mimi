@@ -166,21 +166,17 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-## Shared Rust subtitle core and Android JNI
+## Shared Rust subtitle core
 
-The shared core uses Serde for its explicit JSON state boundary. Android uses
-the `jni` 0.21.1 adapter and its transitive dependencies to execute that same
-Rust core. The locked native dependency inventory and upstream license texts
-are in [Android native notices](android/native-licenses/shared-core.txt),
-which are included in Android APK assets. See also
-[Android third-party notices](android/THIRD_PARTY_NOTICES.md).
+The shared core uses Serde for its explicit JSON state boundary. Its
+dependencies are part of the desktop application's Rust dependency graph.
 
 ## Provider icons
 
 Provider marks use first-party vendor artwork documented in
 [provider icon notices](src/assets/providers/NOTICE.md) and the
 [brand asset guide](docs/development/provider-brand-assets.md).
-Kimi, SiliconFlow, OpenRouter and LM Studio supply their own brand resources;
+OpenRouter and LM Studio supply their own brand resources;
 other files come from official websites or the provider's official repository.
 All names and marks remain owned by their respective providers and imply no
 endorsement. Vendor use terms apply; an unrelated icon-set license does not

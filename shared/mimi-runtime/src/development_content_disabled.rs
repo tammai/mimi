@@ -1,10 +1,7 @@
 //! Production adapters do not inspect or retain recognition/translation content.
-use crate::core::audio::audio_input::AudioSource;
-use crate::core::protocols::translation::qwen_mt::QwenMTClientError;
+use crate::core::protocols::translation::text_translation_error::TextTranslationError;
 use serde_json::Value;
 use std::future::Future;
-
-pub fn asr_request(_: Option<(AudioSource, u64, u64)>, _: &Value) {}
 
 pub type RequestContext = ();
 pub struct TranslationAttemptTicket;
@@ -21,11 +18,10 @@ pub fn scope_attempt<F: Future>(
 }
 
 impl TranslationAttemptTicket {
-    pub fn complete(self, _: &Result<String, QwenMTClientError>) {}
+    pub fn complete(self, _: &Result<String, TextTranslationError>) {}
 }
 
 pub enum RequestProtocol {
-    QwenMt,
     OpenaiCompatible,
     DeepL,
     DeepLX,

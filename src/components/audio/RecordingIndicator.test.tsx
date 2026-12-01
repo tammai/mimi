@@ -28,7 +28,7 @@ it.each([undefined, null, "off"] as const)("leaves no recording claim or chrome 
 });
 
 const recordingLabels: Record<ResolvedUiLanguage, string> = {
-  zh: "正在录音", "zh-TW": "正在錄音", en: "Recording audio", ja: "録音中",
+  vi: "Đang ghi âm", en: "Recording audio", ja: "録音中",
   ko: "녹음 중", de: "Audioaufnahme läuft", fr: "Enregistrement audio en cours", th: "กำลังบันทึกเสียง",
   ru: "Идёт запись звука",
 };
@@ -61,23 +61,23 @@ it.each(Object.keys(recordingLabels) as ResolvedUiLanguage[])("keeps each state 
 });
 
 it("updates a static paused indicator when its language changes", async () => {
-  await act(async () => root.render(<RecordingIndicator status="paused" language="zh" />));
-  expect(host.textContent).toBe("录音暂停");
-  expect(host.firstElementChild?.getAttribute("aria-label")).toBe("录音已暂停");
+  await act(async () => root.render(<RecordingIndicator status="paused" language="vi" />));
+  expect(host.textContent).toBe("Tạm dừng ghi");
+  expect(host.firstElementChild?.getAttribute("aria-label")).toBe("Đã tạm dừng ghi âm");
   await act(async () => root.render(<RecordingIndicator status="paused" language="ja" />));
   expect(host.textContent).toBe("録音一時停止");
   expect(host.firstElementChild?.getAttribute("aria-label")).toBe("録音を一時停止中");
 });
 
 it("makes stopped-by-limit and failed recording distinct from active recording", async () => {
-  await act(async () => root.render(<RecordingIndicator status="recording" language="zh" />));
-  expect(host.textContent).toBe("录音");
+  await act(async () => root.render(<RecordingIndicator status="recording" language="vi" />));
+  expect(host.textContent).toBe("Đang ghi");
   expect(host.querySelector("svg")).toBeNull();
-  await act(async () => root.render(<RecordingIndicator status="limited" language="zh" />));
-  expect(host.textContent).toBe("录音已满");
-  expect(host.firstElementChild?.getAttribute("aria-label")).toBe("录音已达到保存上限");
-  await act(async () => root.render(<RecordingIndicator status="error" language="zh" />));
-  expect(host.textContent).toBe("录音异常");
+  await act(async () => root.render(<RecordingIndicator status="limited" language="vi" />));
+  expect(host.textContent).toBe("Hết dung lượng");
+  expect(host.firstElementChild?.getAttribute("aria-label")).toBe("Ghi âm đã đạt giới hạn lưu trữ");
+  await act(async () => root.render(<RecordingIndicator status="error" language="vi" />));
+  expect(host.textContent).toBe("Lỗi ghi âm");
   expect(host.querySelector("svg")).not.toBeNull();
-  expect(host.firstElementChild?.getAttribute("aria-label")).toBe("录音出现错误");
+  expect(host.firstElementChild?.getAttribute("aria-label")).toBe("Ghi âm gặp lỗi");
 });

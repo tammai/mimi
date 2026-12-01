@@ -8,23 +8,14 @@
     "source": ["あのチケット、まだ持ってたの？", "もちろん。一緒に行こうって言ったでしょ。", "忘れちゃったかと思ってた。"],
     "translation": ["You kept the ticket?", "Of course. You said we’d go together.", "I thought you’d forgotten."]
   },
-  "zh-CN": {
-    "uiLanguage": "zh",
+  "vi": {
+    "uiLanguage": "vi",
     "sourceLanguage": "en",
-    "targetLanguage": "zh",
-    "readmes": ["README.md", "docs/readme/zh-CN.md"],
-    "alt": "Mimi — 外语对白，中文字幕",
+    "targetLanguage": "vi",
+    "readmes": ["README.md"],
+    "alt": "Mimi — hội thoại tiếng nước ngoài, phụ đề tiếng Việt",
     "source": ["You kept the ticket?", "Of course. You said we’d go together.", "I thought you’d forgotten."],
-    "translation": ["这张票你还留着？", "当然。你说过，我们要一起去。", "我还以为你忘了。"]
-  },
-  "zh-TW": {
-    "uiLanguage": "zh-TW",
-    "sourceLanguage": "en",
-    "targetLanguage": "zh_tw",
-    "readmes": ["docs/readme/zh-TW.md"],
-    "alt": "Mimi — 外語對白，中文字幕",
-    "source": ["You kept the ticket?", "Of course. You said we’d go together.", "I thought you’d forgotten."],
-    "translation": ["這張票你還留著？", "當然。你說過，我們要一起去。", "我還以為你忘了。"]
+    "translation": ["Cậu vẫn giữ tấm vé à?", "Tất nhiên rồi. Cậu đã nói chúng ta sẽ đi cùng nhau mà.", "Tớ còn tưởng cậu quên rồi."]
   },
   "ja": {
     "uiLanguage": "ja",

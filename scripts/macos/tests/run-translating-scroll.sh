@@ -67,7 +67,7 @@ layout_scene=1
 if [[ $readout == true ]]; then
   # Localize only the interface. Use product defaults for the audio, languages,
   # subtitle mode, animation, opacity, font and saved-session options.
-  printf '%s\n' '{"ui_language":"zh"}' > "$scene/preferences.json"
+  printf '%s\n' '{"ui_language":"vi"}' > "$scene/preferences.json"
   layout_scene=status-readout
 else
   cat > "$scene/preferences.json" <<JSON

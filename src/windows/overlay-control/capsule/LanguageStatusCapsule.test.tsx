@@ -10,7 +10,7 @@ import { recordingStatusLabel } from "../../../lib/audio/recordingStatus";
 import { capsuleLabels } from "./capsuleLabels";
 import { OVERLAY_ACTIVITY_PHASES } from "../../../lib/types";
 
-it.each(["zh", "zh-TW", "en", "ja", "ko", "fr", "de", "ru", "th"] as const)("names the expanded %s controls without repeating the language choices and retains status and collapse", async language => {
+it.each(["vi", "en", "ja", "ko", "fr", "de", "ru", "th"] as const)("names the expanded %s controls without repeating the language choices and retains status and collapse", async language => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   setStoredUiLanguage(language);
@@ -53,12 +53,12 @@ it.each(["zh", "zh-TW", "en", "ja", "ko", "fr", "de", "ru", "th"] as const)("nam
 it("keeps actual recording feedback in the existing control and replaces duplicate paused copy", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
-  setStoredUiLanguage("zh");
+  setStoredUiLanguage("vi");
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
   const props = {
-    phase: "listening" as const, status: { source: "日语", separator: "→", target: "中文" },
+    phase: "listening" as const, status: { source: "Tiếng Nhật", separator: "→", target: "Tiếng Trung" },
     settings: { ...useStore.getState().settings, recordSessionAudio: true },
     isPaused: false, isWaitingForFinalTranslation: false, expanded: false, onToggle: () => {},
   };
@@ -69,7 +69,7 @@ it("keeps actual recording feedback in the existing control and replaces duplica
       await act(async () => root.render(<LanguageStatusCapsule {...props}
         audioRecording={audioRecording} isPaused={audioRecording === "paused"} />));
       expect(host.querySelectorAll("button")).toHaveLength(1);
-      const label = recordingStatusLabel(audioRecording, "zh");
+      const label = recordingStatusLabel(audioRecording, "vi");
       if (!label) {
         expect(host.querySelector("[data-recording-status]")).toBeNull();
         continue;
@@ -78,7 +78,7 @@ it("keeps actual recording feedback in the existing control and replaces duplica
       expect(host.querySelector("button")!.title).toContain(label);
       expect(host.querySelector("[data-recording-status]")?.getAttribute("data-recording-status")).toBe(audioRecording);
       if (audioRecording === "paused") {
-        expect(host.querySelector(".overlay-control-island__phase")?.textContent).toBe("暂停");
+        expect(host.querySelector(".overlay-control-island__phase")?.textContent).toBe("Đã tạm dừng");
         expect(host.querySelector(".recording-indicator__label")).toBeNull();
         expect(host.querySelector("[data-recording-status]")?.getAttribute("aria-label")).toBe(label);
         await act(async () => root.render(<LanguageStatusCapsule {...props} expanded
@@ -93,7 +93,7 @@ it("keeps actual recording feedback in the existing control and replaces duplica
   }
 });
 
-it.each(["zh", "zh-TW", "en", "ja", "ko", "fr", "de", "ru", "th"] as const)("keeps the %s language entry free of duplicate translation progress and retains the opening cue", async language => {
+it.each(["vi", "en", "ja", "ko", "fr", "de", "ru", "th"] as const)("keeps the %s language entry free of duplicate translation progress and retains the opening cue", async language => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   setStoredUiLanguage(language);
@@ -186,7 +186,7 @@ it.each([
   }
 });
 
-it.each(["zh", "en", "ja"] as const)("identifies selected inputs and prioritizes lifecycle feedback in %s", async language => {
+it.each(["en", "ja"] as const)("identifies selected inputs and prioritizes lifecycle feedback in %s", async language => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   setStoredUiLanguage(language);
@@ -212,13 +212,13 @@ it.each(["zh", "en", "ja"] as const)("identifies selected inputs and prioritizes
 
       await act(async () => root.render(<LanguageStatusCapsule {...props} phase="connecting" isPaused isWaitingForFinalTranslation />));
       const connecting = host.querySelector('.overlay-control-island__phase')!.textContent;
-      expect(connecting).toBe({ en: "Connecting", zh: "连接中", ja: "接続中" }[language]);
+      expect(connecting).toBe({ en: "Connecting", ja: "接続中" }[language]);
       await act(async () => root.render(<LanguageStatusCapsule {...props} phase="connecting" isStopping />));
       expect(host.querySelector('.overlay-control-island__phase')!.textContent)
-        .toBe({ en: "Stopping", zh: "停止中", ja: "終了中" }[language]);
+        .toBe({ en: "Stopping", ja: "終了中" }[language]);
       await act(async () => root.render(<LanguageStatusCapsule {...props} isPaused />));
       expect(host.querySelector('.overlay-control-island__phase')!.textContent)
-        .toBe({ en: "Paused", zh: "暂停", ja: "一時停止" }[language]);
+        .toBe({ en: "Paused", ja: "一時停止" }[language]);
     }
   } finally {
     await act(async () => root.unmount());
@@ -257,7 +257,7 @@ it.each(["Windows NT 10.0", "Macintosh", "Linux x86_64"])("measures collapsed co
     onWidthChange,
   };
   try {
-    setStoredUiLanguage("zh");
+    setStoredUiLanguage("vi");
     await act(async () => root.render(<LanguageStatusCapsule {...props} />));
     expect(onWidthChange).toHaveBeenCalledExactlyOnceWith(149);
     expect(callbacks).toHaveLength(1);
@@ -302,7 +302,7 @@ it.each(["Windows NT 10.0", "Macintosh", "Linux x86_64"])("measures collapsed co
   }
 });
 
-it.each(["zh", "en", "ja"] as const)("keeps %s visible and accessible capsule labels free of translation mode names", async (language) => {
+it.each(["en", "ja"] as const)("keeps %s visible and accessible capsule labels free of translation mode names", async (language) => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   setStoredUiLanguage(language);

@@ -2410,7 +2410,7 @@
 
 - 实现提交 `5f4f08ad`，基于 main `b9021c97`。排查 #329 时确认共享 Audio3
   心跳仅凭上次发送时间补静音，原生回调晚到后会把重叠时间的真实 PCM 也
-  全量发送。设计见 [Audio3 时间轴](../plans/providers/alibaba/2026-10-27-audio3-silence-timeline.md)。
+  全量发送。设计见 Audio3 时间轴 (removed; see Git history)。
 - 固定本地 WebSocket、16 kHz 单声道 PCM16、十个每 200 ms 到达的 200 ms
   非零包。旧码约 2,002 ms 内发送 64,000 字节真实 PCM 和 35,200 字节静音；
   同样输入修复后为 64,000 与 6,400 字节，约 2,002 ms。真实包内容及顺序
@@ -2633,7 +2633,7 @@
   逐块追加的问题。Plus 现在替换快照，Lite／Flash 保持追加；空块、
   重复完成块、缩短修订、大小限制、截断和取消均有回归。正式字幕与
   探测本来就对 Plus 使用非流式，本轮保持该策略，不称为已复现的
-  正式字幕故障。设计见[累计流规则](../plans/providers/alibaba/2026-10-25-qwen-mt-cumulative-streaming.md)。
+  正式字幕故障。设计见累计流规则 (removed; see Git history)。
 - 完整 `./scripts/check.sh` 通过。共享文字规则使用同一份 fixture 进入
   直接 Rust、原生适配和新增 JVM/JNI 用例；本机完整检查不代表实际
   Java 调用已执行，Android 实际 JNI 结果须核对对应 PR 的 CI。
@@ -3035,7 +3035,7 @@
 
 - 从 clean main `632166a5` 开始，源码提交
   `286e8da6c567f7c3524b89adcc245192afad7906`，范围见
-  [设计记录](../plans/providers/alibaba/2026-10-19-audio3-finish-budget.md)。只运行后台离线
+  设计记录 (removed; see Git history)。只运行后台离线
   loopback 和合成文本；未启动应用、播放／捕获音频、访问真实凭据或更换安装。
 - 固定样本 `audio3FinishDrain` 的缺失结束确认用例，旧实现尾句正确但
   关闭识别连接后再空等一次 bridge 确认，单次实测 2.041 秒。修复后同例
@@ -4355,7 +4355,7 @@
 ## 2026-10-08：云端 Android 沉浸定位与恢复（增量）
 
 - 起点是已校验的交接源码快照，原基线 `0ac005c01718412bdf599281999b00ea3040118b`；ZIP SHA-256 `9097539bcca9b883ba13db936003f82cc783daa7839abb69c38d81c2d018180e`，216 文件哈希一致。保留快照，在工作副本中增量修改；未提交、推送、创建 PR、合并、启动应用或连接 Mac。
-- 用户明确补充手机入口／恢复割裂、首屏缺沉浸按钮。增加首页共用入口，退出控件跟随字幕；原窗口切换保存紧凑 dp 锚点和展开阅读状态。旋转／insets／内容变化只约束显示位置，不覆盖用户偏好。共享运行链路审查另确认 Android 整体停止错误使用 provider-only 6 秒预算，改为共享分阶段上限及完整看门狗 9120ms。详见 [设计记录](../plans/android/2026-10-08-android-immersive-placement.md)。
+- 用户明确补充手机入口／恢复割裂、首屏缺沉浸按钮。增加首页共用入口，退出控件跟随字幕；原窗口切换保存紧凑 dp 锚点和展开阅读状态。旋转／insets／内容变化只约束显示位置，不覆盖用户偏好。共享运行链路审查另确认 Android 整体停止错误使用 provider-only 6 秒预算，改为共享分阶段上限及完整看门狗 9120ms。详见 设计记录 (removed; see Git history)。
 - 本轮云端实际通过：生产定位类的 11 组 Java/JVM 回归、PC 展示与布局 220 项聚焦回归、前端全套 lint/test/typecheck/build、6 项 updater、Rust fmt，79 个 XML 解析与七语言入口资源检查。Java 编译模块可用，没有 Android SDK／adb／emulator／AVD／KVM 或显示服务；约 8 核配额、8GiB 内存、14GiB 空闲磁盘。
 - canonical 在前置脚本通过后因 Cargo 缺 serde 缓存且下载被网络限制中止。Rust 编译／严格 Clippy／测试与 Android Gradle、JVM/JNI 全套、lint、APK、instrumentation 未在此增量完成；新增 JNI 尾部和原生交互回归尚待执行。交接包中的旧测试数和 APK 哈希不等于本轮结果。未采音、录制或调用真实服务，不能认定 #211 全部延迟根因或量化 PC／手机差距。
 - 下一步：本地审阅并应用增量，重跑 canonical 与两版 Android 检查，使用同一 APK hash 执行无凭据 overlay_interaction，然后验证已拖动位置、反复切换、展开恢复、长字幕／字体、横竖屏和导航栏。具体位置偏移和真实绘制仍未手机验收。
@@ -4407,7 +4407,7 @@
 
 - 源码基线 `8e3398cc` 加本轮手动比较工具（验证时 dirty）。按用户授权使用既有阿里云开发预设，经生产 `QwenMTClient` 串行发送六组公开合成英／日文字，每模型每样本两轮，共 36 次，全部成功。保留模型对应的领域提示／填充词表与系统代理，轮换模型顺序并复用连接；仅私有文件保留正文，控制台只有状态、时序和计数，无采音、录制或偏好修改。
 - 每模型 12 次：首次含文字回调／整句完成中位数为 Lite 213／365.5 ms、Flash 190.5／374.5 ms、Plus 509／509 ms。Lite／Flash 有 10–24 次非空回调，Plus 整段返回。Flash 首字领先很小，Lite 长句完成较快；这不是 Audio 3、草稿调度或原生字幕端到端延迟。
-- 人工查看两轮：短句关键数字与否定保留，Flash／Plus 部分口语较自然；英文技术长句三者都有语境误译，Flash 漏明确推迟信息，Plus 一次无依据添加口头语。Plus 未显示稳定质量优势；样本无盲测／参考评分，应用提示因素未做独立消融。[完整指标与边界](2026-10-07-qwen-model-comparison.md) 持久记录，原始输入／结果及校验索引仅在 Git 外的私有临时目录，尚未长期归档。
+- 人工查看两轮：短句关键数字与否定保留，Flash／Plus 部分口语较自然；英文技术长句三者都有语境误译，Flash 漏明确推迟信息，Plus 一次无依据添加口头语。Plus 未显示稳定质量优势；样本无盲测／参考评分，应用提示因素未做独立消融。完整指标与边界 (removed; see Git history) 持久记录，原始输入／结果及校验索引仅在 Git 外的私有临时目录，尚未长期归档。
 - 七语模型选项加入简短括号，说明低延迟／均衡／质量优先定位及流式／整段方式，不把本次计时写死到界面。实际 React／模拟 IPC 的开发预设布局检查 84 组全部通过：七语、520／952px、明暗、三个模型；人工查看韩语深色菜单截图，说明完整且无溢出。普通配置同一组件由自动测试覆盖，非原生或跨平台界面证明。
 - 本轮 `./scripts/check.sh` 全部通过：Rust 1,253 passed／2 ignored、共享核心 81 项与实际 JNI、前端 129 文件／2,005 项、fmt／严格 Clippy／lint／类型／生产构建及 diff。额外启用 `local-dev-credentials` 的严格 Clippy 通过，手动付费测试默认忽略且生产构建排除。未改共享协议或 Android 行为。
 - 最终 canonical 普通开发包重新签名、安装和启动，designated requirement 未变；原生中文菜单三个括号说明完整，保留用户当前 Plus、日语→简体中文与系统声音单独输入，字幕仍停止。正式包未替换。验证后关闭一次性浏览器空间与 Vite，清理本轮重复日志和工作树生成目录；必要的样本、结果、校验索引及最终检查／启动日志保留为私有证据，共享缓存不清理。
@@ -5642,7 +5642,7 @@
 - Repair scope: both decoders accept absent/zero `final` as ready only for a
   successful response without `result`; shared fixtures protect transcript,
   completion and rejection handling. A loopback test verifies readiness
-  before sending audio. See the [design](../plans/providers/tencent/2026-10-05-tencent-handshake-ready.md).
+  before sending audio. See the design (removed; see Git history).
 - The old signed app's Japanese → Chinese check through the system proxy timed
   out at 5,195 ms. The patched canonical signed app (`962c2480` plus the
   uncommitted Tencent fix) passed with the same credentials and configuration

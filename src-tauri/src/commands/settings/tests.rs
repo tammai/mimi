@@ -43,7 +43,7 @@ async fn initial_settings_load_preserves_empty_and_unavailable_credential_catalo
 #[tokio::test]
 async fn initial_settings_bootstrap_reads_each_credential_slot_once() {
     let directory = tempfile::tempdir().unwrap();
-    let alibaba = ServiceProfile::alibaba_default();
+    let openai = ServiceProfile::openai_default();
     let mut custom = ServiceProfile::new(
         "bootstrap-custom",
         "Synthetic speech",
@@ -55,8 +55,8 @@ async fn initial_settings_bootstrap_reads_each_credential_slot_once() {
         directory.path().join("service-profiles.json"),
         serde_json::to_vec(&serde_json::json!({
             "schemaVersion": 1,
-            "activeProfileId": alibaba.id,
-            "profiles": [&alibaba, &custom],
+            "activeProfileId": openai.id,
+            "profiles": [&openai, &custom],
         }))
         .unwrap(),
     )
@@ -75,7 +75,7 @@ async fn initial_settings_bootstrap_reads_each_credential_slot_once() {
     .await
     .unwrap();
 
-    assert_eq!(snapshot.active_profile_id, alibaba.id);
+    assert_eq!(snapshot.active_profile_id, openai.id);
     assert_eq!(snapshot.profiles.len(), 2);
     assert_eq!(
         snapshot.profiles[0].credential_state,
@@ -103,9 +103,9 @@ async fn initial_settings_bootstrap_reads_each_credential_slot_once() {
     assert_eq!(
         accounts,
         [
-            "provider-profile:alibaba-default:alibabaCloud:api-key",
             "provider-profile:bootstrap-custom:customOpenAIASR:api-key",
             "provider-profile:bootstrap-custom:customOpenAIASR:text-translation",
+            "provider-profile:openai-default:openAIRealtime:api-key",
         ]
     );
 }
@@ -425,55 +425,30 @@ fn language_capability_snapshot_is_stamped_and_tracks_the_atomic_profile_route()
     let caps = &value["languageCapabilities"];
     assert_eq!(caps["profileId"], value["activeProfileId"]);
     assert_eq!(caps["targetLanguage"], value["targetLanguage"]);
-    assert_eq!(caps["provider"], "alibabaCloud");
-    assert_eq!(caps["qwenMtModel"], "lite");
+    assert_eq!(caps["provider"], "openAIRealtime");
+    assert!(caps.get("qwenMtModel").is_none());
     assert!(caps.get("appleSpeechSupportRevision").is_none());
     assert_eq!(caps["textTranslation"], "followService");
-    assert_eq!(caps["sourceLanguages"].as_array().unwrap().len(), 25);
-    assert_eq!(caps["targetLanguages"].as_array().unwrap().len(), 32);
-    store
-        .save_preferences_for_active_profile(|prefs| {
-            prefs.target_language = TargetLanguage::Original;
-            prefs.source_language = SourceLanguage::Greek;
-        })
-        .unwrap();
-    let snapshot = SettingsSnapshotPayload::try_from_store(&store).unwrap();
+    assert_eq!(caps["sourceLanguages"], serde_json::json!(["auto"]));
     assert_eq!(
-        snapshot
-            .language_capabilities
-            .unwrap()
-            .source_languages
-            .len(),
-        31
+        caps["targetLanguages"].as_array().unwrap().len(),
+        crate::core::protocols::realtime::openai_realtime::TRANSLATION_LANGUAGE_CODES.len()
     );
-    let mut profile = ServiceProfile::alibaba_default();
+    let mut profile =
+        ServiceProfile::new("custom", "Custom", ProviderKind::CustomOpenAIASR).unwrap();
     profile.text_translation = Some(TextTranslation::DeepL);
     let deep_l = LanguageCapabilitiesPayload::from_profile(&profile, TargetLanguage::Original);
     assert_eq!(deep_l.text_translation, TextTranslation::DeepL);
-    assert_eq!(deep_l.source_languages.len(), 31);
     assert_eq!(
         deep_l.target_languages.len(),
         crate::core::protocols::translation::deepl_languages::DEEPL_TARGET_CODES.len() + 1
     );
     profile.text_translation = Some(TextTranslation::OpenAICompatible);
     let custom = LanguageCapabilitiesPayload::from_profile(&profile, TargetLanguage::Original);
-    assert_eq!(
-        custom
-            .source_languages
-            .iter()
-            .map(|source| source.raw_value())
-            .collect::<Vec<_>>(),
-        std::iter::once("auto")
-            .chain(
-                crate::core::protocols::recognition::audio3::LANGUAGE_CODES
-                    .iter()
-                    .copied()
-            )
-            .collect::<Vec<_>>()
-    );
+    assert_eq!(custom.source_languages, SourceLanguage::ALL);
     assert_eq!(custom.target_languages, TargetLanguage::ALL);
     let custom = serde_json::to_value(custom).unwrap();
-    assert_eq!(custom["provider"], "alibabaCloud");
+    assert_eq!(custom["provider"], "customOpenAIASR");
     assert_eq!(custom["textTranslation"], "openAICompatible");
     for secret_field in ["endpoint", "apiKey", "token", "model"] {
         assert!(custom.get(secret_field).is_none());
@@ -593,9 +568,6 @@ fn settings_payload_is_camel_case_and_write_only() {
     let payload = SettingsSnapshotPayload {
         credential_storage: "keychain",
         profiles: vec![ServiceProfilePayload {
-            qwen_mt_model: Default::default(),
-            alibaba_realtime_mode: Default::default(),
-            alibaba_workspace_id: String::new(),
             xai_speech_mode: Default::default(),
             speech_translation_mode: Default::default(),
             xai_text_model: "grok-4.3".into(),
@@ -603,9 +575,9 @@ fn settings_payload_is_camel_case_and_write_only() {
             speech_network_proxy: None,
             text_network_proxy: None,
             custom_speech_source_languages: None,
-            id: "alibaba-default".into(),
-            name: "Alibaba Cloud".into(),
-            provider: ProviderKind::AlibabaCloud,
+            id: "openai-default".into(),
+            name: "OpenAI Realtime".into(),
+            provider: ProviderKind::OpenAIRealtime,
             speech_recognition_name: None,
             credential_state: CredentialState::Present,
             credential_storage: "keychain",
@@ -614,7 +586,7 @@ fn settings_payload_is_camel_case_and_write_only() {
             text_translation: crate::core::services::provider::TextTranslation::FollowService,
             text_translation_names: std::collections::BTreeMap::new(),
         }],
-        active_profile_id: "alibaba-default".into(),
+        active_profile_id: "openai-default".into(),
         language_capabilities: None,
         source_language: SourceLanguage::Japanese,
         target_language: TargetLanguage::SimplifiedChinese,
@@ -648,14 +620,14 @@ fn settings_payload_is_camel_case_and_write_only() {
         network_proxy: ProxyConfig::default(),
     };
     let json = serde_json::to_value(&payload).unwrap();
-    assert_eq!(json["activeProfileId"], "alibaba-default");
+    assert_eq!(json["activeProfileId"], "openai-default");
     assert_eq!(json["microphoneInputAvailable"], true);
     assert_eq!(json["credentialStorage"], "keychain");
     assert_eq!(json["pulseStyle"], "ribbon");
     assert_eq!(json["showInDock"], false);
     assert_eq!(json["audioInput"], "system");
     assert_eq!(json["networkProxy"]["mode"], "system");
-    assert_eq!(json["profiles"][0]["provider"], "alibabaCloud");
+    assert_eq!(json["profiles"][0]["provider"], "openAIRealtime");
     assert_eq!(json["profiles"][0]["credentialState"], "present");
     assert_eq!(json["profiles"][0]["textTranslation"], "followService");
     for secret_field in ["apiKey", "asrApiKey", "endpoint", "token"] {

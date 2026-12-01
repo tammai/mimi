@@ -79,11 +79,6 @@ export function sessionStart(): Promise<void> {
   return invoke("session_start");
 }
 
-export type AlibabaSetupPage = "guide" | "apiKey" | "workspace";
-export function openAlibabaSetupPage(page: AlibabaSetupPage): Promise<void> {
-  return invoke("open_alibaba_setup_page", { page });
-}
-
 export type TextTranslationSetupPage = "apiKey" | "guide";
 export function openServiceSetupPage(serviceId: string, page: TextTranslationSetupPage): Promise<void> {
   return invoke("open_service_setup_page", { serviceId, page });
@@ -91,11 +86,6 @@ export function openServiceSetupPage(serviceId: string, page: TextTranslationSet
 
 export function openTextTranslationSetupPage(presetId: string, page: TextTranslationSetupPage): Promise<void> {
   return invoke("open_text_translation_setup_page", { presetId, page });
-}
-
-export type TencentSetupPage = "account" | "apiKey" | "asr";
-export function openTencentSetupPage(page: TencentSetupPage): Promise<void> {
-  return invoke("open_tencent_setup_page", { page });
 }
 
 export function sessionStop(): Promise<void> {
@@ -210,7 +200,7 @@ export function profileDeleteAPIKey(
   return invoke<SettingsSnapshot>("profile_delete_api_key", { profileId });
 }
 
-export type StoredCredentialField = "apiKey" | "asrApiKey" | "token" | "secretId" | "secretKey" | "appKey";
+export type StoredCredentialField = "apiKey" | "token";
 
 /** Editor-local configuration; endpoints may contain private path segments. */
 export interface CredentialEditorState {
@@ -219,7 +209,6 @@ export interface CredentialEditorState {
   model?: string;
   deployment?: string;
   transcriptionDeployment?: string;
-  appId?: string;
 }
 
 /** Never retain this response in the shared settings store or diagnostics. */
@@ -424,7 +413,7 @@ export function appDesktopShortcutCommands(): Promise<DesktopShortcutCommands | 
 export interface ConnectionDiagnostic {
   credential: "present" | "missing" | "unavailable" | "serviceUnavailable" | "accessDenied" | "invalid";
   service: "available" | "unavailable" | "notTested";
-  reason: null | "credentialsMissing" | "credentialsUnavailable" | "credentialsServiceUnavailable" | "credentialsAccessDenied" | "invalidConfiguration" | "unsupportedLanguage" | "localRecognitionOverloaded" | "localRecognitionTimeout" | "authenticationRejected" | "serviceNotActivated" | "quotaExhausted" | "concurrencyLimited" | "serviceRejected" | "protocolInvalid" | "timeout" | "unreachable" | "textTranslationNotConfigured" | "appleSpeechAssetsMissing" | "appleSpeechPreparing" | "appleSpeechStatusFailed" | "appleSpeechLanguageUnsupported" | "appleSpeechUnavailable" | "appleSpeechRecognitionFailed";
+  reason: null | "credentialsMissing" | "credentialsUnavailable" | "credentialsServiceUnavailable" | "credentialsAccessDenied" | "invalidConfiguration" | "unsupportedLanguage" | "authenticationRejected" | "quotaExhausted" | "concurrencyLimited" | "serviceRejected" | "protocolInvalid" | "timeout" | "unreachable" | "textTranslationNotConfigured" | "appleSpeechAssetsMissing" | "appleSpeechPreparing" | "appleSpeechStatusFailed" | "appleSpeechLanguageUnsupported" | "appleSpeechUnavailable" | "appleSpeechRecognitionFailed";
   elapsedMs?: number | null;
 }
 export type ConnectionCheckStage = "speech" | "text";

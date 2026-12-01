@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::core::models::{SourceLanguage, TranslationMode};
-use crate::core::services::provider::ProviderKind;
+use crate::core::services::provider::{ProviderKind, ServiceProfile};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 
 fn fixture() -> (tempfile::TempDir, PathBuf) {
@@ -23,12 +23,12 @@ fn fixture() -> (tempfile::TempDir, PathBuf) {
         subtitle_background_opacity: 200,
         ..Preferences::default()
     };
-    let profile = ServiceProfile::alibaba_default();
+    let profile = ServiceProfile::openai_default();
     for (name, bytes) in [
         ("preferences.json", serde_json::to_vec(&prefs).unwrap()),
         (
             PROFILE_CATALOG_FILE,
-            serde_json::to_vec(&ProfileCatalog::legacy_alibaba()).unwrap(),
+            serde_json::to_vec(&ProfileCatalog::openai_default()).unwrap(),
         ),
         ("credentials-file-mode-complete", b"1\n".to_vec()),
         (
@@ -107,7 +107,7 @@ fn production_manual_probe_is_explicit_read_only_and_has_no_development_fallback
             .configuration_for_profile_probe(&profile)
             .unwrap()
             .credentials
-            .alibaba_key(),
+            .direct_api_key(),
         Some("synthetic-read-only-key")
     );
     assert!(store
@@ -138,7 +138,7 @@ fn normalization_and_configuration_read_never_write_back() {
     assert_eq!(prefs.subtitle_background_opacity, 100);
     let profile = store.active_profile().unwrap();
     let configuration = store.configuration_for_profile_probe(&profile).unwrap();
-    assert!(configuration.credentials.alibaba_key() == Some("synthetic-read-only-key"));
+    assert!(configuration.credentials.direct_api_key() == Some("synthetic-read-only-key"));
     assert!(store
         .save_preferences(|prefs| prefs.font_size = 19.0)
         .is_err());

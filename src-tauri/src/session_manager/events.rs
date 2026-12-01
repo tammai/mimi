@@ -5,7 +5,7 @@ use super::SessionManager;
 use crate::clients::transport::provider_events::ProviderEvent;
 use crate::core::audio::audio_input::AudioSource;
 use crate::core::lifecycle::session::{ProviderEventApplication, TranslationSessionController};
-use crate::core::protocols::realtime::live_translate::LiveTranslateServerEvent;
+use crate::core::protocols::realtime::server_event::RealtimeServerEvent;
 use crate::pipeline_log;
 use mimi_runtime::core::lifecycle::recovery::{
     normalize_provider_error_code, provider_error_is_retryable, provider_recovery_minimum_delay,
@@ -19,17 +19,17 @@ pub(super) fn generation_accepts_event(
     active_generation: u64,
     stopping_tail_generation: u64,
     generation: u64,
-    event: &LiveTranslateServerEvent,
+    event: &RealtimeServerEvent,
 ) -> bool {
     generation != NO_GENERATION
         && (active_generation == generation
             || (stopping_tail_generation == generation
                 && matches!(
                     event,
-                    LiveTranslateServerEvent::SubtitleFinalPair { .. }
-                        | LiveTranslateServerEvent::SubtitleIdentifiedFinalPair { .. }
-                        | LiveTranslateServerEvent::SubtitleConfirmedPair { .. }
-                        | LiveTranslateServerEvent::UtteranceRegistered { .. }
+                    RealtimeServerEvent::SubtitleFinalPair { .. }
+                        | RealtimeServerEvent::SubtitleIdentifiedFinalPair { .. }
+                        | RealtimeServerEvent::SubtitleConfirmedPair { .. }
+                        | RealtimeServerEvent::UtteranceRegistered { .. }
                 )))
 }
 
@@ -62,8 +62,8 @@ pub(super) fn apply_provider_envelope(
 ) -> ProviderEventApplication {
     let application = envelope.clone().apply_to(controller, source);
     match &envelope.event {
-        LiveTranslateServerEvent::SessionFinished => controller.did_stop(),
-        LiveTranslateServerEvent::Error { message, .. } => controller.did_fail(message.clone()),
+        RealtimeServerEvent::SessionFinished => controller.did_stop(),
+        RealtimeServerEvent::Error { message, .. } => controller.did_fail(message.clone()),
         _ => {}
     }
     application
@@ -73,7 +73,7 @@ pub(super) fn apply_provider_envelope(
 pub(super) fn apply_provider_event(
     controller: &mut TranslationSessionController,
     source: AudioSource,
-    event: &LiveTranslateServerEvent,
+    event: &RealtimeServerEvent,
 ) -> Option<Instant> {
     apply_provider_envelope(
         controller,
@@ -97,7 +97,7 @@ impl SessionManager {
         let (content_revision, transport_sequence) =
             (envelope.content_revision, envelope.transport_sequence);
         #[cfg(any(test, feature = "development-debugger"))]
-        let debug_event = |event: &LiveTranslateServerEvent, admission| {
+        let debug_event = |event: &RealtimeServerEvent, admission| {
             if crate::core::development::development_debug::is_enabled() {
                 let mut observation =
                     crate::core::development::development_debug::ProviderObservation::new(
@@ -117,7 +117,7 @@ impl SessionManager {
         };
         #[cfg(not(any(test, feature = "development-debugger")))]
         let debug_event =
-            |_event: &LiveTranslateServerEvent,
+            |_event: &RealtimeServerEvent,
              _admission: crate::core::development::development_debug::Admission| {};
         if !subtitle_content_is_current(
             generation,
@@ -148,7 +148,7 @@ impl SessionManager {
         // send pipeline for the same generation are installed.
         if matches!(
             event,
-            LiveTranslateServerEvent::SessionCreated | LiveTranslateServerEvent::SessionUpdated
+            RealtimeServerEvent::SessionCreated | RealtimeServerEvent::SessionUpdated
         ) {
             debug_event(
                 event,
@@ -157,7 +157,7 @@ impl SessionManager {
             return;
         }
 
-        if let LiveTranslateServerEvent::SubtitleConfirmedPair {
+        if let RealtimeServerEvent::SubtitleConfirmedPair {
             utterance_id,
             source: source_text,
             translation,
@@ -180,7 +180,7 @@ impl SessionManager {
             }
         }
 
-        if let LiveTranslateServerEvent::SubtitleIdentifiedFinalPair {
+        if let RealtimeServerEvent::SubtitleIdentifiedFinalPair {
             utterance_id,
             source: source_text,
             translation,
@@ -201,7 +201,7 @@ impl SessionManager {
             }
         }
 
-        if let LiveTranslateServerEvent::Error { code, message } = &mut envelope.event {
+        if let RealtimeServerEvent::Error { code, message } = &mut envelope.event {
             if normalize_provider_error_code(code) == "credential_authentication_failed" {
                 *message = "credential_authentication_failed".into();
             }
@@ -220,7 +220,7 @@ impl SessionManager {
             crate::core::development::development_debug::Admission::Accepted,
         );
 
-        if let LiveTranslateServerEvent::Error { code, message } = event {
+        if let RealtimeServerEvent::Error { code, message } = event {
             if provider_error_is_retryable(code) {
                 let _teardown = self.begin_teardown_operation();
                 let _operation = self.begin_lifecycle_operation();
@@ -257,7 +257,7 @@ impl SessionManager {
 
         let is_terminal = matches!(
             event,
-            LiveTranslateServerEvent::Error { .. } | LiveTranslateServerEvent::SessionFinished
+            RealtimeServerEvent::Error { .. } | RealtimeServerEvent::SessionFinished
         );
         let terminal_teardown = is_terminal.then(|| self.begin_teardown_operation());
         let terminal_operation = is_terminal.then(|| self.begin_lifecycle_operation());
@@ -337,8 +337,8 @@ impl SessionManager {
             // protocols carry arbitrary server strings). Keep diagnostics on
             // a fixed local label just like free-text messages.
             let label = match event {
-                LiveTranslateServerEvent::Error { .. } => "provider_terminal_error",
-                LiveTranslateServerEvent::SessionFinished => "session_finished",
+                RealtimeServerEvent::Error { .. } => "provider_terminal_error",
+                RealtimeServerEvent::SessionFinished => "session_finished",
                 _ => "terminal_event",
             };
             pipeline_log!("session terminal event label={label}");
@@ -410,7 +410,7 @@ impl SessionManager {
         }
     }
 
-    pub(super) fn accepts_event(&self, generation: u64, event: &LiveTranslateServerEvent) -> bool {
+    pub(super) fn accepts_event(&self, generation: u64, event: &RealtimeServerEvent) -> bool {
         generation_accepts_event(
             self.active_generation.load(Ordering::SeqCst),
             self.stopping_tail_generation.load(Ordering::SeqCst),

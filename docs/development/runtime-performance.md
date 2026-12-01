@@ -2,8 +2,7 @@
 
 Optimize the code used by the shipped application. Provider protocols, subtitle
 ordering, translation scheduling and cleanup live in the shared Rust crates;
-Android tests must exercise those crates through JNI. Retired Kotlin engines
-are available in Git history, not maintained as alternate test implementations.
+the desktop app uses them through re-export facades.
 
 ## Bounded state and work
 
@@ -13,7 +12,7 @@ are available in Git history, not maintained as alternate test implementations.
 - System and microphone lanes keep independent capture, PCM admission, provider
   connections and subtitle ownership. Queue overflow reports recovery to the
   connection that rejected the PCM; a retired connection cannot fail its replacement.
-- Copy only the snapshot projection actually published. JNI compares the caller's
+- Copy only the snapshot projection actually published. Compare the caller's
   revision under the same controller lock used to publish state and advance that
   revision. An unchanged poll still carries current terminal/error metadata;
   the first poll and changed revisions deliver full snapshots before termination.
@@ -41,7 +40,7 @@ exposing recovery. Cancelling the caller must not cancel the resource owner.
 Concurrent cleanup requests join the correct generation/connection; completing
 an older owner cannot erase its replacement. Hard stop aborts provider waits,
 while normal stop retains bounded audio drain, final work and tail publication.
-Desktop capture admission remains a native adapter concern; JNI uses the same
+Desktop capture admission remains a native adapter concern built on the
 shared cleanup primitive. See [native lifecycle pitfalls](common-regressions.md).
 
 Treat provider identifiers as opaque. Shared source-order evidence governs live

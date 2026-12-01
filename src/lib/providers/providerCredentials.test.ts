@@ -12,11 +12,10 @@ import {
 } from "./providerCredentials";
 
 it("switches to Apple without leaking old text fields or requiring a missing cloud text key", () => {
-  const profile = { id: "ali", name: "Alibaba", provider: "alibabaCloud", credentialState: "missing", speechCredentialState: "present", textCredentialState: "missing", textTranslation: "deepL" } as const;
+  const profile = { id: "asr", name: "ASR", provider: "customOpenAIASR", credentialState: "missing", speechCredentialState: "present", textCredentialState: "missing", textTranslation: "deepL" } as const;
   const draft = { ...emptyCredentialDraft(), endpoint: "https://example.com", token: "synthetic-old-text-token", model: "old-model" };
-  expect(buildTextTranslationCredentials(profile, draft, "apple")).toEqual({ kind: "alibabaTranslation", apiKey: "", textTranslation: "apple", endpoint: "", token: "", model: "" });
-  expect(buildTextTranslationCredentials(profile, { ...draft, apiKey: "new-speech-key" }, "apple")).toMatchObject({ apiKey: "new-speech-key", token: "" });
-  expect(buildTextTranslationCredentials({ ...profile, provider: "appleSpeech" }, { ...draft, apiKey: "never-text" }, "apple")).toMatchObject({ apiKey: "", token: "" });
+  expect(buildTextTranslationCredentials(profile, draft, "apple")).toEqual({ kind: "textTranslation", textTranslation: "apple", endpoint: "", token: "", model: "" });
+  expect(buildTextTranslationCredentials({ ...profile, provider: "appleSpeech" }, { ...draft, apiKey: "never-text" }, "apple")).not.toHaveProperty("apiKey");
 });
 
 it("has no Apple speech credentials while preserving independent optional-auth text translation", () => {
@@ -25,7 +24,7 @@ it("has no Apple speech credentials while preserving independent optional-auth t
   expect(buildProviderCredentials("appleSpeech", emptyCredentialDraft())).toBeNull();
   expect(buildCustomSpeechCredentials(profile, { endpoint: "ws://127.0.0.1:1", model: "model", apiKey: "synthetic" })).toBeNull();
   expect(buildTextTranslationCredentials(profile, { ...emptyCredentialDraft(), endpoint: "http://127.0.0.1:18080/v1", model: "synthetic-model", apiKey: "never-send-asr-key" }, "openAICompatible"))
-    .toMatchObject({ kind: "alibabaTranslation", apiKey: "", endpoint: "http://127.0.0.1:18080/v1", token: "", model: "synthetic-model" });
+    .toEqual({ kind: "textTranslation", textTranslation: "openAICompatible", endpoint: "http://127.0.0.1:18080/v1", token: "", model: "synthetic-model" });
 });
 
 it("restricts custom speech to secure full WebSocket addresses or loopback", () => {
@@ -39,10 +38,11 @@ it("never reuses a saved recognition key at a different address", () => {
   expect(buildCustomSpeechCredentials({ ...profile, speechCredentialState: "missing" }, { endpoint: "", model: "new-model", apiKey: "synthetic-key" })).toBeNull();
 });
 it("uses the independent text state and never sends a custom ASR key in text-only saves", () => {
-  const profile = { id: "asr", name: "ASR", provider: "customDashScopeASR", credentialState: "missing", speechCredentialState: "present", textCredentialState: "missing", textTranslation: "deepL" } as const;
+  const profile = { id: "asr", name: "ASR", provider: "customOpenAIASR", credentialState: "missing", speechCredentialState: "present", textCredentialState: "missing", textTranslation: "deepL" } as const;
   expect(buildTextTranslationCredentials(profile, emptyCredentialDraft(), "deepL")).toBeNull();
-  expect(buildTextTranslationCredentials(profile, { ...emptyCredentialDraft(), apiKey: "synthetic-asr-must-not-send", token: "synthetic-text-key" }, "deepL")).toMatchObject({ apiKey: "", token: "synthetic-text-key" });
-  expect(buildTextTranslationCredentials({ ...profile, speechCredentialState: "missing" }, { ...emptyCredentialDraft(), apiKey: "synthetic-asr", token: "synthetic-text-key" }, "deepL")).toMatchObject({ apiKey: "", token: "synthetic-text-key" });
+  expect(buildTextTranslationCredentials(profile, { ...emptyCredentialDraft(), apiKey: "synthetic-asr-must-not-send", token: "synthetic-text-key" }, "deepL"))
+    .toEqual({ kind: "textTranslation", textTranslation: "deepL", endpoint: "", token: "synthetic-text-key", model: "" });
+  expect(buildTextTranslationCredentials({ ...profile, speechCredentialState: "missing" }, { ...emptyCredentialDraft(), apiKey: "synthetic-asr", token: "synthetic-text-key" }, "deepL")).toMatchObject({ token: "synthetic-text-key" });
 });
 
 describe("provider credential payloads", () => {
@@ -77,21 +77,10 @@ describe("provider credential payloads", () => {
     });
   });
 
-  it("describes multi-field Tencent and Baidu credentials", () => {
-    expect(credentialFieldsForProvider("tencentCloud")).toEqual([
-      "appId",
-      "secretId",
-      "secretKey",
-    ]);
-    expect(credentialFieldsForProvider("baiduTranslate")).toEqual([
-      "appId",
-      "appKey",
-    ]);
-  });
 });
 
 describe("temporary provider check payloads", () => {
-  it.each(["alibabaCloud", "openAIRealtime", "googleGeminiLive", "volcanoEngine", "xAIRealtime"] as const)(
+  it.each(["openAIRealtime", "googleGeminiLive", "xAIRealtime"] as const)(
     "keeps an empty %s saved key in native storage and prefers an explicit replacement", provider => {
       const draft = emptyCredentialDraft();
       expect(buildProviderProbeCredentials(provider, draft)).toBeNull();
@@ -112,45 +101,15 @@ describe("temporary provider check payloads", () => {
     for (const field of ["endpoint", "deployment", "transcriptionDeployment"] as const) {
       expect(buildProviderProbeCredentials("azureOpenAIRealtime", { ...draft, [field]: "" }, ["apiKey"])).toBeNull();
     }
-    expect(buildProviderProbeCredentials("azureOpenAIRealtime", draft, ["appKey"])).toBeNull();
+    expect(buildProviderProbeCredentials("azureOpenAIRealtime", draft, ["token"])).toBeNull();
     expect(buildProviderCredentials("azureOpenAIRealtime", draft)).toBeNull();
   });
 
-  it("builds partial Tencent checks from the exact saved secret slots without changing normal saves", () => {
-    const draft = { ...emptyCredentialDraft(), appId: " 123456 ", secretId: " synthetic-new-id " };
-    expect(buildProviderProbeCredentials("tencentCloud", draft, ["secretKey"])).toEqual({
-      kind: "tencentCloud", appId: "123456", secretId: "synthetic-new-id", secretKey: "",
-    });
-    expect(buildProviderProbeCredentials("tencentCloud", draft, ["secretId", "apiKey"])).toBeNull();
-    expect(buildProviderProbeCredentials("tencentCloud", { ...draft, appId: "" }, ["secretId", "secretKey"])).toBeNull();
-    expect(buildProviderProbeCredentials("tencentCloud", { ...draft, secretId: "" }, ["secretId", "secretKey"]))
-      .toEqual({ kind: "tencentCloud", appId: "123456", secretId: "", secretKey: "" });
-    expect(buildProviderCredentials("tencentCloud", draft)).toBeNull();
-  });
 
-  it("keeps Baidu app identity mandatory and does not borrow another provider's saved key marker", () => {
-    const draft = { ...emptyCredentialDraft(), appId: " 123456 " };
-    expect(buildProviderProbeCredentials("baiduTranslate", draft, ["appKey"])).toEqual({
-      kind: "baiduTranslate", appId: "123456", appKey: "",
-    });
-    expect(buildProviderProbeCredentials("baiduTranslate", draft, ["apiKey"])).toBeNull();
-    expect(buildProviderProbeCredentials("baiduTranslate", emptyCredentialDraft(), ["appKey"])).toBeNull();
-    expect(buildProviderProbeCredentials("baiduTranslate", { ...draft, appKey: " synthetic-new-app-key " }, ["appKey"]))
-      .toEqual({ kind: "baiduTranslate", appId: "123456", appKey: "synthetic-new-app-key" });
-    expect(buildProviderCredentials("baiduTranslate", draft)).toBeNull();
-  });
 });
 
-it("keeps DeepLX recognition credentials separate and makes its token optional", () => {
-  const draft = { ...emptyCredentialDraft(), asrApiKey: " synthetic-asr ", endpoint: " https://example.com/translate " };
-  expect(credentialFieldsForProvider("deepLX")).toEqual(["asrApiKey", "endpoint", "token"]);
-  expect(buildProviderCredentials("deepLX", draft)).toEqual({ kind: "deepLX", asrApiKey: "synthetic-asr", endpoint: "https://example.com/translate", token: "" });
-  expect(buildProviderCredentials("deepLX", { ...draft, asrApiKey: "" })).toBeNull();
-  expect(buildProviderCredentials("deepLX", { ...draft, endpoint: "" })).toBeNull();
-  expect(buildProviderCredentials("deepLX", { ...draft, token: " synthetic-token " })?.kind).toBe("deepLX");
-});
 
- it("rejects unsafe or invalid DeepLX endpoints before credential submission", () => {
+it("rejects unsafe or invalid DeepLX endpoints before credential submission", () => {
   for (const endpoint of ["not-a-url", "bad", "http://example.com", "https://user:password@example.com", "https://example.com?token=synthetic", "https://example.com#fragment", "https://example.com?", "https://example.com#", "https://example.com\n", "https://example.com/" + "x".repeat(2048)]) {
     expect(deepLXEndpointIsValid(endpoint), endpoint).toBe(false);
   }
@@ -160,57 +119,52 @@ it("keeps DeepLX recognition credentials separate and makes its token optional",
 });
 
 
-it("reuses a saved Alibaba key without sending a replacement over IPC", () => {
-  const profile = { id: "ali", name: "Ali", provider: "alibabaCloud", credentialState: "present" } as const;
+const CUSTOM_ASR = { id: "asr", name: "ASR", provider: "customOpenAIASR", credentialState: "missing", speechCredentialState: "present", textCredentialState: "missing" } as const;
+
+it("requires a DeepLX address for a new destination and reuses only the saved one", () => {
   const draft = { ...emptyCredentialDraft(), endpoint: " https://example.com " };
-  expect(buildTextTranslationCredentials(profile, draft, "deepLX")).toEqual({ kind: "alibabaTranslation", model: "", apiKey: "", textTranslation: "deepLX", endpoint: "https://example.com", token: "" });
-  expect(buildTextTranslationCredentials({ ...profile, credentialState: "missing" }, draft, "deepLX")).toBeNull();
-  expect(buildTextTranslationCredentials({ ...profile, provider: "openAIRealtime" }, draft, "deepLX")).toBeNull();
-  expect(buildTextTranslationCredentials(profile, emptyCredentialDraft(), "deepLX")).toBeNull();
-  expect(buildTextTranslationCredentials(profile, emptyCredentialDraft(), "followService")?.kind).toBe("alibabaTranslation");
-  expect(buildTextTranslationCredentials({ ...profile, textTranslation: "deepLX" }, emptyCredentialDraft(), "deepLX")?.kind).toBe("alibabaTranslation");
+  expect(buildTextTranslationCredentials(CUSTOM_ASR, draft, "deepLX")).toEqual({ kind: "textTranslation", model: "", textTranslation: "deepLX", endpoint: "https://example.com", token: "" });
+  expect(buildTextTranslationCredentials({ ...CUSTOM_ASR, provider: "openAIRealtime" }, draft, "deepLX")).toBeNull();
+  expect(buildTextTranslationCredentials(CUSTOM_ASR, emptyCredentialDraft(), "deepLX")).toBeNull();
+  expect(buildTextTranslationCredentials(CUSTOM_ASR, emptyCredentialDraft(), "followService")?.kind).toBe("textTranslation");
+  expect(buildTextTranslationCredentials({ ...CUSTOM_ASR, textTranslation: "deepLX", textCredentialState: "present" }, emptyCredentialDraft(), "deepLX")?.kind).toBe("textTranslation");
 });
 
 it("requires a DeepL key for a new destination and never sends an address", () => {
-  const profile = { id: "ali", name: "Ali", provider: "alibabaCloud", credentialState: "present" } as const;
   const draft = { ...emptyCredentialDraft(), endpoint: "https://example.com/translate", token: " synthetic-deepl-key " };
-  expect(buildTextTranslationCredentials(profile, emptyCredentialDraft(), "deepL")).toBeNull();
-  expect(buildTextTranslationCredentials(profile, draft, "deepL")).toEqual({ kind: "alibabaTranslation", model: "", apiKey: "", textTranslation: "deepL", endpoint: "", token: "synthetic-deepl-key" });
-  expect(buildTextTranslationCredentials({ ...profile, textTranslation: "deepL" }, emptyCredentialDraft(), "deepL")).toEqual({ kind: "alibabaTranslation", model: "", apiKey: "", textTranslation: "deepL", endpoint: "", token: "" });
-  expect(buildTextTranslationCredentials({ ...profile, credentialState: "missing" }, draft, "deepL")).toBeNull();
-  expect(buildTextTranslationCredentials({ ...profile, credentialState: "missing" }, { ...draft, apiKey: " synthetic-asr " }, "deepL")).toEqual({ kind: "alibabaTranslation", model: "", apiKey: "synthetic-asr", textTranslation: "deepL", endpoint: "", token: "synthetic-deepl-key" });
+  expect(buildTextTranslationCredentials(CUSTOM_ASR, emptyCredentialDraft(), "deepL")).toBeNull();
+  expect(buildTextTranslationCredentials(CUSTOM_ASR, draft, "deepL")).toEqual({ kind: "textTranslation", model: "", textTranslation: "deepL", endpoint: "", token: "synthetic-deepl-key" });
+  expect(buildTextTranslationCredentials({ ...CUSTOM_ASR, textTranslation: "deepL", textCredentialState: "present" }, emptyCredentialDraft(), "deepL")).toEqual({ kind: "textTranslation", model: "", textTranslation: "deepL", endpoint: "", token: "" });
 });
 
 it("requires a model and endpoint but permits an unauthenticated OpenAI-compatible destination", () => {
-  const profile = { id: "ali", name: "Ali", provider: "alibabaCloud", credentialState: "present" } as const;
-  const draft = { ...emptyCredentialDraft(), endpoint: " https://dashscope.aliyuncs.com/compatible-mode/v1 ", token: " synthetic-translation-key ", model: " qwen-turbo " };
-  expect(buildTextTranslationCredentials(profile, draft, "openAICompatible")).toEqual({ kind: "alibabaTranslation", apiKey: "", textTranslation: "openAICompatible", endpoint: "https://dashscope.aliyuncs.com/compatible-mode/v1", token: "synthetic-translation-key", model: "qwen-turbo" });
+  const draft = { ...emptyCredentialDraft(), endpoint: " https://api.openai.com/v1 ", token: " synthetic-translation-key ", model: " gpt-test " };
+  expect(buildTextTranslationCredentials(CUSTOM_ASR, draft, "openAICompatible")).toEqual({ kind: "textTranslation", textTranslation: "openAICompatible", endpoint: "https://api.openai.com/v1", token: "synthetic-translation-key", model: "gpt-test" });
   for (const field of ["endpoint", "model"] as const) {
-    expect(buildTextTranslationCredentials(profile, { ...draft, [field]: "" }, "openAICompatible")).toBeNull();
+    expect(buildTextTranslationCredentials(CUSTOM_ASR, { ...draft, [field]: "" }, "openAICompatible")).toBeNull();
   }
-  expect(buildTextTranslationCredentials(profile, { ...draft, token: "" }, "openAICompatible")).toMatchObject({ apiKey: "", token: "" });
-  expect(buildTextTranslationCredentials({ ...profile, credentialState: "missing" }, draft, "openAICompatible")).toBeNull();
-  expect(buildTextTranslationCredentials({ ...profile, textTranslation: "openAICompatible" }, emptyCredentialDraft(), "openAICompatible")).toEqual({ kind: "alibabaTranslation", apiKey: "", textTranslation: "openAICompatible", endpoint: "", token: "", model: "" });
+  expect(buildTextTranslationCredentials(CUSTOM_ASR, { ...draft, token: "" }, "openAICompatible")).toMatchObject({ token: "" });
+  expect(buildTextTranslationCredentials({ ...CUSTOM_ASR, textTranslation: "openAICompatible", textCredentialState: "present" }, emptyCredentialDraft(), "openAICompatible")).toEqual({ kind: "textTranslation", textTranslation: "openAICompatible", endpoint: "", token: "", model: "" });
 });
 
 it("sends an empty optional key for a changed address and preserves native reuse for model-only edits", () => {
-  const profile = { id: "ali", name: "Ali", provider: "alibabaCloud", credentialState: "present", textTranslation: "openAICompatible" } as const;
-  expect(buildTextTranslationCredentials(profile, { ...emptyCredentialDraft(), endpoint: "http://localhost:8080/v1" }, "openAICompatible")).toEqual({ kind: "alibabaTranslation", apiKey: "", textTranslation: "openAICompatible", endpoint: "http://localhost:8080/v1", token: "", model: "" });
-  expect(buildTextTranslationCredentials(profile, { ...emptyCredentialDraft(), model: "new-model" }, "openAICompatible")).toEqual({ kind: "alibabaTranslation", apiKey: "", textTranslation: "openAICompatible", endpoint: "", token: "", model: "new-model" });
+  const profile = { ...CUSTOM_ASR, textCredentialState: "present", textTranslation: "openAICompatible" } as const;
+  expect(buildTextTranslationCredentials(profile, { ...emptyCredentialDraft(), endpoint: "http://localhost:8080/v1" }, "openAICompatible")).toEqual({ kind: "textTranslation", textTranslation: "openAICompatible", endpoint: "http://localhost:8080/v1", token: "", model: "" });
+  expect(buildTextTranslationCredentials(profile, { ...emptyCredentialDraft(), model: "new-model" }, "openAICompatible")).toEqual({ kind: "textTranslation", textTranslation: "openAICompatible", endpoint: "", token: "", model: "new-model" });
 });
 
 it("distinguishes explicit translation-key removal from blank saved fields", () => {
-  const profile = { id: "ali", name: "Ali", provider: "alibabaCloud", credentialState: "present", textTranslation: "openAICompatible" } as const;
+  const profile = { ...CUSTOM_ASR, textCredentialState: "present", textTranslation: "openAICompatible" } as const;
   const draft = { ...emptyCredentialDraft(), token: "synthetic-replacement" };
-  expect(buildTextTranslationCredentials(profile, draft, "openAICompatible", true)).toEqual({ kind: "alibabaTranslation", apiKey: "", textTranslation: "openAICompatible", endpoint: "", token: "", model: "", clearToken: true });
+  expect(buildTextTranslationCredentials(profile, draft, "openAICompatible", true)).toEqual({ kind: "textTranslation", textTranslation: "openAICompatible", endpoint: "", token: "", model: "", clearToken: true });
   expect(buildTextTranslationCredentials(profile, draft, "deepL", true)).toMatchObject({ token: "synthetic-replacement" });
   expect(buildTextTranslationCredentials(profile, draft, "deepL", true)).not.toHaveProperty("clearToken");
 });
 
-it.each(["customDashScopeASR", "customOpenAIASR"] as const)("does not borrow the %s recognition key for a keyless ChatMock destination", (provider) => {
+it.each(["customOpenAIASR"] as const)("does not borrow the %s recognition key for a keyless ChatMock destination", (provider) => {
   const profile = { id: "asr", name: "ASR", provider, credentialState: "missing", speechCredentialState: "present", textCredentialState: "missing" } as const;
   const draft = { ...emptyCredentialDraft(), endpoint: "http://localhost:8080/v1", model: "synthetic-model", apiKey: "synthetic-asr-must-not-send" };
-  expect(buildTextTranslationCredentials(profile, draft, "openAICompatible")).toEqual({ kind: "alibabaTranslation", apiKey: "", textTranslation: "openAICompatible", endpoint: "http://localhost:8080/v1", token: "", model: "synthetic-model" });
+  expect(buildTextTranslationCredentials(profile, draft, "openAICompatible")).toEqual({ kind: "textTranslation", textTranslation: "openAICompatible", endpoint: "http://localhost:8080/v1", token: "", model: "synthetic-model" });
   expect(buildCustomSpeechCredentials({ ...profile, speechCredentialState: "missing" }, { endpoint: "wss://synthetic.example/asr", model: "synthetic-asr", apiKey: "" })).toBeNull();
 });
 
@@ -218,7 +172,7 @@ it("bounds OpenAI-compatible model names by bytes and rejects control characters
   for (const value of ["", "   ", "model\n", "model\u007f", "model\u0085", "x".repeat(257), "模".repeat(86)]) {
     expect(openAICompatibleModelIsValid(value), value).toBe(false);
   }
-  for (const value of ["qwen-turbo", "provider/model-name", "x".repeat(256), "模".repeat(85)]) {
+  for (const value of ["gpt-test", "provider/model-name", "x".repeat(256), "模".repeat(85)]) {
     expect(openAICompatibleModelIsValid(value), value).toBe(true);
   }
 });
@@ -227,7 +181,7 @@ it("bounds OpenAI-compatible model names by bytes and rejects control characters
 it.each(["xAIRealtime", "customOpenAIASR", "appleSpeech"] as const)("builds independent Grok text credentials for %s without sending its recognition key", provider => {
   const profile = { id: "speech", name: "Speech", provider, xaiSpeechMode: "asrMt", credentialState: "missing", speechCredentialState: "present", textCredentialState: "missing", textTranslation: "xAI" } as const;
   expect(buildTextTranslationCredentials(profile, { ...emptyCredentialDraft(), apiKey: "never-speech-key", token: "synthetic-text-key", model: "grok-4.3", endpoint: "https://never.example" }, "xAI"))
-    .toEqual({ kind: "alibabaTranslation", apiKey: "", textTranslation: "xAI", endpoint: "", token: "synthetic-text-key", model: "grok-4.3" });
+    .toEqual({ kind: "textTranslation", textTranslation: "xAI", endpoint: "", token: "synthetic-text-key", model: "grok-4.3" });
   expect(buildTextTranslationCredentials(profile, { ...emptyCredentialDraft(), apiKey: "never-speech-key", model: "grok-4.3" }, "xAI")).toBeNull();
   expect(buildTextTranslationCredentials(profile, { ...emptyCredentialDraft(), token: "synthetic-text-key" }, "xAI")).toBeNull();
 });
@@ -243,6 +197,6 @@ it("requires Azure translation deployment only for simultaneous mode and preserv
 it.each(["openAIRealtime", "googleGeminiLive", "azureOpenAIRealtime"] as const)("keeps %s speech keys out of independent text saves", provider => {
   const profile = { id: provider, name: provider, provider, speechTranslationMode: "asrMt", credentialState: "missing", speechCredentialState: "present", textCredentialState: "missing" } as const;
   const draft = { ...emptyCredentialDraft(), apiKey: "never-send-speech-key", endpoint: "https://synthetic.example/v1", model: "synthetic-model", token: "synthetic-text-key" };
-  expect(buildTextTranslationCredentials(profile, draft, "openAICompatible")).toMatchObject({ kind: "alibabaTranslation", apiKey: "", token: "synthetic-text-key" });
+  expect(buildTextTranslationCredentials(profile, draft, "openAICompatible")).toEqual({ kind: "textTranslation", textTranslation: "openAICompatible", endpoint: "https://synthetic.example/v1", token: "synthetic-text-key", model: "synthetic-model" });
   expect(buildTextTranslationCredentials({ ...profile, speechTranslationMode: "simultaneous" }, draft, "openAICompatible")).toBeNull();
 });

@@ -88,9 +88,8 @@ case "$scope" in
     fi
     ;;
   shared)
-    echo "==> shared architecture, Rust and JNI adapter checks"
+    echo "==> shared architecture and Rust checks"
     bash "$SCRIPT_DIR/../shared/check-shared-core.sh"
-    echo "Portable behavior changes also require the Android JVM JNI suite (see AGENTS.md)."
     ;;
 esac
 

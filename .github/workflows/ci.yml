@@ -86,7 +86,6 @@ jobs:
           workspaces: |
             src-tauri
             shared/mimi-core -> ../target
-            shared/mimi-android-jni -> ../target
 
       - name: macOS release safety tests
         if: runner.os == 'macOS'
@@ -137,7 +136,7 @@ jobs:
             cargo test --locked --manifest-path src-tauri/Cargo.toml --lib "$test_name" \
             -- --ignored --exact --nocapture --test-threads=1
 
-      - name: Shared subtitle core and JNI adapter
+      - name: Shared subtitle core and runtime
         shell: bash
         run: bash scripts/shared/check-shared-core.sh
 
@@ -197,7 +196,6 @@ jobs:
           workspaces: |
             src-tauri
             shared/mimi-core -> ../target
-            shared/mimi-android-jni -> ../target
           shared-key: windows-arm64
 
       - run: npm ci --prefer-offline --no-audit --no-fund
@@ -217,7 +215,7 @@ jobs:
       - name: Test
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml
 
-      - name: Shared subtitle core and JNI adapter
+      - name: Shared subtitle core and runtime
         shell: bash
         run: bash scripts/shared/check-shared-core.sh
 
@@ -257,7 +255,6 @@ jobs:
           workspaces: |
             src-tauri
             shared/mimi-core -> ../target
-            shared/mimi-android-jni -> ../target
           shared-key: msrv
 
       - name: Check minimum supported Rust version
@@ -297,9 +294,6 @@ jobs:
 
       - name: Test signed watch preview configuration
         run: node --test scripts/development/dev-app-watch.node.mjs
-
-      - name: Shared native packaging invariants
-        run: python3 -B scripts/shared/shared-core-native-test.py
 
       - name: Test AppImage permission regression
         run: |
@@ -352,7 +346,6 @@ jobs:
           workspaces: |
             src-tauri
             shared/mimi-core -> ../target
-            shared/mimi-android-jni -> ../target
 
       - run: npm ci --prefer-offline --no-audit --no-fund
 
@@ -499,9 +492,6 @@ jobs:
             const tauri = require("./src-tauri/tauri.conf.json").version;
             const cargo = fs.readFileSync("src-tauri/Cargo.toml", "utf8")
               .match(/^version = "([^"]+)"/m)?.[1];
-            const android = fs.readFileSync("android/version.properties", "utf8")
-              .match(/^versionName=(.+)$/m)?.[1];
-            if (android !== pkg) throw new Error(`Android ${android} must match desktop ${pkg}`);
             const expected = `v${pkg}`;
             if (process.env.RELEASE_TAG !== expected || packageLock !== pkg || tauri !== pkg || cargo !== pkg) {
               throw new Error(`release versions disagree: tag=${process.env.RELEASE_TAG}, package=${pkg}, packageLock=${packageLock}, tauri=${tauri}, cargo=${cargo}`);
@@ -660,7 +650,6 @@ jobs:
           workspaces: |
             src-tauri
             shared/mimi-core -> ../target
-            shared/mimi-android-jni -> ../target
 
       - run: npm ci --prefer-offline --no-audit --no-fund
 
@@ -774,7 +763,6 @@ jobs:
           workspaces: |
             src-tauri
             shared/mimi-core -> ../target
-            shared/mimi-android-jni -> ../target
 
       - name: Install Linux build and smoke-test dependencies
         run: ./scripts/linux/linux-ci-deps.sh
@@ -814,17 +802,11 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  release-android:
-    if: ${{ github.ref_type == 'tag' }}
-    needs: [release-preflight]
-    uses: ./.github/workflows/android-release.yml
-    secrets: inherit
-
-  # Stage once, only after Android and every desktop package are verified.
+  # Stage once, only after every desktop package is verified.
   stage-release:
     if: ${{ github.ref_type == 'tag' }}
     runs-on: ubuntu-latest
-    needs: [release-macos, release-windows, release-linux, release-android, windows-arm64]
+    needs: [release-macos, release-windows, release-linux, windows-arm64]
     permissions:
       actions: read
       contents: write
@@ -859,8 +841,6 @@ jobs:
             "mimi_${version}_amd64.deb"
             "mimi_${version}_amd64.AppImage"
             "mimi_${version}_amd64.AppImage.sig"
-            "mimi_${version}_android.apk"
-            "mimi_${version}_android.mapping.txt.gz"
           )
           mapfile -t actual_names < <(printf '%s\n' "${assets[@]##*/}" | sort)
           mapfile -t expected_names < <(printf '%s\n' "${expected_names[@]}" | sort)
@@ -891,8 +871,8 @@ jobs:
             const fs = require("node:fs");
             const path = `docs/releases/${process.env.GITHUB_REF_NAME}.md`;
             const notes = fs.readFileSync(path, "utf8").trim();
-            if (!/^## English$/m.test(notes) || !/^## 中文$/m.test(notes) ||
-                notes.indexOf("## English") > notes.indexOf("## 中文")) {
+            if (!/^## English$/m.test(notes) || !/^## Tiếng Việt$/m.test(notes) ||
+                notes.indexOf("## English") > notes.indexOf("## Tiếng Việt")) {
               throw new Error(`${path} must contain reviewed English-first bilingual release notes`);
             }
             fs.writeFileSync("release-notes.md", `${notes}\n`);
@@ -920,8 +900,6 @@ jobs:
               "mimi_${version}_amd64.deb" \
               "mimi_${version}_amd64.AppImage" \
               "mimi_${version}_amd64.AppImage.sig" \
-              "mimi_${version}_android.apk" \
-              "mimi_${version}_android.mapping.txt.gz" \
               latest.json > SHA256SUMS.txt
           )
 

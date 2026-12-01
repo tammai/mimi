@@ -1,8 +1,8 @@
 use super::*;
 use crate::core::models::SubtitlePair;
 
-fn final_pair(id: u64, source: &str, translation: &str) -> LiveTranslateServerEvent {
-    LiveTranslateServerEvent::SubtitleConfirmedPair {
+fn final_pair(id: u64, source: &str, translation: &str) -> RealtimeServerEvent {
+    RealtimeServerEvent::SubtitleConfirmedPair {
         utterance_id: id,
         source_utterance_id: Some(id),
         source: source.into(),
@@ -114,24 +114,24 @@ fn stopped_session_restart_keeps_confirmations_and_starts_a_separate_archive() {
         controller.handle_from(source, final_pair(1, "Old confirmation", "Old translation"));
         controller.handle_from(
             source,
-            LiveTranslateServerEvent::SourceDraft {
+            RealtimeServerEvent::SourceDraft {
                 text: "Obsolete draft".into(),
                 language: Some("ja".into()),
             },
         );
         controller.handle_from(
             source,
-            LiveTranslateServerEvent::SubtitlePreviewPair {
+            RealtimeServerEvent::SubtitlePreviewPair {
                 source_utterance_id: Some(2),
                 source: "Obsolete draft".into(),
                 language: Some("ja".into()),
                 translation: "Obsolete preview".into(),
             },
         );
-        controller.handle_from(source, LiveTranslateServerEvent::TranslationStarted);
+        controller.handle_from(source, RealtimeServerEvent::TranslationStarted);
         controller.handle_from(
             source,
-            LiveTranslateServerEvent::PreviewTranslationStarted { request_id: 2 },
+            RealtimeServerEvent::PreviewTranslationStarted { request_id: 2 },
         );
     }
     controller.clear_translation_pending_from(AudioSource::Microphone);
@@ -266,7 +266,7 @@ fn repeated_session_restarts_keep_display_history_bounded_without_retention() {
 #[test]
 fn manual_restart_accepts_an_identical_idless_final_once_in_the_new_archive() {
     let mut controller = TranslationSessionController::default();
-    let final_event = LiveTranslateServerEvent::SubtitleFinalPair {
+    let final_event = RealtimeServerEvent::SubtitleFinalPair {
         source: "Repeated confirmation".into(),
         language: Some("en".into()),
         translation: "Repeated translation".into(),
@@ -311,7 +311,7 @@ fn manual_restart_accepts_an_identical_idless_final_once_in_the_new_archive() {
 #[test]
 fn enabling_a_dormant_source_uses_the_current_manual_session_boundary() {
     let mut controller = TranslationSessionController::default();
-    let final_event = LiveTranslateServerEvent::SubtitleFinalPair {
+    let final_event = RealtimeServerEvent::SubtitleFinalPair {
         source: "Repeated microphone confirmation".into(),
         language: Some("en".into()),
         translation: "Repeated microphone translation".into(),
@@ -363,11 +363,11 @@ fn audio_input_switch_preserves_confirmed_history_and_disabled_source_labels() {
     let transcript = controller.archive().export();
     controller.handle_from(
         AudioSource::Microphone,
-        LiveTranslateServerEvent::TranslationStarted,
+        RealtimeServerEvent::TranslationStarted,
     );
     controller.handle_from(
         AudioSource::Microphone,
-        LiveTranslateServerEvent::SourceDraft {
+        RealtimeServerEvent::SourceDraft {
             text: "Discard this synthetic draft".into(),
             language: Some("ja".into()),
         },
@@ -415,7 +415,7 @@ fn application_capture_restart_preserves_history_and_reaccepts_fresh_provider_id
     let mut controller = TranslationSessionController::default();
     controller.did_connect();
     controller.archive_mut().begin(true, 0);
-    let pair = |text: &str| LiveTranslateServerEvent::SubtitleConfirmedPair {
+    let pair = |text: &str| RealtimeServerEvent::SubtitleConfirmedPair {
         source_utterance_id: Some(1),
         utterance_id: 1,
         source: text.into(),
@@ -427,7 +427,7 @@ fn application_capture_restart_preserves_history_and_reaccepts_fresh_provider_id
     let transcript = controller.archive().export();
     controller.handle_from(
         AudioSource::System,
-        LiveTranslateServerEvent::SourceDraft {
+        RealtimeServerEvent::SourceDraft {
             text: "Synthetic obsolete draft".into(),
             language: Some("en".into()),
         },
@@ -477,7 +477,7 @@ fn simultaneous_drafts_and_same_provider_ids_stay_with_their_inputs() {
     ] {
         controller.handle_from(
             input,
-            LiveTranslateServerEvent::SourceUtteranceDraft {
+            RealtimeServerEvent::SourceUtteranceDraft {
                 utterance_id: 1,
                 text: text.into(),
                 language: Some(language.into()),
@@ -539,21 +539,15 @@ fn finals_in_one_lane_do_not_clear_pending_or_preview_in_the_other() {
     let mut controller = TranslationSessionController::default();
     controller.set_audio_input(AudioInput::Both);
     controller.begin_connecting();
-    controller.handle_from(
-        AudioSource::System,
-        LiveTranslateServerEvent::SessionUpdated,
-    );
+    controller.handle_from(AudioSource::System, RealtimeServerEvent::SessionUpdated);
     assert_eq!(controller.state.status, SessionStatus::Connecting);
-    controller.handle_from(
-        AudioSource::Microphone,
-        LiveTranslateServerEvent::SessionUpdated,
-    );
+    controller.handle_from(AudioSource::Microphone, RealtimeServerEvent::SessionUpdated);
     assert_eq!(controller.state.status, SessionStatus::Listening);
     for source in [AudioSource::System, AudioSource::Microphone] {
-        controller.handle_from(source, LiveTranslateServerEvent::TranslationStarted);
+        controller.handle_from(source, RealtimeServerEvent::TranslationStarted);
         controller.handle_from(
             source,
-            LiveTranslateServerEvent::SubtitlePreviewPair {
+            RealtimeServerEvent::SubtitlePreviewPair {
                 source_utterance_id: Some(2),
                 source: "Synthetic preview".into(),
                 language: None,

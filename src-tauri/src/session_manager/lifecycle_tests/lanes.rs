@@ -178,8 +178,8 @@ async fn retired_capture_and_connections_release_together_before_resume() {
 fn either_source_finishing_or_failing_ends_all_selected_sources() {
     for source in [AudioSource::System, AudioSource::Microphone] {
         for event in [
-            LiveTranslateServerEvent::SessionFinished,
-            LiveTranslateServerEvent::Error {
+            RealtimeServerEvent::SessionFinished,
+            RealtimeServerEvent::Error {
                 code: "fatal".into(),
                 message: "unavailable".into(),
             },
@@ -188,7 +188,7 @@ fn either_source_finishing_or_failing_ends_all_selected_sources() {
             controller.set_audio_input(AudioInput::Both);
             controller.did_connect();
             for &input in AudioInput::Both.sources() {
-                controller.handle_from(input, LiveTranslateServerEvent::TranslationStarted);
+                controller.handle_from(input, RealtimeServerEvent::TranslationStarted);
             }
             assert!(apply_provider_event(&mut controller, source, &event).is_none());
             assert!(!controller.state.status.is_active());

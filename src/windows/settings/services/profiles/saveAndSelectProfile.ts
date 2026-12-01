@@ -10,9 +10,8 @@ export async function saveAndSelectProfile(
 ): Promise<SettingsSnapshot> {
   const saved = await save(profileId, credentials);
   const profile = saved.profiles?.find(item => item.id === profileId);
-  // An incomplete LiveTranslate profile can keep its key while setup continues.
-  // Activation requires its separately saved workspace, and must not fall back.
+  // An independent-ASR profile can keep one stage's credentials while the
+  // other is still missing; activation waits until both are usable.
   if (profile && isIndependentAsrProfile(profile) && credentialStateForTarget(profile, saved.targetLanguage) !== "present") return saved;
-  if (profile?.alibabaRealtimeMode === "liveTranslate" && !profile.alibabaWorkspaceId?.trim()) return saved;
-  return saved.activeProfileId === profileId && credentials.kind !== "alibabaTranslation" ? saved : select(profileId);
+  return saved.activeProfileId === profileId && credentials.kind !== "textTranslation" ? saved : select(profileId);
 }

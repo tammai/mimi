@@ -4,45 +4,29 @@ use crate::clients::pipeline::high_quality_client::HighQualityTranslationClient;
 use crate::clients::realtime::azure_openai_realtime_client::{
     AzureOpenAIRealtimeClient, AzureOpenAIRealtimeClientError,
 };
-use crate::clients::realtime::baidu_translate_client::{
-    BaiduTranslateClient, BaiduTranslateClientError,
-};
 use crate::clients::realtime::gemini_live_client::{GeminiLiveClient, GeminiLiveClientError};
-use crate::clients::realtime::live_translate_client::{
-    LiveTranslateClient, LiveTranslateClientError,
-};
 use crate::clients::realtime::openai_realtime_client::{
     OpenAIRealtimeClient, OpenAIRealtimeClientError,
-};
-use crate::clients::realtime::tencent_cloud_client::{TencentCloudClient, TencentCloudClientError};
-use crate::clients::realtime::volcano_engine_client::{
-    VolcanoEngineClient, VolcanoEngineClientError,
 };
 use crate::clients::realtime::xai_realtime_client::{XAIRealtimeClient, XAIRealtimeClientError};
 use crate::clients::transport::provider_events::ProviderEventSender;
 use crate::clients::transport::provider_network::{ProviderNetwork, ProviderNetworkError};
 use crate::core::diagnostics::latency::TranslationLatency;
-use crate::core::models::TranslationMode;
-use crate::core::protocols::translation::qwen_mt::{QwenMTClientError, QwenMTModel};
+use crate::core::protocols::translation::text_translation_error::TextTranslationError;
 use crate::core::services::configuration::LiveTranslationConfiguration;
 use crate::core::services::credentials::{
     ProviderCredentials, ProviderCredentialsError, TextTranslationCredentials,
 };
-use crate::core::services::provider::{AlibabaRealtimeMode, ProviderKind};
+use crate::core::services::provider::ProviderKind;
 use crate::core::subtitles::preview_pacing::MTRequestBudget;
-use std::collections::BTreeMap;
 use std::time::Duration;
 
 #[derive(Clone)]
 pub enum TranslationClient {
-    LowLatency(LiveTranslateClient),
     HighQuality(HighQualityTranslationClient),
     OpenAIRealtime(OpenAIRealtimeClient),
     GeminiLive(GeminiLiveClient),
     AzureOpenAIRealtime(AzureOpenAIRealtimeClient),
-    TencentCloud(TencentCloudClient),
-    BaiduTranslate(BaiduTranslateClient),
-    VolcanoEngine(VolcanoEngineClient),
     XaiRealtime(XAIRealtimeClient),
 }
 
@@ -57,13 +41,9 @@ impl TranslationClient {
     ) -> Result<(Option<url::Url>, Option<url::Url>), TranslationClientError> {
         let speech = match self {
             Self::HighQuality(client) => return Ok(client.network_endpoints()),
-            Self::LowLatency(client) => client.network_endpoint(),
             Self::OpenAIRealtime(client) => client.network_endpoint(),
             Self::GeminiLive(client) => client.network_endpoint(),
             Self::AzureOpenAIRealtime(client) => client.network_endpoint(),
-            Self::TencentCloud(client) => client.network_endpoint()?,
-            Self::BaiduTranslate(client) => client.network_endpoint(),
-            Self::VolcanoEngine(client) => client.network_endpoint(),
             Self::XaiRealtime(client) => client.network_endpoint(),
         };
         Ok((Some(speech), None))
@@ -85,7 +65,7 @@ impl TranslationClient {
         Ok(client)
     }
 
-    /// Only Audio3 synthesizes idle PCM; other provider transports are unchanged.
+    /// Only the recognition pipeline gates idle PCM; other transports are unchanged.
     pub fn set_audio_pending_gate(&self, gate: crate::core::audio::pending_pcm::PendingPcmGate) {
         if let Self::HighQuality(client) = self {
             client.set_audio_pending_gate(gate);
@@ -129,14 +109,10 @@ impl TranslationClient {
 
     fn set_network(&mut self, network: ProviderNetwork) -> Result<(), ProviderNetworkError> {
         match self {
-            Self::LowLatency(client) => client.set_network(network),
             Self::HighQuality(client) => client.set_stage_networks(network.clone(), network),
             Self::OpenAIRealtime(client) => client.set_network(network),
             Self::GeminiLive(client) => client.set_network(network),
             Self::AzureOpenAIRealtime(client) => client.set_network(network),
-            Self::TencentCloud(client) => client.set_network(network),
-            Self::BaiduTranslate(client) => client.set_network(network),
-            Self::VolcanoEngine(client) => client.set_network(network),
             Self::XaiRealtime(client) => client.set_network(network),
         }
     }
@@ -154,52 +130,31 @@ impl TranslationClient {
                 .map(Self::HighQuality)
                 .map_err(TranslationClientError::MT);
         }
-        if configuration.provider == ProviderKind::AlibabaCloud
-            && configuration.alibaba_realtime_mode != AlibabaRealtimeMode::Disabled
-        {
-            return LiveTranslateClient::new_with_mode(
-                direct_api_key(&credentials)?,
-                configuration.source_language,
-                configuration.target_language,
-                BTreeMap::new(),
-                events,
-                configuration.alibaba_realtime_mode,
-                &configuration.alibaba_workspace_id,
-            )
-            .map(Self::LowLatency)
-            .map_err(TranslationClientError::Live);
-        }
         match configuration.provider {
-            ProviderKind::CustomDashScopeASR
-            | ProviderKind::CustomOpenAIASR
-            | ProviderKind::AppleSpeech => {
-                return HighQualityTranslationClient::new_custom(configuration, events)
+            ProviderKind::CustomOpenAIASR | ProviderKind::AppleSpeech => {
+                HighQualityTranslationClient::new_custom(configuration, events)
                     .map(Self::HighQuality)
-                    .map_err(TranslationClientError::MT);
+                    .map_err(TranslationClientError::MT)
             }
-            ProviderKind::OpenAIRealtime => {
-                return OpenAIRealtimeClient::new(
-                    direct_api_key(&credentials)?,
-                    configuration.target_language,
-                    events,
-                )
-                .map(Self::OpenAIRealtime)
-                .map_err(TranslationClientError::OpenAI);
-            }
-            ProviderKind::GoogleGeminiLive => {
-                return GeminiLiveClient::new(
-                    direct_api_key(&credentials)?,
-                    configuration.target_language,
-                    events,
-                )
-                .map(Self::GeminiLive)
-                .map_err(TranslationClientError::Gemini);
-            }
+            ProviderKind::OpenAIRealtime => OpenAIRealtimeClient::new(
+                direct_api_key(&credentials)?,
+                configuration.target_language,
+                events,
+            )
+            .map(Self::OpenAIRealtime)
+            .map_err(TranslationClientError::OpenAI),
+            ProviderKind::GoogleGeminiLive => GeminiLiveClient::new(
+                direct_api_key(&credentials)?,
+                configuration.target_language,
+                events,
+            )
+            .map(Self::GeminiLive)
+            .map_err(TranslationClientError::Gemini),
             ProviderKind::AzureOpenAIRealtime => {
                 let (endpoint, deployment, transcription_deployment, api_key) = credentials
                     .azure_openai()
                     .ok_or(ProviderCredentialsError::ProviderMismatch)?;
-                return AzureOpenAIRealtimeClient::new(
+                AzureOpenAIRealtimeClient::new(
                     endpoint,
                     deployment,
                     transcription_deployment,
@@ -208,7 +163,7 @@ impl TranslationClient {
                     events,
                 )
                 .map(Self::AzureOpenAIRealtime)
-                .map_err(TranslationClientError::AzureOpenAI);
+                .map_err(TranslationClientError::AzureOpenAI)
             }
             ProviderKind::XAIRealtime => {
                 if configuration.uses_xai_asr() {
@@ -216,7 +171,7 @@ impl TranslationClient {
                         .map(Self::HighQuality)
                         .map_err(TranslationClientError::MT);
                 }
-                return XAIRealtimeClient::new(
+                XAIRealtimeClient::new(
                     direct_api_key(&credentials)?,
                     configuration.target_language,
                     events,
@@ -224,182 +179,18 @@ impl TranslationClient {
                 .map(|client| {
                     Self::XaiRealtime(client.with_source_language(configuration.source_language))
                 })
-                .map_err(TranslationClientError::Xai);
-            }
-            ProviderKind::VolcanoEngine => {
-                return VolcanoEngineClient::new(
-                    direct_api_key(&credentials)?,
-                    configuration.source_language,
-                    configuration.target_language,
-                    events,
-                )
-                .map(Self::VolcanoEngine)
-                .map_err(TranslationClientError::VolcanoEngine);
-            }
-            ProviderKind::TencentCloud => {
-                let (app_id, secret_id, secret_key) = credentials
-                    .tencent_cloud()
-                    .ok_or(ProviderCredentialsError::ProviderMismatch)?;
-                return TencentCloudClient::new(
-                    app_id,
-                    secret_id,
-                    secret_key,
-                    configuration.source_language,
-                    configuration.target_language,
-                    events,
-                )
-                .map(Self::TencentCloud)
-                .map_err(TranslationClientError::TencentCloud);
-            }
-            ProviderKind::BaiduTranslate => {
-                let (app_id, app_key) = credentials
-                    .baidu_translate()
-                    .ok_or(ProviderCredentialsError::ProviderMismatch)?;
-                return BaiduTranslateClient::new(
-                    app_id,
-                    app_key,
-                    configuration.source_language,
-                    configuration.target_language,
-                    events,
-                )
-                .map(Self::BaiduTranslate)
-                .map_err(TranslationClientError::BaiduTranslate);
-            }
-            ProviderKind::DeepLX => {
-                let ProviderCredentials::DeepLX {
-                    asr_api_key,
-                    endpoint,
-                    token,
-                } = &credentials
-                else {
-                    return Err(ProviderCredentialsError::ProviderMismatch.into());
-                };
-                return HighQualityTranslationClient::new_deeplx(
-                    asr_api_key,
-                    endpoint,
-                    token,
-                    configuration.source_language,
-                    configuration.target_language,
-                    events,
-                )
-                .map(Self::HighQuality)
-                .map_err(TranslationClientError::MT);
-            }
-            ProviderKind::AlibabaCloud => {
-                if configuration.text_credentials.is_some() {
-                    return HighQualityTranslationClient::new_alibaba_independent(
-                        configuration,
-                        events,
-                    )
-                    .map(Self::HighQuality)
-                    .map_err(TranslationClientError::MT);
-                }
-                if let ProviderCredentials::OpenAICompatible {
-                    asr_api_key,
-                    endpoint,
-                    api_key,
-                    model,
-                }
-                | ProviderCredentials::ChatMock {
-                    asr_api_key,
-                    endpoint,
-                    api_key,
-                    model,
-                } = &credentials
-                {
-                    return HighQualityTranslationClient::new_openai_compatible(
-                        asr_api_key,
-                        endpoint,
-                        api_key,
-                        model,
-                        configuration.source_language,
-                        configuration.target_language,
-                        events,
-                    )
-                    .map(Self::HighQuality)
-                    .map_err(TranslationClientError::MT);
-                }
-                if let ProviderCredentials::DeepL {
-                    asr_api_key,
-                    api_key,
-                } = &credentials
-                {
-                    return HighQualityTranslationClient::new_deepl(
-                        asr_api_key,
-                        api_key,
-                        configuration.source_language,
-                        configuration.target_language,
-                        events,
-                    )
-                    .map(Self::HighQuality)
-                    .map_err(TranslationClientError::MT);
-                }
-            }
-        }
-        // Automatic source recognition omits the transcription language on
-        // the wire so the recognition service detects the language per
-        // utterance (both protocol encoders handle `Automatic` this way,
-        // mirroring the original app's RealtimeASRProtocol).
-        match configuration.effective_translation_mode() {
-            TranslationMode::LowLatency => {
-                let client = LiveTranslateClient::new(
-                    direct_api_key(&credentials)?,
-                    configuration.source_language,
-                    configuration.target_language,
-                    BTreeMap::new(),
-                    events,
-                )
-                .map_err(TranslationClientError::Live)?;
-                Ok(Self::LowLatency(client))
-            }
-            TranslationMode::HighQuality => {
-                let client = HighQualityTranslationClient::new(
-                    direct_api_key(&credentials)?,
-                    configuration.source_language,
-                    configuration.target_language,
-                    QwenMTModel::Plus,
-                    Duration::from_millis(1_200),
-                    Duration::from_millis(4_500),
-                    20,
-                    events,
-                )
-                .map_err(TranslationClientError::MT)?;
-                Ok(Self::HighQuality(client))
-            }
-            TranslationMode::Turbo => {
-                let client = HighQualityTranslationClient::new(
-                    direct_api_key(&credentials)?,
-                    configuration.source_language,
-                    configuration.target_language,
-                    configuration.qwen_mt_model,
-                    Duration::from_millis(250),
-                    Duration::from_millis(1_000),
-                    12,
-                    events,
-                )
-                .map_err(TranslationClientError::MT)?;
-                Ok(Self::HighQuality(client))
+                .map_err(TranslationClientError::Xai)
             }
         }
     }
 
     pub async fn connect(&self) -> Result<(), ConnectError> {
         match self {
-            Self::LowLatency(client) => client.connect().await.map_err(ConnectError::Live),
             Self::HighQuality(client) => client.connect().await.map_err(ConnectError::MT),
             Self::OpenAIRealtime(client) => client.connect().await.map_err(ConnectError::OpenAI),
             Self::GeminiLive(client) => client.connect().await.map_err(ConnectError::Gemini),
             Self::AzureOpenAIRealtime(client) => {
                 client.connect().await.map_err(ConnectError::AzureOpenAI)
-            }
-            Self::TencentCloud(client) => {
-                client.connect().await.map_err(ConnectError::TencentCloud)
-            }
-            Self::BaiduTranslate(client) => {
-                client.connect().await.map_err(ConnectError::BaiduTranslate)
-            }
-            Self::VolcanoEngine(client) => {
-                client.connect().await.map_err(ConnectError::VolcanoEngine)
             }
             Self::XaiRealtime(client) => client.connect().await.map_err(ConnectError::Xai),
         }
@@ -408,38 +199,26 @@ impl TranslationClient {
     /// Content clearing preserves the provider connection and audio route.
     pub async fn clear_content(&self) -> u64 {
         match self {
-            Self::LowLatency(client) => client.clear_content().await,
             Self::HighQuality(client) => client.clear_content().await,
             Self::OpenAIRealtime(client) => client.clear_content().await,
             Self::GeminiLive(client) => client.clear_content().await,
             Self::AzureOpenAIRealtime(client) => client.clear_content().await,
-            Self::TencentCloud(client) => client.clear_content().await,
-            Self::BaiduTranslate(client) => client.clear_content().await,
-            Self::VolcanoEngine(client) => client.clear_content().await,
             Self::XaiRealtime(client) => client.clear_content().await,
         }
     }
 
     pub fn content_revision(&self) -> u64 {
         match self {
-            Self::LowLatency(client) => client.content_revision(),
             Self::HighQuality(client) => client.content_revision(),
             Self::OpenAIRealtime(client) => client.content_revision(),
             Self::GeminiLive(client) => client.content_revision(),
             Self::AzureOpenAIRealtime(client) => client.content_revision(),
-            Self::TencentCloud(client) => client.content_revision(),
-            Self::BaiduTranslate(client) => client.content_revision(),
-            Self::VolcanoEngine(client) => client.content_revision(),
             Self::XaiRealtime(client) => client.content_revision(),
         }
     }
 
     pub async fn send_audio(&self, pcm_data: &[u8]) -> Result<(), ConnectError> {
         match self {
-            Self::LowLatency(client) => client
-                .send_audio(pcm_data)
-                .await
-                .map_err(ConnectError::Live),
             Self::HighQuality(client) => {
                 client.send_audio(pcm_data).await.map_err(ConnectError::MT)
             }
@@ -455,18 +234,6 @@ impl TranslationClient {
                 .send_audio(pcm_data)
                 .await
                 .map_err(ConnectError::AzureOpenAI),
-            Self::TencentCloud(client) => client
-                .send_audio(pcm_data)
-                .await
-                .map_err(ConnectError::TencentCloud),
-            Self::BaiduTranslate(client) => client
-                .send_audio(pcm_data)
-                .await
-                .map_err(ConnectError::BaiduTranslate),
-            Self::VolcanoEngine(client) => client
-                .send_audio(pcm_data)
-                .await
-                .map_err(ConnectError::VolcanoEngine),
             Self::XaiRealtime(client) => {
                 client.send_audio(pcm_data).await.map_err(ConnectError::Xai)
             }
@@ -475,7 +242,6 @@ impl TranslationClient {
 
     pub async fn ping(&self, timeout: Duration) -> Result<(), ConnectError> {
         match self {
-            Self::LowLatency(client) => client.ping(timeout).await.map_err(ConnectError::Live),
             Self::HighQuality(client) => client.ping(timeout).await.map_err(ConnectError::MT),
             Self::OpenAIRealtime(client) => {
                 client.ping(timeout).await.map_err(ConnectError::OpenAI)
@@ -485,18 +251,6 @@ impl TranslationClient {
                 .ping(timeout)
                 .await
                 .map_err(ConnectError::AzureOpenAI),
-            Self::TencentCloud(client) => client
-                .ping(timeout)
-                .await
-                .map_err(ConnectError::TencentCloud),
-            Self::BaiduTranslate(client) => client
-                .ping(timeout)
-                .await
-                .map_err(ConnectError::BaiduTranslate),
-            Self::VolcanoEngine(client) => client
-                .ping(timeout)
-                .await
-                .map_err(ConnectError::VolcanoEngine),
             Self::XaiRealtime(client) => client.ping(timeout).await.map_err(ConnectError::Xai),
         }
     }
@@ -505,7 +259,6 @@ impl TranslationClient {
     /// unavailable measurement must stay absent rather than guess a duration.
     pub fn translation_latency(&self) -> Option<TranslationLatency> {
         match self {
-            Self::LowLatency(client) => client.translation_latency(),
             Self::HighQuality(client) => client.translation_latency(),
             _ => None,
         }
@@ -526,13 +279,6 @@ impl TranslationClient {
         let realtime =
             Duration::from_millis(mimi_core::translation_policy::REALTIME_FINISH_TIMEOUT_MS);
         match self {
-            Self::LowLatency(client) => {
-                client
-                    .finish(Duration::from_millis(
-                        mimi_core::translation_policy::PROVIDER_FINISH_TIMEOUT_MS,
-                    ))
-                    .await
-            }
             Self::HighQuality(client) => client.finish().await,
             Self::OpenAIRealtime(client) => {
                 client
@@ -549,9 +295,6 @@ impl TranslationClient {
                     .await
             }
             Self::AzureOpenAIRealtime(client) => client.finish(realtime).await,
-            Self::TencentCloud(client) => client.finish(realtime).await,
-            Self::BaiduTranslate(client) => client.finish(realtime).await,
-            Self::VolcanoEngine(client) => client.finish(realtime).await,
             Self::XaiRealtime(client) => client.finish(realtime).await,
         }
     }
@@ -571,14 +314,10 @@ impl TranslationClient {
 
     pub async fn disconnect(&self) {
         match self {
-            Self::LowLatency(client) => client.disconnect().await,
             Self::HighQuality(client) => client.disconnect().await,
             Self::OpenAIRealtime(client) => client.disconnect().await,
             Self::GeminiLive(client) => client.disconnect().await,
             Self::AzureOpenAIRealtime(client) => client.disconnect().await,
-            Self::TencentCloud(client) => client.disconnect().await,
-            Self::BaiduTranslate(client) => client.disconnect().await,
-            Self::VolcanoEngine(client) => client.disconnect().await,
             Self::XaiRealtime(client) => client.disconnect().await,
         }
     }
@@ -587,21 +326,13 @@ impl TranslationClient {
 #[derive(Debug, thiserror::Error)]
 pub enum ConnectError {
     #[error("{0}")]
-    Live(#[from] LiveTranslateClientError),
-    #[error("{0}")]
-    MT(#[from] QwenMTClientError),
+    MT(#[from] TextTranslationError),
     #[error("{0}")]
     OpenAI(#[from] OpenAIRealtimeClientError),
     #[error("{0}")]
     Gemini(#[from] GeminiLiveClientError),
     #[error("{0}")]
     AzureOpenAI(#[from] AzureOpenAIRealtimeClientError),
-    #[error("{0}")]
-    TencentCloud(#[from] TencentCloudClientError),
-    #[error("{0}")]
-    BaiduTranslate(#[from] BaiduTranslateClientError),
-    #[error("{0}")]
-    VolcanoEngine(#[from] VolcanoEngineClientError),
     #[error("{0}")]
     Xai(#[from] XAIRealtimeClientError),
 }
@@ -613,10 +344,8 @@ impl ConnectError {
     pub fn recognition_failure_label(&self) -> Option<&'static str> {
         match self {
             Self::OpenAI(error) => return error.recognition_failure_label(),
-            Self::TencentCloud(error) => return error.recognition_failure_label(),
             Self::Gemini(GeminiLiveClientError::AuthenticationFailed)
-            | Self::Xai(XAIRealtimeClientError::AuthenticationFailed)
-            | Self::BaiduTranslate(BaiduTranslateClientError::AuthenticationFailed) => {
+            | Self::Xai(XAIRealtimeClientError::AuthenticationFailed) => {
                 return Some("credential_authentication_failed");
             }
             Self::Xai(XAIRealtimeClientError::SessionSetupRejected) => {
@@ -628,41 +357,9 @@ impl ConnectError {
             Self::Gemini(GeminiLiveClientError::ServiceUnavailable) => {
                 return Some("gemini_live_service_unavailable");
             }
-            Self::BaiduTranslate(BaiduTranslateClientError::SessionSetupRejectedWithCode(
-                20_314,
-            )) => {
-                // Preserve the existing documented no-packet timeout recovery.
-                return Some("transport_error");
-            }
-            Self::BaiduTranslate(
-                BaiduTranslateClientError::SessionSetupRejected
-                | BaiduTranslateClientError::SessionSetupRejectedWithCode(_),
-            ) => return Some("baidu_realtime_provider_error"),
-            Self::MT(QwenMTClientError::RequestFailed {
-                status_code: 0,
-                message,
-            }) if message == "audio3_error.setup.task_failed.OTHER" => {
-                return Some("audio3_provider_error");
-            }
             _ => {}
         }
-        if let Self::Live(error) = self {
-            return Some(match error {
-                LiveTranslateClientError::AuthenticationFailed => {
-                    "credential_authentication_failed"
-                }
-                LiveTranslateClientError::SessionSetupRejected => "alibaba_realtime_provider_error",
-                LiveTranslateClientError::ServiceUnavailable => {
-                    "alibaba_realtime_service_unavailable"
-                }
-                LiveTranslateClientError::IdleTimeout => "alibaba_realtime_idle_timeout",
-                LiveTranslateClientError::UnexpectedSessionEnd => {
-                    "live_translate_unexpected_session_end"
-                }
-                _ => return None,
-            });
-        }
-        let Self::MT(QwenMTClientError::RequestFailed { message, .. }) = self else {
+        let Self::MT(TextTranslationError::RequestFailed { message, .. }) = self else {
             return None;
         };
         Some(match message.as_str() {
@@ -693,16 +390,7 @@ impl ConnectError {
         use crate::clients::transport::connection_diagnostics::{
             connection_reason, ConnectionCheckReason as Reason,
         };
-        if matches!(
-            self,
-            Self::Live(_)
-                | Self::OpenAI(_)
-                | Self::Gemini(_)
-                | Self::Xai(_)
-                | Self::BaiduTranslate(_)
-                | Self::TencentCloud(_)
-        ) || self.recognition_failure_label() == Some("audio3_provider_error")
-        {
+        if matches!(self, Self::OpenAI(_) | Self::Gemini(_) | Self::Xai(_)) {
             if let Some(code) = self.recognition_failure_label() {
                 return crate::core::lifecycle::recovery::normalize_provider_error_code(code);
             }
@@ -712,7 +400,7 @@ impl ConnectError {
             // protocol/setup failures; do not retry them as network failures.
             if matches!(
                 error,
-                QwenMTClientError::RequestFailed { status_code: 0, message }
+                TextTranslationError::RequestFailed { status_code: 0, message }
                     if matches!(message.as_str(),
                         "gemini_transcribe_protocol_invalid"
                             | "gemini_transcribe_session_rejected"
@@ -728,11 +416,11 @@ impl ConnectError {
             }
             if matches!(
                 error,
-                QwenMTClientError::RequestFailed {
+                TextTranslationError::RequestFailed {
                     status_code: 400,
                     ..
-                } | QwenMTClientError::MissingTextTranslation
-                    | QwenMTClientError::UnsupportedSource
+                } | TextTranslationError::MissingTextTranslation
+                    | TextTranslationError::UnsupportedSource
             ) {
                 return "invalid_configuration";
             }
@@ -741,7 +429,6 @@ impl ConnectError {
         if crate::core::lifecycle::recovery::provider_error_requires_user_action(&label) {
             return if label == "credential_authentication_failed"
                 || label == "custom_speech_authentication_failed"
-                || label.contains(".authentication.")
             {
                 "credential_authentication_failed"
             } else {
@@ -754,7 +441,6 @@ impl ConnectError {
             | Reason::TextTranslationNotConfigured
             | Reason::InvalidConfiguration
             | Reason::UnsupportedLanguage
-            | Reason::ServiceNotActivated
             | Reason::QuotaExhausted
             | Reason::AppleSpeechAssetsMissing
             | Reason::AppleSpeechUnavailable
@@ -771,14 +457,10 @@ impl ConnectError {
     /// pipeline logs.
     pub fn diagnostic_label(&self) -> &'static str {
         match self {
-            Self::Live(_) => "provider.live_translate",
-            Self::MT(_) => "provider.alibaba_high_quality",
+            Self::MT(_) => "provider.recognition_text_pipeline",
             Self::OpenAI(_) => "provider.openai_realtime",
             Self::Gemini(_) => "provider.google_gemini_live",
             Self::AzureOpenAI(_) => "provider.azure_openai_realtime",
-            Self::TencentCloud(_) => "provider.tencent_cloud",
-            Self::BaiduTranslate(_) => "provider.baidu_translate",
-            Self::VolcanoEngine(_) => "provider.volcano_engine",
             Self::Xai(_) => "provider.xai_realtime",
         }
     }
@@ -789,21 +471,13 @@ pub enum TranslationClientError {
     #[error("{0}")]
     Network(#[from] ProviderNetworkError),
     #[error("{0}")]
-    Live(#[from] LiveTranslateClientError),
-    #[error("{0}")]
-    MT(#[from] QwenMTClientError),
+    MT(#[from] TextTranslationError),
     #[error("{0}")]
     OpenAI(#[from] OpenAIRealtimeClientError),
     #[error("{0}")]
     Gemini(#[from] GeminiLiveClientError),
     #[error("{0}")]
     AzureOpenAI(#[from] AzureOpenAIRealtimeClientError),
-    #[error("{0}")]
-    TencentCloud(#[from] TencentCloudClientError),
-    #[error("{0}")]
-    BaiduTranslate(#[from] BaiduTranslateClientError),
-    #[error("{0}")]
-    VolcanoEngine(#[from] VolcanoEngineClientError),
     #[error("{0}")]
     Xai(#[from] XAIRealtimeClientError),
     #[error("{0}")]
@@ -814,14 +488,10 @@ impl TranslationClientError {
     pub fn diagnostic_label(&self) -> &'static str {
         match self {
             Self::Network(_) => "configuration.network_proxy",
-            Self::Live(_) => "configuration.live_translate",
-            Self::MT(_) => "configuration.alibaba_high_quality",
+            Self::MT(_) => "configuration.recognition_text_pipeline",
             Self::OpenAI(_) => "configuration.openai_realtime",
             Self::Gemini(_) => "configuration.google_gemini_live",
             Self::AzureOpenAI(_) => "configuration.azure_openai_realtime",
-            Self::TencentCloud(_) => "configuration.tencent_cloud",
-            Self::BaiduTranslate(_) => "configuration.baidu_translate",
-            Self::VolcanoEngine(_) => "configuration.volcano_engine",
             Self::Xai(_) => "configuration.xai_realtime",
             Self::Credentials(_) => "configuration.provider_credentials",
         }

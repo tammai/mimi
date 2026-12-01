@@ -1,5 +1,4 @@
 //! Bounded OpenAI-compatible, non-streaming text translation protocol.
-//! This adapter does not replace the Alibaba Audio 3.0 recognizer.
 
 use crate::core::models::{SourceLanguage, TargetLanguage};
 use serde_json::{json, Value};
@@ -97,7 +96,7 @@ pub fn request(
         SourceLanguage::English => "English",
         SourceLanguage::Japanese => "Japanese",
         SourceLanguage::Korean => "Korean",
-        // Automatic Audio3 recognition can report any known source language,
+        // Automatic recognition can report any known source language,
         // even when the user-facing explicit-hint catalog is smaller. Pass
         // that reported code to the model rather than reject a valid ASR final.
         other => other.raw_value(),
@@ -136,7 +135,7 @@ pub fn request(
         TargetLanguage::Tagalog => "Tagalog",
         TargetLanguage::Persian => "Persian",
         TargetLanguage::Original => return Err(OpenAICompatibleError::Language),
-        other => other.qwen_mt_name(),
+        other => other.english_name(),
     };
     let text = text.trim();
     if text.is_empty() {
@@ -248,38 +247,6 @@ mod tests {
 
     fn generic() -> url::Url {
         endpoint("https://example.com/v1").unwrap()
-    }
-
-    #[test]
-    fn deepseek_endpoint_disables_thinking_and_other_endpoints_stay_unchanged() {
-        let body = |address: &str| {
-            request(
-                "Synthetic source",
-                SourceLanguage::English,
-                TargetLanguage::Japanese,
-                "synthetic-model",
-                &endpoint(address).unwrap(),
-            )
-            .unwrap()
-        };
-        let reference = body("https://example.com/v1");
-        assert_eq!(reference.as_object().unwrap().len(), 3);
-        for official in [
-            "https://api.deepseek.com",
-            "https://api.deepseek.com/v1",
-            "https://api.deepseek.com/chat/completions",
-        ] {
-            let mut expected = reference.clone();
-            expected["thinking"] = json!({"type": "disabled"});
-            assert_eq!(body(official), expected, "{official}");
-        }
-        for other in [
-            "https://api.deepseek.com.example.com",
-            "https://example.com/api.deepseek.com",
-            "http://127.0.0.1:8000/v1",
-        ] {
-            assert_eq!(body(other), reference, "{other}");
-        }
     }
 
     #[test]

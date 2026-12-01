@@ -35,7 +35,3 @@ pub fn begin_pcm(_: &[u8], _: u32) -> SendTicket {
 pub fn begin_json(_: &str, _: u32) -> SendTicket {
     SendTicket
 }
-
-pub fn begin_volcano(_: &[u8], _: u32) -> SendTicket {
-    SendTicket
-}

@@ -73,54 +73,6 @@ pub fn exchange(input: &str) -> Result<String, &'static str> {
         };
         return encode(json!({"state":encode_state(&stream)?,"events":events}));
     }
-    if kind == "dashscope" {
-        use crate::live_pair_aligner::{LivePairAligner, LivePairEvent, LivePairIdentity};
-        let mut stream: LivePairAligner = match request.state {
-            Some(state) => serde_json::from_str(&state).map_err(|_| "core_invalid_stream")?,
-            None => LivePairAligner::default(),
-        };
-        stream.validate_state().map_err(|_| "core_invalid_stream")?;
-        let events = match op["action"].as_str() {
-            Some("clear") => {
-                stream.clear_content();
-                Vec::new()
-            }
-            Some("observe") => {
-                let event: LivePairEvent = serde_json::from_value(op["event"].clone())
-                    .map_err(|_| "core_invalid_event")?;
-                let identity: LivePairIdentity = serde_json::from_value(op["identity"].clone())
-                    .map_err(|_| "core_invalid_identity")?;
-                let valid = |text: Option<&str>| text.is_none_or(crate::subtitle_text_within_limit);
-                if !valid(identity.item_id.as_deref())
-                    || !valid(identity.previous_item_id.as_deref())
-                {
-                    return Err("core_stream_limit");
-                }
-                let valid_event = match &event {
-                    LivePairEvent::SourceDraft { text, language }
-                    | LivePairEvent::SourceFinal { text, language } => {
-                        valid(Some(text)) && valid(language.as_deref())
-                    }
-                    LivePairEvent::TranslationDraft { text }
-                    | LivePairEvent::TranslationFinal { text } => valid(Some(text)),
-                    LivePairEvent::UtteranceText { .. } | LivePairEvent::FinalPair { .. } => {
-                        return Err("core_invalid_event")
-                    }
-                    _ => true,
-                };
-                if !valid_event {
-                    return Err("core_stream_limit");
-                }
-                stream.observe_at(
-                    &event,
-                    &identity,
-                    op["received_at_ns"].as_u64().ok_or("core_invalid_time")?,
-                )
-            }
-            _ => return Err("core_invalid_stream_operation"),
-        };
-        return encode(json!({"state":encode_state(&stream)?, "events": events}));
-    }
     if kind == "decision" {
         let elapsed = op["elapsed_ms"].as_u64().unwrap_or(0);
         let decision = match op["kind"].as_str() {
@@ -240,29 +192,5 @@ mod tests {
             }
             Err(code) => assert_eq!(code, "core_invalid_state"),
         }
-    }
-    #[test]
-    fn escaped_stream_state_budget_fails_before_returning_unrestorable_state() {
-        let text = "\\".repeat(65_536);
-        let mut state: Option<String> = None;
-        let mut bounded_failure = false;
-        for index in 0..64 {
-            let operation = json!({"type":"dashscope","action":"observe", "event":{"type":"source_draft","text":text,"language":null},"identity":{"item_id":format!("source-{index}"),"previous_item_id":null},"received_at_ns":index});
-            match exchange(&json!({"state":state,"operation":operation}).to_string()) {
-                Ok(response) => {
-                    let response: Value = serde_json::from_str(&response).unwrap();
-                    state = Some(response["state"].as_str().unwrap().to_owned());
-                    let follow = json!({"state":state,"operation":{"type":"dashscope","action":"observe", "event":{"type":"passthrough","is_content":false},"identity":{"item_id":null,"previous_item_id":null},"received_at_ns":index}}).to_string();
-                    assert!(follow.len() <= MAX_INPUT_BYTES);
-                    assert!(exchange(&follow).is_ok());
-                }
-                Err(code) => {
-                    assert_eq!(code, "core_state_limit");
-                    bounded_failure = true;
-                    break;
-                }
-            }
-        }
-        assert!(bounded_failure);
     }
 }

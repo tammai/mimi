@@ -10,6 +10,8 @@ window.readmeReady = (async () => {
   const allowed = new Set([
     "plugin:event|listen", "plugin:event|unlisten", "plugin:event|emit",
     "overlay_control_set_island_width", "overlay_control_set_popup_bounds",
+    // Read-only shortcut lookup; null means no desktop-managed shortcuts.
+    "app_desktop_shortcut_commands",
   ]);
   const commands = [];
   window.__TAURI_INTERNALS__ = {
@@ -40,7 +42,7 @@ window.readmeReady = (async () => {
       || !TARGET_LANGUAGE_CODES.includes(entry.targetLanguage)) {
     throw new Error(`Unsupported README locale: ${locale}`);
   }
-  document.documentElement.lang = entry.uiLanguage === "zh" ? "zh-CN" : entry.uiLanguage;
+  document.documentElement.lang = entry.uiLanguage;
   setStoredUiLanguage(entry.uiLanguage);
   const initial = useStore.getState();
   useStore.setState({

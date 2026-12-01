@@ -22,7 +22,6 @@ import { SettingsHelp } from "../feedback/SettingsHelp";
 import {
   credentialStateText,
   profileSecondaryLabel,
-  profileTitle,
 } from "./profiles/serviceProfilePresentation";
 
 interface ServiceProfileListProps {
@@ -95,10 +94,10 @@ export function ServiceProfileList({
                   role="group"
                   aria-label={`${profile.name}${isCustomSpeechProvider(profile.provider) && profile.speechRecognitionName?.trim() ? `, ${I18N.settings.speechRecognition}: ${speechRecognitionDisplayName(profile)}` : ""}${credentialState !== "present" ? `, ${credentialLabel}` : ""}${textTranslationForProfile(profile) !== "followService" ? `, ${I18N.settings.textTranslationLabel}: ${textTranslationDisplayName(profile)}` : ""}`}
                 >
-                  <ProviderIcon provider={profile.provider === "deepLX" ? "alibabaCloud" : profile.provider} size={24} />
+                  <ProviderIcon provider={profile.provider} size={24} />
                   <span className="service-row__copy">
                     <span className="service-row__heading">
-                      <strong key={profile.name} title={profile.name}>{profileTitle(profile)}</strong>
+                      <strong key={profile.name} title={profile.name}>{profile.name}</strong>
                       <ProfileTranslationRoute profile={profile} />
                       {isActive && selectionChanges && (
                         <span className="profile-active-badge">{I18N.settings.activeProfile}</span>

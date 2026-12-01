@@ -272,7 +272,7 @@ it.each([false, true])("selects a real application from the floating panel while
   expect(host.querySelector(".settings-toast")).toBeNull();
 });
 
-it.each(["en", "zh", "ja"] as const)("searches applications by text in the floating panel in %s", async language => {
+it.each(["en", "ja"] as const)("searches applications by text in the floating panel in %s", async language => {
   setStoredUiLanguage(language);
   vi.stubGlobal("navigator", { userAgent: "Macintosh" });
   mocks.invoke.mockImplementation(async command => command === "audio_applications"
@@ -327,7 +327,7 @@ it("explains unavailable application failures from an input toggle", async () =>
 });
 
 it.each([
-  ["zh", "收到声音", "未收到音频"], ["en", "Receiving sound", "No audio data"], ["ja", "音声を受信中", "データなし"],
+  ["en", "Receiving sound", "No audio data"], ["ja", "音声を受信中", "データなし"],
 ] as const)("keeps truthful independent observations in the accessible descriptions in %s", async (language, sound, noData) => {
   setStoredUiLanguage(language);
   useStore.setState({ settings: { ...initial.settings, microphoneInputAvailable: true, audioInput: "both" } });
@@ -337,8 +337,8 @@ it.each([
   expect(status("microphone")).toBe(noData);
   expect(description("microphone")).toContain("Synthetic microphone");
   expect(description("microphone")).not.toContain("Unrelated output");
-  expect(description("microphone")).toContain({ zh: "默认麦克风", en: "default microphone", ja: "既定のマイク" }[language]);
-  expect(description("microphone")).toContain({ zh: "用量分别计算", en: "separate recognition and usage", ja: "利用量も個別" }[language]);
+  expect(description("microphone")).toContain({ en: "default microphone", ja: "既定のマイク" }[language]);
+  expect(description("microphone")).toContain({ en: "separate recognition and usage", ja: "利用量も個別" }[language]);
   const heading = host.querySelector<HTMLButtonElement>(".settings-help-control__button")!;
   const help = document.getElementById(heading.getAttribute("aria-describedby")!)!.textContent!;
   expect(help).toContain(sound);

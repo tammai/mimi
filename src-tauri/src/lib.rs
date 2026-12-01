@@ -12,9 +12,6 @@ mod apple_translation;
 #[path = "apple/translation_support.rs"]
 mod apple_translation_support;
 mod audio;
-#[cfg(test)]
-#[path = "development/probes/audio3_benchmark.rs"]
-mod audio3_benchmark;
 mod clients;
 mod commands;
 mod core;
@@ -35,9 +32,6 @@ mod development_content;
 #[path = "development/debugger.rs"]
 mod development_debugger;
 mod fonts;
-#[cfg(all(test, feature = "development-debugger", target_os = "macos"))]
-#[path = "development/probes/live_translate_input_probe.rs"]
-mod live_translate_input_probe;
 mod platform;
 #[cfg(all(test, feature = "development-debugger", target_os = "macos"))]
 #[path = "development/probes/provider_public_audio_probe.rs"]
@@ -447,8 +441,6 @@ pub fn run() {
             desktop_shortcuts::app_desktop_shortcut_commands,
             commands::help::app_open_releases,
             commands::help::app_open_audio_privacy_settings,
-            commands::help::open_tencent_setup_page,
-            commands::help::open_alibaba_setup_page,
             commands::help::open_text_translation_setup_page,
             commands::help::open_service_setup_page,
             commands::settings::settings_save,

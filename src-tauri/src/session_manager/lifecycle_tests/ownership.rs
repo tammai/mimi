@@ -80,7 +80,7 @@ fn only_transient_transport_and_bounded_queue_errors_recover() {
 
 #[test]
 fn stale_translation_backoff_cannot_change_a_replacement_or_stopping_session() {
-    let event = LiveTranslateServerEvent::TranslationDeferred(TranslationRecovery {
+    let event = RealtimeServerEvent::TranslationDeferred(TranslationRecovery {
         reason: crate::core::diagnostics::latency::TranslationRecoveryReason::RateLimited,
         retry_after_ms: 4_000,
         retry_scheduled: true,
@@ -106,7 +106,7 @@ fn terminal_after_setup_ack_invalidates_startup_before_listening_commit() {
         active.load(Ordering::SeqCst),
         NO_GENERATION,
         41,
-        &LiveTranslateServerEvent::TranslationStarted,
+        &RealtimeServerEvent::TranslationStarted,
     ));
 }
 
@@ -376,7 +376,7 @@ async fn failed_resume_keeps_the_gate_through_restore_so_a_waiting_stop_wins() {
     let sequence = Arc::new(AtomicU64::new(72));
     let controller = Arc::new(Mutex::new(TranslationSessionController::default()));
     let paused = Arc::new(AtomicBool::new(false));
-    let error = "audio3_error.setup.unsupported_language.UNSUPPORTED_LANGUAGE";
+    let error = "provider.unsupported_language";
     controller.lock().unwrap().did_fail(error);
     let (entered_tx, entered_rx) = tokio::sync::oneshot::channel();
     let (release_tx, release_rx) = std::sync::mpsc::channel();

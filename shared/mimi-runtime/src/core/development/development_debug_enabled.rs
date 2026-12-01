@@ -3,7 +3,7 @@
 use super::{Admission, DebugProducer};
 use crate::core::audio::audio_input::AudioSource;
 use crate::core::models::{SubtitleSnapshot, UtteranceRole};
-use crate::core::protocols::realtime::live_translate::LiveTranslateServerEvent;
+use crate::core::protocols::realtime::server_event::RealtimeServerEvent;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -146,11 +146,11 @@ impl ProviderObservation {
         source: AudioSource,
         generation: u64,
         content_revision: u64,
-        event: &LiveTranslateServerEvent,
+        event: &RealtimeServerEvent,
         admission: Admission,
     ) -> Self {
-        use LiveTranslateServerEvent as E;
         use ProviderEventKind as K;
+        use RealtimeServerEvent as E;
         let (event_kind, utterance_id, source_characters, translation_characters) = match event {
             E::SubtitleSourceBoundary { .. } => (K::SourceBoundary, None, 0, 0),
             E::SessionCreated => (K::SessionCreated, None, 0, 0),
@@ -745,11 +745,11 @@ mod tests {
     fn provider_observations_strip_content_errors_and_arbitrary_identifiers() {
         let marker = "private-secret-text";
         for event in [
-            LiveTranslateServerEvent::Error {
+            RealtimeServerEvent::Error {
                 code: marker.into(),
                 message: marker.into(),
             },
-            LiveTranslateServerEvent::UtteranceText {
+            RealtimeServerEvent::UtteranceText {
                 utterance_id: marker.into(),
                 role: UtteranceRole::Source,
                 text: marker.into(),

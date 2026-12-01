@@ -1,7 +1,7 @@
 // Browser harness for the actual overlay components. Start Vite on port 1420,
 // then pass this complete function to the project's supported browser page API.
 // Synthetic state only; this does not verify native window or capture behavior.
-async (page, { baseUrl = "http://127.0.0.1:1420", widths = [360, 420, 552, 640], languages = ["zh", "zh-TW", "en", "ja", "de", "fr", "ko", "th", "ru"], themes = ["dark", "light"], serviceCases, checkSubtitleLanes = true, subtitleMotionOnly = false, subtitleModesOnly = false, readoutLayoutOnly = false, subtitleHistoryOnly = false } = {}) => {
+async (page, { baseUrl = "http://127.0.0.1:1420", widths = [360, 420, 552, 640], languages = ["vi", "en", "ja", "de", "fr", "ko", "th", "ru"], themes = ["dark", "light"], serviceCases, checkSubtitleLanes = true, subtitleMotionOnly = false, subtitleModesOnly = false, readoutLayoutOnly = false, subtitleHistoryOnly = false } = {}) => {
   await page.goto(`${baseUrl}/?window=overlay`);
   await page.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
   await page.waitForSelector(".overlay-surface");
@@ -65,8 +65,8 @@ async (page, { baseUrl = "http://127.0.0.1:1420", widths = [360, 420, 552, 640],
           activeProfileId: "preview",
           profiles: [{
             id: "preview", name: profileName ?? "Long configuration name · 長い設定名 · 较长的配置名称",
-            provider: provider ?? (route === "followService" ? "openAIRealtime" : "alibabaCloud"),
-            textTranslation: route === "original" ? "deepL" : route, credentialState: "present",
+            provider: provider ?? (route === "followService" ? "openAIRealtime" : "customOpenAIASR"),
+            textTranslation: route === "original" ? "deepL" : route, credentialState: "present", speechCredentialState: "present", textCredentialState: "present",
             textTranslationNames: alias ? { [route]: alias } : undefined,
             speechRecognitionName,
           }],
@@ -176,7 +176,7 @@ async (page, { baseUrl = "http://127.0.0.1:1420", widths = [360, 420, 552, 640],
   if (subtitleHistoryOnly) {
     let held = false;
     try {
-      await configure({ language: "de", route: "followService", provider: "volcanoEngine", longHistory: true, captionHistory: true });
+      await configure({ language: "de", route: "followService", provider: "googleGeminiLive", longHistory: true, captionHistory: true });
       await resize(580, 240);
       await page.hover(".overlay-timeline");
       const following = await page.evaluate(() => window.__captionHistory.following());
@@ -312,7 +312,7 @@ async (page, { baseUrl = "http://127.0.0.1:1420", widths = [360, 420, 552, 640],
       if (hovered) await page.hover(".overlay-timeline");
       else await page.mouse.move(4, 4, { label: "Read captions with the tools hidden" });
       for (const motion of [false, true]) {
-        subtitleMotion.push(await configure({ longHistory: true, provider: "volcanoEngine",
+        subtitleMotion.push(await configure({ longHistory: true, provider: "googleGeminiLive",
           route: "followService", captionMotion: { hovered, motion } }));
       }
     }
@@ -578,8 +578,8 @@ async (page, { baseUrl = "http://127.0.0.1:1420", widths = [360, 420, 552, 640],
     ...["followService", "deepL", "deepLX", "chatMock", "openAICompatible", "original"].map(route => ({ route })),
     { route: "openAICompatible", alias: "B 站 / long translator name with spaces 日本語 🌸 ".repeat(2) },
     { route: "deepL", provider: "customOpenAIASR" },
-    { route: "followService", provider: "customDashScopeASR" },
-    { route: "openAICompatible", provider: "customDashScopeASR", speechRecognitionName: "Whisper", alias: "Index · 本地" },
+    { route: "followService", provider: "customOpenAIASR" },
+    { route: "openAICompatible", provider: "customOpenAIASR", speechRecognitionName: "Whisper", alias: "Index · 本地" },
     { route: "chatMock", provider: "customOpenAIASR", speechRecognitionName: "会議の音声認識 / 长中文识别服务名称 🌸 ".repeat(2), alias: "Local translator" },
   ];
   let panelChecked = 0;

@@ -536,7 +536,7 @@ impl SessionManager {
             .settings
             .active_profile()
             .map_err(|_| "source_switch_profile".to_string())?;
-        let provider = profile.effective_provider();
+        let provider = profile.provider;
         let prefs = self.settings.preferences();
         if provider == ProviderKind::AppleSpeech {
             if self.is_ui_test() {
@@ -767,8 +767,8 @@ impl SessionManager {
         let provider = self
             .settings
             .active_profile()
-            .map(|profile| profile.effective_provider())
-            .unwrap_or(ProviderKind::AlibabaCloud);
+            .map(|profile| profile.provider)
+            .unwrap_or_default();
         if !provider.capabilities().translation_modes.contains(&mode) {
             return;
         }

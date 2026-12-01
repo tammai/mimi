@@ -106,25 +106,11 @@ impl SettingsStore {
         {
             return Err("draft_connection_check_stage_required".into());
         }
-        let provider = if (profile.provider.supports_text_translation()
-            || profile.uses_independent_asr())
-            && !profile.is_standalone_asr()
-        {
-            ProviderKind::AlibabaCloud
-        } else {
-            profile.provider
-        };
-        let draft = match draft {
-            ProviderCredentials::AlibabaTranslation { api_key, .. }
-                if provider == ProviderKind::AlibabaCloud =>
-            {
-                ProviderCredentials::api_key(api_key)
-            }
-            ProviderCredentials::AlibabaTranslation { .. } => {
-                return Err(Error::ProviderMismatch.to_string())
-            }
-            other => other.clone(),
-        };
+        let provider = profile.provider;
+        if matches!(draft, ProviderCredentials::TextTranslation { .. }) {
+            return Err(Error::ProviderMismatch.to_string());
+        }
+        let draft = draft.clone();
         let credentials =
             match draft.validated_for_speech_mode(provider, profile.speech_translation_mode) {
                 Ok(complete) => complete,
@@ -152,11 +138,7 @@ impl SettingsStore {
         } else {
             prefs.target_language
         };
-        let capabilities = if provider.is_custom_speech()
-            || profile.uses_independent_asr()
-            || profile.alibaba_realtime_mode
-                != crate::core::services::provider::AlibabaRealtimeMode::Disabled
-        {
+        let capabilities = if provider.is_custom_speech() || profile.uses_independent_asr() {
             profile.capabilities(TargetLanguage::Original)
         } else {
             provider.capabilities()
@@ -173,7 +155,6 @@ impl SettingsStore {
             normalized.target_language,
             normalized.translation_mode,
         )
-        .with_alibaba_realtime(profile.alibaba_realtime_mode, &profile.alibaba_workspace_id)
         .with_xai_speech(profile.xai_speech_mode, &profile.xai_text_model)
         .with_speech_translation_mode(profile.speech_translation_mode)
         .with_network_proxy(
@@ -194,15 +175,13 @@ impl SettingsStore {
         draft: &ProviderCredentials,
     ) -> Result<crate::core::services::configuration::TextTranslationProbeConfiguration, String>
     {
-        use crate::core::services::configuration::TextTranslationProbeCredentials;
         use crate::core::services::credentials::ProviderCredentialsError as Error;
 
-        if !(profile.provider.supports_text_translation() || profile.uses_independent_asr()) {
+        if !profile.is_standalone_asr() {
             return Err(Error::ProviderMismatch.to_string());
         }
-        let (route, endpoint, token_update, model, speech_key) = match draft {
-            ProviderCredentials::AlibabaTranslation {
-                api_key,
+        let (route, endpoint, token_update, model) = match draft {
+            ProviderCredentials::TextTranslation {
                 text_translation,
                 endpoint,
                 token,
@@ -219,33 +198,8 @@ impl SettingsStore {
                     endpoint.as_str(),
                     (!token.trim().is_empty() || *clear_token).then_some(token.as_str()),
                     model.as_str(),
-                    api_key.as_str(),
                 )
             }
-            ProviderCredentials::OpenAICompatible {
-                asr_api_key,
-                endpoint,
-                api_key,
-                model,
-            } => (
-                TextTranslation::OpenAICompatible,
-                endpoint.as_str(),
-                (!api_key.trim().is_empty()).then_some(api_key.as_str()),
-                model.as_str(),
-                asr_api_key.as_str(),
-            ),
-            ProviderCredentials::ChatMock {
-                asr_api_key,
-                endpoint,
-                api_key,
-                model,
-            } => (
-                TextTranslation::ChatMock,
-                endpoint.as_str(),
-                (!api_key.trim().is_empty()).then_some(api_key.as_str()),
-                model.as_str(),
-                asr_api_key.as_str(),
-            ),
             _ => return Err(Error::ProviderMismatch.to_string()),
         };
         let credentials = if route == TextTranslation::Apple {
@@ -255,19 +209,9 @@ impl SettingsStore {
             {
                 return Err(Error::InvalidField.to_string());
             }
-            TextTranslationProbeCredentials::Independent(TextTranslationCredentials::Apple)
+            TextTranslationCredentials::Apple
         } else if route == TextTranslation::FollowService {
-            if profile.is_standalone_asr() {
-                return Err("text_translation_not_configured".into());
-            }
-            let speech = self.configuration_for_speech_draft_probe(
-                profile,
-                &ProviderCredentials::api_key(speech_key),
-                true,
-            )?;
-            TextTranslationProbeCredentials::Qwen {
-                api_key: speech.credentials.alibaba_key().unwrap_or_default().into(),
-            }
+            return Err("text_translation_not_configured".into());
         } else {
             // Validate supplied addresses/models before any saved-value access.
             if !endpoint.trim().is_empty() {
@@ -312,7 +256,7 @@ impl SettingsStore {
                 )
                 .map_err(|error| error.to_string())?
             };
-            TextTranslationProbeCredentials::Independent(merged)
+            merged
         };
         let mut temporary = profile.clone();
         temporary.text_translation = Some(route);
@@ -368,40 +312,25 @@ impl SettingsStore {
                 .ok_or("custom_speech_credentials_missing")?;
             return self.configuration_for_speech_draft_probe(profile, &credentials, true);
         }
-        if !(profile.provider.supports_text_translation() || profile.uses_independent_asr()) {
+        if !profile.provider.is_custom_speech() {
             return self.configuration_for_profile_probe(profile);
         }
         let value = self
             .load_api_key_for_profile(profile)
             .map_err(SecretStoreError::public_error)?
             .ok_or("custom_speech_credentials_missing")?;
-        let decoded = ProviderCredentials::decode_for_profile(profile, &value)
+        let credentials = ProviderCredentials::decode_for_profile(profile, &value)
             .map_err(|error| error.to_string())?;
-        let provider = if profile.provider.is_custom_speech() {
-            profile.provider
-        } else {
-            ProviderKind::AlibabaCloud
-        };
-        let credentials = if provider.is_custom_speech() {
-            decoded
-        } else {
-            ProviderCredentials::api_key(decoded.alibaba_key().unwrap_or_default())
-        };
+        let provider = profile.provider;
         let prefs = self.preferences();
-        let capabilities = if provider.is_custom_speech()
-            || profile.uses_independent_asr()
-            || profile.alibaba_realtime_mode
-                != crate::core::services::provider::AlibabaRealtimeMode::Disabled
-        {
-            profile.capabilities(TargetLanguage::Original)
-        } else {
-            provider.capabilities()
-        };
-        let normalized = capabilities.normalize(ProviderPreferences {
-            source_language: prefs.source_language,
-            target_language: TargetLanguage::Original,
-            translation_mode: prefs.translation_mode,
-        });
+        let normalized =
+            profile
+                .capabilities(TargetLanguage::Original)
+                .normalize(ProviderPreferences {
+                    source_language: prefs.source_language,
+                    target_language: TargetLanguage::Original,
+                    translation_mode: prefs.translation_mode,
+                });
         LiveTranslationConfiguration::with_credentials(
             provider,
             credentials,
@@ -409,7 +338,6 @@ impl SettingsStore {
             TargetLanguage::Original,
             normalized.translation_mode,
         )
-        .with_alibaba_realtime(profile.alibaba_realtime_mode, &profile.alibaba_workspace_id)
         .with_xai_speech(profile.xai_speech_mode, &profile.xai_text_model)
         .with_speech_translation_mode(profile.speech_translation_mode)
         .with_network_proxy(
@@ -429,72 +357,30 @@ impl SettingsStore {
         profile: &ServiceProfile,
     ) -> Result<crate::core::services::configuration::TextTranslationProbeConfiguration, String>
     {
-        use crate::core::services::configuration::TextTranslationProbeCredentials;
-        if !(profile.provider.supports_text_translation() || profile.uses_independent_asr())
-            || (profile.is_standalone_asr()
-                && profile.text_translation() == TextTranslation::FollowService)
+        if !profile.is_standalone_asr()
+            || profile.text_translation() == TextTranslation::FollowService
         {
             return Err("text_translation_not_configured".into());
         }
         if profile.text_translation() == TextTranslation::Apple {
-            return self.text_probe_with_credentials(
-                profile,
-                TextTranslationProbeCredentials::Independent(TextTranslationCredentials::Apple),
-            );
+            return self.text_probe_with_credentials(profile, TextTranslationCredentials::Apple);
         }
-        self.retry_profile_credential_errors(
-            profile,
-            profile.text_translation() == TextTranslation::FollowService,
-            true,
-        );
-        let credentials = if profile.text_translation() == TextTranslation::FollowService {
-            let value = self
-                .load_api_key_for_profile(profile)
-                .map_err(SecretStoreError::public_error)?
-                .ok_or("text_translation_credentials_missing")?;
-            let decoded = ProviderCredentials::decode_for_profile(profile, &value)
-                .map_err(|error| error.to_string())?;
-            TextTranslationProbeCredentials::Qwen {
-                api_key: decoded.alibaba_key().unwrap_or_default().into(),
-            }
-        } else {
-            let credentials = match self.text_credentials_for_profile(profile)? {
-                Some(credentials) => credentials,
-                None if profile.provider == ProviderKind::DeepLX => {
-                    // Legacy DeepLX profiles may keep both slots in one item.
-                    // Do not use this path for any new/custom speech profile.
-                    self.retry_profile_credential_errors(profile, true, false);
-                    match self.credentials_for_profile(profile)? {
-                        Some(ProviderCredentials::DeepLX {
-                            endpoint, token, ..
-                        }) => TextTranslationCredentials::DeepLX { endpoint, token },
-                        Some(ProviderCredentials::DeepL { api_key, .. }) => {
-                            TextTranslationCredentials::DeepL { api_key }
-                        }
-                        _ => return Err("text_translation_credentials_missing".into()),
-                    }
-                }
-                None => return Err("text_translation_credentials_missing".into()),
-            };
-            TextTranslationProbeCredentials::Independent(credentials)
-        };
+        self.retry_profile_credential_errors(profile, false, true);
+        let credentials = self
+            .text_credentials_for_profile(profile)?
+            .ok_or("text_translation_credentials_missing")?;
         self.text_probe_with_credentials(profile, credentials)
     }
 
     pub(super) fn text_probe_with_credentials(
         &self,
         profile: &ServiceProfile,
-        credentials: crate::core::services::configuration::TextTranslationProbeCredentials,
+        credentials: TextTranslationCredentials,
     ) -> Result<crate::core::services::configuration::TextTranslationProbeConfiguration, String>
     {
         use crate::core::services::configuration::TextTranslationProbeConfiguration;
         let prefs = self.preferences();
-        let native = matches!(
-            credentials,
-            crate::core::services::configuration::TextTranslationProbeCredentials::Independent(
-                TextTranslationCredentials::Apple
-            )
-        );
+        let native = matches!(credentials, TextTranslationCredentials::Apple);
         if native
             && (prefs.source_language == SourceLanguage::Automatic
                 || prefs.target_language == TargetLanguage::Original)
@@ -502,7 +388,7 @@ impl SettingsStore {
             return Err("apple_translation_language_unsupported".into());
         }
         let target_language = if prefs.target_language == TargetLanguage::Original {
-            TargetLanguage::SimplifiedChinese
+            TargetLanguage::Vietnamese
         } else {
             profile
                 .capabilities(prefs.target_language)
@@ -515,7 +401,6 @@ impl SettingsStore {
         };
         Ok(TextTranslationProbeConfiguration {
             credentials,
-            qwen_mt_model: profile.qwen_mt_model,
             source_language: prefs.source_language,
             target_language,
             network_proxy: if native {
@@ -586,32 +471,16 @@ impl SettingsStore {
             return Err(crate::core::services::configuration::LiveTranslationConfigurationError::UnsupportedSourceLanguage.to_string());
         }
         let credentials = self.credentials_for_profile(profile)?.ok_or_else(|| {
-            crate::core::services::credentials::ProviderCredentialsError::Missing(
-                profile.effective_provider(),
-            )
-            .to_string()
+            crate::core::services::credentials::ProviderCredentialsError::Missing(profile.provider)
+                .to_string()
         })?;
-        let provider = profile.effective_provider();
-        let credentials = if provider == ProviderKind::AlibabaCloud
-            && !matches!(
-                profile.text_translation(),
-                TextTranslation::DeepL
-                    | TextTranslation::OpenAICompatible
-                    | TextTranslation::ChatMock
-            ) {
-            ProviderCredentials::api_key(credentials.alibaba_key().unwrap_or_default())
-        } else {
-            credentials
-        };
         let mut configuration = LiveTranslationConfiguration::with_credentials(
-            provider,
+            profile.provider,
             credentials,
             prefs.source_language,
             prefs.target_language,
             prefs.translation_mode,
         )
-        .with_qwen_mt_model(profile.qwen_mt_model)
-        .with_alibaba_realtime(profile.alibaba_realtime_mode, &profile.alibaba_workspace_id)
         .with_xai_speech(profile.xai_speech_mode, &profile.xai_text_model)
         .with_speech_translation_mode(profile.speech_translation_mode)
         .with_stage_network_proxies(

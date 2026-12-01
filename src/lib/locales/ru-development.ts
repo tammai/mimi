@@ -1,5 +1,5 @@
 import type { DEVELOPMENT as EnglishCopy } from "./en-development";
-import type { DEVELOPMENT_EXTRAS as ExtrasCopy } from "./zh-TW-development";
+import type { DEVELOPMENT_EXTRAS as ExtrasCopy } from "./vi-development";
 
 export const DEVELOPMENT = {
   title: "Отладчик разработчика",

@@ -6,29 +6,29 @@
 
 use super::{
     abort_task, next_nonzero, oneshot, pipeline_log, source_draft_event, trim, Duration,
-    FinalBoundary, HighQualityTranslationClient, LiveTranslateServerEvent, Ordering,
-    PreviewCancellationReason, PreviewCandidate, ProviderEventReceiver,
+    FinalBoundary, HighQualityTranslationClient, Ordering, PreviewCancellationReason,
+    PreviewCandidate, ProviderEventReceiver, RealtimeServerEvent,
 };
 
 impl HighQualityTranslationClient {
-    pub(super) async fn handle_asr_event(&self, event: LiveTranslateServerEvent) {
+    pub(super) async fn handle_asr_event(&self, event: RealtimeServerEvent) {
         if !self.mt_work_allowed.load(Ordering::SeqCst)
             && matches!(
                 event,
-                LiveTranslateServerEvent::SourceDraft { .. }
-                    | LiveTranslateServerEvent::SourceUtteranceDraft { .. }
-                    | LiveTranslateServerEvent::SourceFinal { .. }
-                    | LiveTranslateServerEvent::SourceUtteranceFinal { .. }
+                RealtimeServerEvent::SourceDraft { .. }
+                    | RealtimeServerEvent::SourceUtteranceDraft { .. }
+                    | RealtimeServerEvent::SourceFinal { .. }
+                    | RealtimeServerEvent::SourceUtteranceFinal { .. }
             )
         {
             return;
         }
         if !event.text_within_limit() {
-            self.emit(LiveTranslateServerEvent::text_limit_error());
+            self.emit(RealtimeServerEvent::text_limit_error());
             return;
         }
         let (event, draft_source_id) = match event {
-            LiveTranslateServerEvent::SourceUtteranceDraft {
+            RealtimeServerEvent::SourceUtteranceDraft {
                 utterance_id,
                 text,
                 language,
@@ -37,14 +37,14 @@ impl HighQualityTranslationClient {
                     return;
                 }
                 (
-                    LiveTranslateServerEvent::SourceDraft { text, language },
+                    RealtimeServerEvent::SourceDraft { text, language },
                     Some(utterance_id),
                 )
             }
             event => (event, None),
         };
         match event {
-            LiveTranslateServerEvent::SourceDraft { text, language } => {
+            RealtimeServerEvent::SourceDraft { text, language } => {
                 let text = trim(&text);
                 if text.is_empty() {
                     return;
@@ -84,9 +84,7 @@ impl HighQualityTranslationClient {
                             uncommitted.clone(),
                             language.clone(),
                         ));
-                        self.emit(LiveTranslateServerEvent::TranslationDraft(
-                            uncommitted.clone(),
-                        ));
+                        self.emit(RealtimeServerEvent::TranslationDraft(uncommitted.clone()));
                     } else if has_pending
                         && (!self.translates_audio
                             || (!inner.final_lane_busy()
@@ -108,7 +106,7 @@ impl HighQualityTranslationClient {
                             language.clone(),
                         ));
                         if self.translates_audio {
-                            self.emit(LiveTranslateServerEvent::TranslationDraft(String::new()));
+                            self.emit(RealtimeServerEvent::TranslationDraft(String::new()));
                         }
                     }
                     (
@@ -121,7 +119,7 @@ impl HighQualityTranslationClient {
                 };
                 if log_due {
                     pipeline_log!(
-                        "audio3 asr draft length={} pendingLength={} language={}",
+                        "asr draft length={} pendingLength={} language={}",
                         text.chars().count(),
                         uncommitted_text.chars().count(),
                         language
@@ -133,15 +131,15 @@ impl HighQualityTranslationClient {
                     return;
                 }
                 if !self.translates_audio {
-                    self.emit(LiveTranslateServerEvent::TranslationDraft(uncommitted_text));
+                    self.emit(RealtimeServerEvent::TranslationDraft(uncommitted_text));
                 } else if !passed_through {
                     self.schedule_draft_finalization(revision).await;
                 }
             }
-            LiveTranslateServerEvent::SourceFinal { text, language } => {
+            RealtimeServerEvent::SourceFinal { text, language } => {
                 self.handle_server_final(text, language, None).await;
             }
-            LiveTranslateServerEvent::SourceUtteranceFinal {
+            RealtimeServerEvent::SourceUtteranceFinal {
                 utterance_id,
                 text,
                 language,
@@ -165,7 +163,7 @@ impl HighQualityTranslationClient {
                 .current_source_utterance_id
                 .is_some_and(|id| source_utterance_id < id)
         {
-            pipeline_log!("audio3 asr draft rejected reason=obsolete_sentence");
+            pipeline_log!("asr draft rejected reason=obsolete_sentence");
             return false;
         }
         if inner.current_source_utterance_id == Some(source_utterance_id) {
@@ -189,7 +187,7 @@ impl HighQualityTranslationClient {
         // shared cooldown or 429 suppression. Durable final work is untouched.
         inner.preview_request_pacer.finish_utterance();
         if had_previous_draft {
-            self.emit(LiveTranslateServerEvent::SubtitlePreviewCleared);
+            self.emit(RealtimeServerEvent::SubtitlePreviewCleared);
         }
         // Preserve even an empty begin in the controller's ownership state.
         // Its latest-value slot will be replaced by actual words when present.
@@ -214,11 +212,11 @@ impl HighQualityTranslationClient {
         }
         let Some(utterance_revision) = self.prepare_server_final(&text, source_utterance_id).await
         else {
-            pipeline_log!("audio3 asr final deduplicated");
+            pipeline_log!("asr final deduplicated");
             return;
         };
         pipeline_log!(
-            "audio3 asr final length={} language={} queuedFinals={}",
+            "asr final length={} language={} queuedFinals={}",
             text.chars().count(),
             language
                 .as_deref()
@@ -260,7 +258,7 @@ impl HighQualityTranslationClient {
             next_nonzero(&mut inner.draft_revision);
             inner.preview_request_pacer.finish_utterance();
         }
-        self.emit(LiveTranslateServerEvent::SubtitlePreviewWithdrawn {
+        self.emit(RealtimeServerEvent::SubtitlePreviewWithdrawn {
             source_utterance_id: id,
         });
     }
@@ -275,7 +273,7 @@ impl HighQualityTranslationClient {
         }
         let mut inner = self.state.lock().await;
         // Reject a replay before it can cancel the next sentence's preview or
-        // consume its draft. Audio3's documented positive IDs increase per task.
+        // consume its draft. Recognizers' positive IDs increase per task.
         let source_utterance_id = source_utterance_id.filter(|id| *id > 0);
         if source_utterance_id.is_some_and(|id| {
             inner
@@ -332,7 +330,7 @@ impl HighQualityTranslationClient {
                     continue;
                 }
                 let event = envelope.event;
-                let is_session_finished = event == LiveTranslateServerEvent::SessionFinished;
+                let is_session_finished = event == RealtimeServerEvent::SessionFinished;
                 self_arc.handle_asr_event(event).await;
                 if is_session_finished {
                     if let Some(finish_tx) = finish_tx.take() {

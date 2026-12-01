@@ -131,7 +131,7 @@ it("offers follow system and concrete outputs without adding experimental role c
 });
 
 it("keeps persisted legacy choices readable in all three languages without rewriting them", async () => {
-  for (const language of ["en", "zh", "ja"] as const) {
+  for (const language of ["en", "ja"] as const) {
     setStoredUiLanguage(language);
     const text = audioSourceCopy();
     for (const [value, label] of [["role:communications", text.communications], ["role:multimedia", text.multimedia], ["follow:audible", text.audible], ["role:console", text.system]]) {
@@ -154,7 +154,7 @@ it("keeps a missing manual output visible and locks source changes during captur
   expect(fixture.saveSettings).not.toHaveBeenCalled();
 });
 
-it.each(["en", "zh", "ja"] as const)("keeps idle guidance in help and ongoing output state below the picker in %s", async language => {
+it.each(["en", "ja"] as const)("keeps idle guidance in help and ongoing output state below the picker in %s", async language => {
   setStoredUiLanguage(language);
   await render();
   expect(host.querySelector('[role="status"]')).toBeNull();

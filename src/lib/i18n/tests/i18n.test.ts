@@ -30,14 +30,14 @@ describe("in-place language changes", () => {
     const listener = vi.fn();
     const unsubscribe = subscribeUiLanguage(listener);
     const english = I18N.settings.installUpdate;
-    setStoredUiLanguage("zh");
-    expect(effectiveUiLanguage()).toBe("zh");
+    setStoredUiLanguage("vi");
+    expect(effectiveUiLanguage()).toBe("vi");
     expect(I18N.settings.installUpdate).not.toBe(english);
-    expect(SOURCE_LANGUAGE_DISPLAY_NAMES.en).toBe("英语");
+    expect(SOURCE_LANGUAGE_DISPLAY_NAMES.en).toBe("Tiếng Anh");
     expect(SUBTITLE_DISPLAY_OPTIONS[0].label).toBe(I18N.settings.displayTranslation);
-    expect(TARGET_LANGUAGE_DISPLAY_NAMES.zh).toBe("简体中文");
+    expect(TARGET_LANGUAGE_DISPLAY_NAMES.zh).toBe("Tiếng Trung (giản thể)");
     expect(listener).toHaveBeenCalledTimes(1);
-    setStoredUiLanguage("zh");
+    setStoredUiLanguage("vi");
     expect(listener).toHaveBeenCalledTimes(1);
     setStoredUiLanguage("ja");
     expect(SOURCE_LANGUAGE_DISPLAY_NAMES.en).toBe("英語");
@@ -61,11 +61,8 @@ describe("in-place language changes", () => {
 it("keeps the text destination labels short in all UI languages", () => {
   for (const language of UI_LANGUAGES) {
     setStoredUiLanguage(language);
-    expect(I18N.settings.deepLXChain).toContain("DeepLX");
-    expect(I18N.settings.deepLXChain.length).toBeLessThan(55);
     expect(I18N.settings.deepLXToken).not.toContain("Bearer");
     expect(I18N.settings.savedCredential).not.toBe("");
-    expect(I18N.settings.asrApiKey).not.toBe(I18N.settings.deepLXEndpoint);
     expect(I18N.settings.textTranslationCustom).toBe("DeepLX");
     expect(I18N.settings.openAICompatibleRequirements).toContain("POST /chat/completions");
     expect(I18N.settings.openAICompatibleRequirements).toContain("model/messages");
@@ -84,17 +81,17 @@ it("keeps the text destination labels short in all UI languages", () => {
 });
 
 it("explains the recording scope and explicit source change in all UI languages", () => {
-  for (const language of ["zh", "en", "ja"] as const) {
+  for (const language of ["en", "ja"] as const) {
     setStoredUiLanguage(language);
     expect(I18N.settings.audioInputSystem).not.toBe(I18N.settings.audioInputMicrophone);
-    expect(I18N.settings.recordSessionAudioHelp).toContain({ en: "microphone", zh: "麦克风", ja: "マイク" }[language]);
-    expect(I18N.settings.audioInputHelp).toContain({ en: "recording off", zh: "关闭录音", ja: "録音はオフ" }[language]);
+    expect(I18N.settings.recordSessionAudioHelp).toContain({ en: "microphone", ja: "マイク" }[language]);
+    expect(I18N.settings.audioInputHelp).toContain({ en: "recording off", ja: "録音はオフ" }[language]);
     expect(I18N.settings.sessionMicrophoneEnabled).toContain(I18N.settings.audioInputMicrophone);
   }
 });
 
 const localizedExamples = {
-  "zh-TW": { english: "英文" },
+  vi: { english: "Tiếng Anh" },
   de: { english: "Englisch" },
   fr: { english: "anglais" },
   ko: { english: "영어" },
@@ -102,7 +99,7 @@ const localizedExamples = {
   ru: { english: "английский" },
 } as const;
 
-it.each(["zh-TW", "de", "fr", "ko", "th", "ru"] as const)("switches every surface and language labels to %s without reload", language => {
+it.each(["vi", "de", "fr", "ko", "th", "ru"] as const)("switches every surface and language labels to %s without reload", language => {
   setStoredUiLanguage("en");
   const english = { tray: I18N.tray.settings, settings: I18N.settings.applicationTitle, overlay: I18N.overlay.phaseIdle, modes: I18N.modes.lowLatencyHelp };
   const listener = vi.fn();
@@ -120,7 +117,7 @@ it.each(["zh-TW", "de", "fr", "ko", "th", "ru"] as const)("switches every surfac
 });
 
 it.each([
-  ["zh-TW", "zh-TW"], ["zh-HK", "zh-TW"], ["zh-MO", "zh-TW"], ["zh-Hant", "zh-TW"], ["zh_Hant_CN", "zh-TW"], ["zh-Hans-HK", "zh"], ["zh-CN", "zh"], ["zh-SG", "zh"], ["zh", "zh"],
+  ["vi-VN", "vi"], ["VI_vn", "vi"], ["vi", "vi"], ["zh-CN", "en"], ["zh-TW", "en"], ["zh-Hant", "en"],
   ["de-DE", "de"], ["DE_at", "de"], ["fr-CA", "fr"], ["ko-KR", "ko"], ["th-TH", "th"], ["TH_th", "th"], ["ru-RU", "ru"], ["RU_ru", "ru"], ["es-ES", "en"],
 ] as const)("resolves system locale %s to %s and honors the override", (system, expected) => {
   vi.stubGlobal("navigator", { language: system });
@@ -131,7 +128,7 @@ it.each([
 });
 
 it("keeps language choices in their own native spelling", () => {
-  expect(UI_LANGUAGE_OPTIONS.map(option => option.label)).toEqual(["简体中文", "繁體中文", "English", "日本語", "Deutsch", "한국어", "Français", "ภาษาไทย", "Русский"]);
+  expect(UI_LANGUAGE_OPTIONS.map(option => option.label)).toEqual(["Tiếng Việt", "English", "日本語", "Deutsch", "한국어", "Français", "ภาษาไทย", "Русский"]);
 });
 
 it("keeps all primary locale keys, functions and values complete", () => {

@@ -11,7 +11,6 @@ import type {
 import {
   capabilitiesForProvider,
   capabilitiesForProfile,
-  effectiveProviderForProfile,
   isChatCompletionsTranslation,
   isCustomSpeechProvider,
   isIndependentAsrProfile,
@@ -51,9 +50,6 @@ export function createPreviewProfile(
             textCredentialState: "missing" as const
           }
           : {}),
-        ...(provider === "alibabaCloud"
-          ? { alibabaRealtimeMode: "liveTranslate" as const, alibabaWorkspaceId: "" }
-          : {}),
         ...(isCustomSpeechProvider(provider)
           ? { speechCredentialState: "missing" as const, textCredentialState: "missing" as const }
           : {})
@@ -81,24 +77,6 @@ export function updatePreviewProfile(
   options?: ProfileOptionsDraft
 ): SettingsSnapshot {
   const hasDeclaration = options !== undefined && Object.hasOwn(options, "customSpeechSourceLanguages");
-  if(options?.qwenMtModel !== undefined) {
-    const profile = current.profiles.find(profile => profile.id === profileId);
-    if(profile?.provider !== "alibabaCloud"
-      || !["lite", "flash", "plus"].includes(options.qwenMtModel)) {
-      throw new Error("provider-mismatch");
-    }
-  }
-  if(options?.alibabaRealtimeMode !== undefined || options?.alibabaWorkspaceId !== undefined) {
-    const profile = current.profiles.find(profile => profile.id === profileId);
-    if(profile?.provider !== "alibabaCloud") throw new Error("provider-mismatch");
-    const mode = options.alibabaRealtimeMode ?? profile.alibabaRealtimeMode ?? "disabled";
-    const workspace = (options.alibabaWorkspaceId ?? profile.alibabaWorkspaceId ?? "").trim();
-    if(!["disabled", "liveTranslate"].includes(mode) || workspace.length > 63
-      || (workspace !== "" && !/^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/.test(workspace))
-      || (mode !== "disabled" && workspace === "")) {
-      throw new Error("alibaba-realtime-invalid");
-    }
-  }
   if(options?.xaiSpeechMode !== undefined) {
     const profile = current.profiles.find(profile => profile.id === profileId);
     if(profile?.provider !== "xAIRealtime") throw new Error("provider-mismatch");
@@ -151,9 +129,6 @@ export function updatePreviewProfile(
               ...(name === undefined ? {} : { name: name.trim() }),
               ...proxies,
               textTranslationNames,
-              ...(options?.alibabaWorkspaceId === undefined
-                ? {}
-                : { alibabaWorkspaceId: options.alibabaWorkspaceId.trim() }),
               ...(hasDeclaration
                 ? {
                   customSpeechSourceLanguages: declaration === null
@@ -179,18 +154,16 @@ export function updatePreviewProfile(
           : profile,
     ),
   };
-  if((hasDeclaration || options?.alibabaRealtimeMode !== undefined
+  if((hasDeclaration
     || options?.xaiSpeechMode !== undefined
     || options?.speechTranslationMode !== undefined)
     && current.activeProfileId === profileId) {
-    if(options?.alibabaRealtimeMode !== undefined || options?.xaiSpeechMode !== undefined
-      || options?.speechTranslationMode !== undefined) {
+    if(options?.xaiSpeechMode !== undefined || options?.speechTranslationMode !== undefined) {
       snapshot.languageCapabilities = undefined;
     }
     const sources = sourceLanguagesForSettings(snapshot);
     if(!sources.includes(snapshot.sourceLanguage)) snapshot.sourceLanguage = sources[0]!;
-    if(options?.alibabaRealtimeMode !== undefined || options?.xaiSpeechMode !== undefined
-      || options?.speechTranslationMode !== undefined) {
+    if(options?.xaiSpeechMode !== undefined || options?.speechTranslationMode !== undefined) {
       const targets = targetLanguagesForSettings(snapshot);
       if(!targets.includes(snapshot.targetLanguage)) snapshot.targetLanguage = targets[0]!;
     }
@@ -213,7 +186,7 @@ export function selectPreviewProfile(
       throw new Error("profile_language_preset_unsupported");
     }
   }
-  const snapshot = settingsAfterPreviewProfileSelection(current, effectiveProviderForProfile(selected));
+  const snapshot = settingsAfterPreviewProfileSelection(current, selected.provider);
   if(isIndependentAsrProfile(selected)) {
     const capabilities = capabilitiesForProfile(selected, current.targetLanguage);
     snapshot.sourceLanguage = capabilities.sourceLanguages.includes(current.sourceLanguage)
@@ -245,19 +218,9 @@ export function savePreviewCredentials(
   profileId: string,
   credentials: ProviderCredentialsInput,
 ): SettingsSnapshot {
-  if(credentials.kind === "alibabaTranslation") {
+  if(credentials.kind === "textTranslation") {
     const profile = current.profiles.find((profile) => profile.id === profileId);
-    if(!profile
-      || (!isIndependentAsrProfile(profile)
-        && !["alibabaCloud", "deepLX"].includes(profile.provider))) {
-      throw new Error("provider-mismatch");
-    }
-    if(isIndependentAsrProfile(profile)
-      ? credentials.apiKey.trim()
-      : !credentials.apiKey.trim()
-      && (profile.speechCredentialState ?? profile.credentialState) !== "present") {
-      throw new Error("credential-empty");
-    }
+    if(!profile || !isIndependentAsrProfile(profile)) throw new Error("provider-mismatch");
     if(credentials.textTranslation === "apple"
       && (credentials.endpoint.trim() || credentials.token.trim() || credentials.model.trim())) {
       throw new Error("provider-mismatch");
@@ -309,15 +272,11 @@ export function savePreviewCredentials(
           ? {
             ...profile,
             credentialState: "present",
-            ...(credentials.kind === "alibabaTranslation"
+            ...(credentials.kind === "textTranslation"
               ? {
                 textTranslation: credentials.textTranslation,
-                ...(isIndependentAsrProfile(profile)
-                  ? {
-                    textCredentialState: "present" as const,
-                    credentialState: profile.speechCredentialState ?? "missing"
-                  }
-                  : {})
+                textCredentialState: "present" as const,
+                credentialState: profile.speechCredentialState ?? "missing"
               }
               : {}),
             ...((credentials.kind === "customSpeech"
@@ -336,7 +295,7 @@ export function savePreviewCredentials(
           : profile,
     ),
   };
-  if(current.activeProfileId === profileId && credentials.kind === "alibabaTranslation") {
+  if(current.activeProfileId === profileId && credentials.kind === "textTranslation") {
     snapshot.languageCapabilities = undefined;
     const sources = sourceLanguagesForSettings(snapshot);
     if(!sources.includes(snapshot.sourceLanguage)) {
@@ -374,12 +333,13 @@ function settingsAfterPreviewProfileSelection(
   current: SettingsSnapshot,
   provider: ServiceProvider,
 ): SettingsSnapshot {
-  if(provider === "alibabaCloud") return { ...current };
   const capabilities = capabilitiesForProvider(provider);
   const sourceLanguage =
     capabilities.sourceLanguages.find(
       (source) =>
         !(
+          (source === "vi" && current.targetLanguage === "vi")
+          ||
           (source === "zh" && current.targetLanguage === "zh")
           ||
           (source === "en" && current.targetLanguage === "en")
@@ -392,7 +352,7 @@ function settingsAfterPreviewProfileSelection(
     ...current,
     sourceLanguage: sourceLanguage ?? current.sourceLanguage,
     targetLanguage:
-      current.targetLanguage === "original" ? "zh" : current.targetLanguage,
+      current.targetLanguage === "original" ? "vi" : current.targetLanguage,
     translationMode: "turbo",
   };
 }

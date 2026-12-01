@@ -22,8 +22,6 @@ pub struct CredentialEditorState {
     pub deployment: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub transcription_deployment: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub app_id: Option<String>,
 }
 
 impl CredentialEditorState {
@@ -94,9 +92,7 @@ impl SettingsStore {
             // Explicitly selecting a destination may hydrate its model/address
             // and saved-field flags before committing the route. Revealing a
             // secret remains restricted to the currently saved route below.
-            if !profile.supports_text_translation_configuration()
-                || route == TextTranslation::FollowService
-            {
+            if route == TextTranslation::FollowService {
                 return Err("credential_reveal_field_mismatch".into());
             }
             if let Some(value) = self.destination_value(&profile)? {
@@ -120,11 +116,8 @@ impl SettingsStore {
                 };
                 return Ok(CredentialEditorState::from_text_credentials(credentials));
             }
-            // Historical DeepLX profiles may keep both slots in one record.
-            // Other providers must never borrow their speech credentials here.
-            if profile.provider != ProviderKind::DeepLX {
-                return Ok(CredentialEditorState::default());
-            }
+            // A text destination never borrows the speech credential record.
+            return Ok(CredentialEditorState::default());
         }
         let Some(value) = self
             .load_api_key_for_profile(&profile)
@@ -134,40 +127,15 @@ impl SettingsStore {
         };
         let credentials = Self::decode_speech_editor_credentials(&profile, &value)
             .map_err(|_| CREDENTIAL_STORE_UNAVAILABLE.to_string())?;
-        if let Some(route) = text_translation {
-            let text = match (route, credentials) {
-                (
-                    TextTranslation::DeepLX,
-                    ProviderCredentials::DeepLX {
-                        endpoint, token, ..
-                    },
-                ) => Some(TextTranslationCredentials::DeepLX { endpoint, token }),
-                (TextTranslation::DeepL, ProviderCredentials::DeepL { api_key, .. }) => {
-                    Some(TextTranslationCredentials::DeepL { api_key })
-                }
-                _ => None,
-            };
-            return Ok(text.map_or_else(
-                CredentialEditorState::default,
-                CredentialEditorState::from_text_credentials,
-            ));
-        }
         let mut state = CredentialEditorState::default();
-        for field in [
-            CredentialRevealField::ApiKey,
-            CredentialRevealField::AsrApiKey,
-            CredentialRevealField::SecretId,
-            CredentialRevealField::SecretKey,
-            CredentialRevealField::AppKey,
-        ] {
-            if field.allowed_for(&profile, None)
-                && credentials
-                    .revealed_field(&profile, field, None)
-                    .map_err(|_| CREDENTIAL_STORE_UNAVAILABLE.to_string())?
-                    .is_some()
-            {
-                state.saved_fields.push(field);
-            }
+        let field = CredentialRevealField::ApiKey;
+        if field.allowed_for(&profile, None)
+            && credentials
+                .revealed_field(&profile, field, None)
+                .map_err(|_| CREDENTIAL_STORE_UNAVAILABLE.to_string())?
+                .is_some()
+        {
+            state.saved_fields.push(field);
         }
         match credentials {
             ProviderCredentials::CustomSpeech {
@@ -185,10 +153,6 @@ impl SettingsStore {
                 state.endpoint = Some(endpoint);
                 state.deployment = Some(deployment);
                 state.transcription_deployment = Some(transcription_deployment);
-            }
-            ProviderCredentials::TencentCloud { app_id, .. }
-            | ProviderCredentials::BaiduTranslate { app_id, .. } => {
-                state.app_id = Some(app_id);
             }
             _ => {}
         }
@@ -210,53 +174,25 @@ impl SettingsStore {
         // Read only the selected field's existing local-file slot. In particular,
         // an unavailable MT destination must not prevent revealing the ASR key.
         if field == CredentialRevealField::Token {
-            if let Some(value) = self.destination_value(&profile)? {
-                let destination: TextTranslationDestination = serde_json::from_str(&value)
-                    .map_err(|_| "credential_store_unavailable".to_string())?;
-                let credentials = match profile.text_translation() {
-                    TextTranslation::DeepL => ProviderCredentials::DeepL {
-                        asr_api_key: String::new(),
-                        api_key: destination.deep_l_api_key.unwrap_or_default(),
-                    },
-                    TextTranslation::DeepLX => ProviderCredentials::DeepLX {
-                        asr_api_key: String::new(),
-                        endpoint: destination.endpoint,
-                        token: destination.token,
-                    },
-                    TextTranslation::OpenAICompatible => {
-                        let destination = destination.open_ai_compatible.unwrap_or_default();
-                        ProviderCredentials::OpenAICompatible {
-                            asr_api_key: String::new(),
-                            endpoint: destination.endpoint,
-                            api_key: destination.api_key,
-                            model: destination.model,
-                        }
-                    }
-                    TextTranslation::ChatMock => {
-                        let destination = destination.chat_mock.unwrap_or_default();
-                        ProviderCredentials::ChatMock {
-                            asr_api_key: String::new(),
-                            endpoint: destination.endpoint,
-                            api_key: destination.api_key,
-                            model: destination.model,
-                        }
-                    }
-                    TextTranslation::XAI => {
-                        return Ok(destination
-                            .xai
-                            .map(|value| value.api_key)
-                            .filter(|key| !key.is_empty()))
-                    }
-                    TextTranslation::FollowService | TextTranslation::Apple => unreachable!(),
-                };
-                return credentials
-                    .revealed_field(&profile, field, text_translation)
-                    .map(|value| value.map(str::to_owned))
-                    .map_err(|_| "credential_store_unavailable".to_string());
-            }
-            if profile.provider != ProviderKind::DeepLX {
+            let Some(value) = self.destination_value(&profile)? else {
                 return Ok(None);
+            };
+            let destination: TextTranslationDestination = serde_json::from_str(&value)
+                .map_err(|_| CREDENTIAL_STORE_UNAVAILABLE.to_string())?;
+            let token = match destination.credentials(profile.text_translation()) {
+                Some(
+                    TextTranslationCredentials::DeepL { api_key }
+                    | TextTranslationCredentials::XAI { api_key, .. }
+                    | TextTranslationCredentials::OpenAICompatible { api_key, .. }
+                    | TextTranslationCredentials::ChatMock { api_key, .. },
+                ) => api_key,
+                Some(TextTranslationCredentials::DeepLX { token, .. }) => token,
+                Some(TextTranslationCredentials::Apple) | None => return Ok(None),
+            };
+            if token.chars().count() > 1_024 || token.chars().any(char::is_control) {
+                return Err(CREDENTIAL_STORE_UNAVAILABLE.to_string());
             }
+            return Ok((!token.is_empty()).then_some(token));
         }
         let Some(value) = self
             .load_api_key_for_profile(&profile)

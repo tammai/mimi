@@ -2,8 +2,8 @@
 
 use super::super::ownership::SESSION_START_CANCELLED;
 use super::{
-    AudioInput, AudioSource, LiveTranslateServerEvent, SessionManager, SessionStateEvent,
-    StatusPayload, TranslationSessionController, UtteranceRole,
+    AudioInput, AudioSource, RealtimeServerEvent, SessionManager, SessionStateEvent, StatusPayload,
+    TranslationSessionController, UtteranceRole,
 };
 use serde::Serialize;
 use std::{
@@ -131,10 +131,9 @@ impl TranslationLayout {
     fn advance(&mut self, controller: &mut TranslationSessionController) {
         self.step += 1;
         match self.step {
-            1 | 3 => controller.handle_from(
-                AudioSource::System,
-                LiveTranslateServerEvent::TranslationStarted,
-            ),
+            1 | 3 => {
+                controller.handle_from(AudioSource::System, RealtimeServerEvent::TranslationStarted)
+            }
             2 | 4 => {
                 // Reuse the controller's existing transient-work cleanup. It
                 // retains text/status and does not change SessionManager's
@@ -150,7 +149,7 @@ impl TranslationLayout {
                         .expect("the fixed source draft owns this fixture");
                     controller.handle_from(
                         AudioSource::System,
-                        LiveTranslateServerEvent::UtteranceText {
+                        RealtimeServerEvent::UtteranceText {
                             utterance_id: owner,
                             role: UtteranceRole::Translation,
                             text: DRAFT_TRANSLATION.into(),
@@ -162,7 +161,7 @@ impl TranslationLayout {
             }
             5 => controller.handle_from(
                 AudioSource::System,
-                LiveTranslateServerEvent::SubtitleConfirmedPair {
+                RealtimeServerEvent::SubtitleConfirmedPair {
                     utterance_id: DRAFT_ID,
                     source_utterance_id: Some(DRAFT_ID),
                     source: DRAFT_SOURCE.into(),
@@ -182,7 +181,7 @@ fn seed(controller: &mut TranslationSessionController) {
     for index in 1..=INITIAL_CAPTIONS {
         controller.handle_from(
             AudioSource::System,
-            LiveTranslateServerEvent::SubtitleConfirmedPair {
+            RealtimeServerEvent::SubtitleConfirmedPair {
                 utterance_id: index as u64,
                 source_utterance_id: Some(index as u64),
                 source: format!("History {index:02} rests beside the quiet river."),
@@ -193,7 +192,7 @@ fn seed(controller: &mut TranslationSessionController) {
     }
     controller.handle_from(
         AudioSource::System,
-        LiveTranslateServerEvent::SourceUtteranceDraft {
+        RealtimeServerEvent::SourceUtteranceDraft {
             utterance_id: DRAFT_ID,
             text: DRAFT_SOURCE.into(),
             language: Some("en".into()),

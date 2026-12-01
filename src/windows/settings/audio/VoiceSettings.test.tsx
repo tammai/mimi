@@ -27,11 +27,10 @@ beforeEach(async () => {
   state.session.status.kind = "idle";
   state.selectProfile.mockClear();
   state.settings = { ...state.settings, activeProfileId: "ready", targetLanguage: "zh", profiles: [
-    { id: "ready", name: "Ready service", provider: "alibabaCloud", credentialState: "present", alibabaRealtimeMode: "disabled" },
-    { id: "missing", name: "Missing credentials", provider: "alibabaCloud", credentialState: "missing", alibabaRealtimeMode: "disabled" },
-    { id: "unavailable", name: "Unavailable credentials", provider: "alibabaCloud", credentialState: "unavailable", alibabaRealtimeMode: "disabled" },
-    { id: "workspace", name: "Missing workspace", provider: "alibabaCloud", credentialState: "present", alibabaRealtimeMode: "liveTranslate", alibabaWorkspaceId: "" },
-    { id: "another", name: "Another ready service", provider: "alibabaCloud", credentialState: "present", alibabaRealtimeMode: "disabled" },
+    { id: "ready", name: "Ready service", provider: "googleGeminiLive", credentialState: "present" },
+    { id: "missing", name: "Missing credentials", provider: "googleGeminiLive", credentialState: "missing" },
+    { id: "unavailable", name: "Unavailable credentials", provider: "googleGeminiLive", credentialState: "unavailable" },
+    { id: "another", name: "Another ready service", provider: "googleGeminiLive", credentialState: "present" },
   ] };
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   await render();
@@ -43,10 +42,10 @@ function option(label: string) {
   return [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(node => node.querySelector(".mimi-select__label")?.textContent === label)!;
 }
 
-it.each(["Missing credentials", "Unavailable credentials", "Missing workspace"])("keeps %s visible without dispatching a switch", async label => {
+it.each(["Missing credentials", "Unavailable credentials"])("keeps %s visible without dispatching a switch", async label => {
   const choice = option(label);
   const reason = label === "Missing credentials" ? I18N.settings.credentialMissing
-    : label === "Unavailable credentials" ? I18N.settings.credentialUnavailable : I18N.settings.appleSpeechNeedsSetup;
+    : I18N.settings.credentialUnavailable;
   expect(choice.querySelector(".mimi-select__description")?.textContent).toContain(reason);
   await act(async () => choice.click());
   expect(state.selectProfile).not.toHaveBeenCalled();
@@ -92,7 +91,7 @@ it("skips unavailable profiles with the keyboard while leaving them visible", as
   expect(picker.textContent).toBe("Ready service");
 });
 
-it.each(["appleSpeech", "customDashScopeASR", "customOpenAIASR"] as const)(
+it.each(["appleSpeech", "customOpenAIASR"] as const)(
   "keeps %s recognition-only presets selectable without a translation key", async provider => {
     const profile = { id: "original", name: "Recognition only", provider, credentialState: "missing" as const,
       speechCredentialState: "present" as const, textCredentialState: "missing" as const,

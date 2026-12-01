@@ -11,16 +11,13 @@ import {
   isIndependentAsrProfile,
   supportsSpeechTranslationMode,
   textTranslationForProfile,
-  usesAlibabaRealtime,
   usesXaiAsr,
 } from "../../../lib/providers/providerCapabilities";
 import type {
-  AlibabaRealtimeMode,
   NetworkProxyConfig,
   ProfileLanguagePreset,
   ProfileOptionsDraft,
   ProviderCredentialsInput,
-  QwenMTModel,
   ServiceProfile,
   SettingsSnapshot,
   SourceLanguage,
@@ -30,17 +27,14 @@ import { InlineFeedback } from "../controls/SettingsPrimitives";
 import { SettingsHelp } from "../feedback/SettingsHelp";
 import { CustomSpeechCredentialEditor } from "./credentials/CustomSpeechCredentialEditor";
 import { ProviderCredentialEditor } from "./credentials/ProviderCredentialEditor";
-import { SpeechAndTextCredentialEditor } from "./credentials/SpeechAndTextCredentialEditor";
 import { CustomSpeechLanguageSettings } from "./languages/CustomSpeechLanguageSettings";
 import { ProfileLanguagePresetSettings } from "./languages/ProfileLanguagePresetSettings";
 import { ProfileLanguageSettings } from "./languages/ProfileLanguageSettings";
 import { NetworkProxySettings } from "./network/NetworkProxySettings";
 import { AutoSaveNameField } from "./profiles/AutoSaveNameField";
-import { profileDescription, profileTitle } from "./profiles/serviceProfilePresentation";
-import { AlibabaRealtimeSettings } from "./providers/alibaba/AlibabaRealtimeSettings";
+import { profileDescription } from "./profiles/serviceProfilePresentation";
 import { AppleSpeechSettings } from "./providers/apple/AppleSpeechSettings";
 import type { useAppleSpeechSupport } from "./providers/apple/useAppleSpeechSupport";
-import { QwenMTModelSettings } from "./providers/QwenMTModelSettings";
 import { SpeechTranslationModeSettings } from "./providers/SpeechTranslationModeSettings";
 import { XAISpeechSettings } from "./providers/XAISpeechSettings";
 import { ServiceEditorModule } from "./ServiceEditorModule";
@@ -73,8 +67,6 @@ interface ServiceProfileEditorProps {
   onRename: (profileId: string, name: string) => Promise<SettingsSnapshot>;
   onSaveTranslationName: (profile: ServiceProfile, route: TextTranslationNameDraft["route"], name: string) => Promise<SettingsSnapshot>;
   onSaveRecognitionName: (profileId: string, name: string) => Promise<SettingsSnapshot>;
-  onSaveAlibabaRealtime: (profileId: string, mode: AlibabaRealtimeMode, workspaceId: string, savedMessage: string) => Promise<void>;
-  onSaveQwenMtModel: (profileId: string, model: QwenMTModel) => Promise<void>;
   onSaveSpeechOptions: (profileId: string, options: ProfileOptionsDraft) => Promise<SettingsSnapshot>;
   onSaveCredential: (profileId: string, credentials: ProviderCredentialsInput) => Promise<SettingsSnapshot | null>;
   onRequestCredentialDelete: (profileId: string) => void;
@@ -121,8 +113,6 @@ export function ServiceProfileEditor({
   onRename,
   onSaveTranslationName,
   onSaveRecognitionName,
-  onSaveAlibabaRealtime,
-  onSaveQwenMtModel,
   onSaveSpeechOptions,
   onSaveCredential,
   onRequestCredentialDelete,
@@ -138,22 +128,18 @@ export function ServiceProfileEditor({
   onNativeTranslationPrepared,
   renderConnectionCheck,
 }: ServiceProfileEditorProps) {
-  const hasIndependentTextProxy =
-    !usesAlibabaRealtime(profile) &&
-    (isIndependentAsrProfile(profile) || ["alibabaCloud", "deepLX"].includes(profile.provider));
+  const hasIndependentTextProxy = isIndependentAsrProfile(profile);
   const hasRemoteTextProxy =
     hasIndependentTextProxy &&
     textTranslationForProfile(profile) !== "apple" &&
-    (!isIndependentAsrProfile(profile) || textTranslationForProfile(profile) !== "followService");
+    textTranslationForProfile(profile) !== "followService";
 
   const SelectedCredentialEditor =
     profile.provider === "appleSpeech"
       ? AppleSpeechSettings
       : isCustomSpeechProvider(profile.provider)
         ? CustomSpeechCredentialEditor
-        : ["alibabaCloud", "deepLX"].includes(profile.provider)
-          ? SpeechAndTextCredentialEditor
-          : ProviderCredentialEditor;
+        : ProviderCredentialEditor;
 
   const speechModeSettings =
     profile.provider === "xAIRealtime" ? (
@@ -185,11 +171,11 @@ export function ServiceProfileEditor({
           </button>
         )}
         <div className="service-detail__identity">
-          <ProviderIcon provider={profile.provider === "deepLX" ? "alibabaCloud" : profile.provider} />
+          <ProviderIcon provider={profile.provider} />
           <div className="service-detail__copy">
             <div className="service-detail__title">
               <div className="service-detail__name-help">
-                <h2 ref={profileDetailHeading} tabIndex={-1} key={profile.name}>{profileTitle(profile)}</h2>
+                <h2 ref={profileDetailHeading} tabIndex={-1} key={profile.name}>{profile.name}</h2>
                 <SettingsHelp text={profileDescription(profile)} label={I18N.settings.helpLabel} />
               </div>
               <div className="service-detail__status">
@@ -255,24 +241,6 @@ export function ServiceProfileEditor({
             />
           </div>
         </ServiceEditorModule>
-        {profile.provider === "alibabaCloud" && (
-          <ServiceEditorModule kind="models">
-            <AlibabaRealtimeSettings
-              key={`${profile.id}:${profile.alibabaRealtimeMode ?? "disabled"}:${profile.alibabaWorkspaceId ?? ""}`}
-              profile={profile}
-              disabled={mutationsDisabled}
-              onSave={(mode, workspaceId, savedMessage) =>
-                onSaveAlibabaRealtime(profile.id, mode, workspaceId, savedMessage)}
-            />
-            {!usesAlibabaRealtime(profile) && textTranslationForProfile(profile) === "followService" && (
-              <QwenMTModelSettings
-                profile={profile}
-                disabled={mutationsDisabled}
-                onSave={(model) => onSaveQwenMtModel(profile.id, model)}
-              />
-            )}
-          </ServiceEditorModule>
-        )}
         <div className="service-detail__connection service-editor-module service-editor-module--connection">
           <SelectedCredentialEditor
             support={apple.support}
@@ -299,7 +267,7 @@ export function ServiceProfileEditor({
             connectionCheck={(draft: ProviderCredentialsInput | null | undefined, sourceLanguage?: SourceLanguage) =>
               renderConnectionCheck(
                 profile,
-                usesXaiAsr(profile) || isIndependentAsrProfile(profile) || ["alibabaCloud", "deepLX"].includes(profile.provider)
+                usesXaiAsr(profile) || isIndependentAsrProfile(profile)
                   ? "speech"
                   : undefined,
                 draft,

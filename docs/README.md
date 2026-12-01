@@ -1,23 +1,22 @@
-# Mimi 文档 / Documentation
+# Tài liệu Mimi / Documentation
 
-[返回首页](../README.md) · [English home](../README_EN.md)
+[Trang chủ](../README.md) · [English home](../README_EN.md)
 
-## 你想做什么？ / What do you need?
+## Bạn cần gì? / What do you need?
 
-| 目的 / Task | 指南 / Guide |
+| Mục đích / Task | Hướng dẫn / Guide |
 | --- | --- |
-| 安装、权限、字幕显示与保存 / Install, permissions, subtitles, saving | [使用指南](usage.zh-CN.md) · [Usage](usage.md) |
-| 选服务、获取 Key、填写配置 / Choose and configure a service | [服务配置](provider-setup.zh-CN.md#choose) · [Service setup](provider-setup.md#choose) |
-| 在手机上使用 / Use Mimi on a phone | [安卓安装与使用](../android/README.zh-CN.md#start) · [Android setup](../android/README.md#start) |
-| 配好后仍没有字幕 / Troubleshoot missing subtitles | [排查服务问题](provider-setup.zh-CN.md#troubleshooting) · [Troubleshooting](provider-setup.md#troubleshooting) |
+| Cài đặt, quyền, hiển thị và lưu phụ đề / Install, permissions, subtitles, saving | [Hướng dẫn sử dụng](usage.vi.md) · [Usage](usage.md) |
+| Chọn và cấu hình dịch vụ / Choose and configure a service | [Service setup](provider-setup.md#choose) |
+| Đã cấu hình nhưng không có phụ đề / Troubleshoot missing subtitles | [Troubleshooting](provider-setup.md#troubleshooting) |
 
-使用指南其他语言 / More usage languages: [繁體中文](usage.zh-TW.md) · [日本語](usage.ja.md) · [ภาษาไทย](usage.th.md) · [한국어](usage.ko.md) · [Français](usage.fr.md) · [Deutsch](usage.de.md) · [Русский](usage.ru.md)
+Hướng dẫn sử dụng bằng ngôn ngữ khác / More usage languages: [日本語](usage.ja.md) · [ภาษาไทย](usage.th.md) · [한국어](usage.ko.md) · [Français](usage.fr.md) · [Deutsch](usage.de.md) · [Русский](usage.ru.md)
 
-服务配置和安卓上手指南均提供中、英文；安卓开发说明见英文文档。 / Service setup and Android getting started are available in Chinese and English; Android development notes are in English.
+Hướng dẫn cấu hình dịch vụ hiện chỉ có tiếng Anh. / Service setup is available in English.
 
-## 更新记录 / Release notes
+## Ghi chú phát hành / Release notes
 
-[全部已发布版本 / Published releases](https://github.com/yuxino/mimi/releases)
+[Tất cả bản phát hành / Published releases](https://github.com/yuxino/mimi/releases)
 
 ## Development
 

@@ -37,7 +37,7 @@ export default function App({ settingsView: PreloadedSettingsView }: { settingsV
   const init = useStore((state) => state.init);
 
   useLayoutEffect(() => {
-    document.documentElement.lang = uiLanguage === "zh" ? "zh-CN" : uiLanguage;
+    document.documentElement.lang = uiLanguage;
   }, [uiLanguage]);
 
   useEffect(() => {
