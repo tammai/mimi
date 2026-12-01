@@ -10,7 +10,7 @@ queues, reconnect policy, health timing and the session controller. The desktop
 consumes its current complete pair and replaceable realtime projection.
 `shared/translation-contracts.json` and `shared/realtime-display-contracts.json`
 provide common synthetic wire and display cases. Native capture, credentials,
-trust/proxy, lifecycle and UI stay in `src-tauri` adapters and need their own
+lifecycle and UI stay in `src-tauri` adapters and need their own
 macOS, Windows and Linux evidence.
 
 Run `python3 -B scripts/shared/check-shared-runtime.py` to check repository path
@@ -24,7 +24,7 @@ Desktop exposes xAI streaming ASR through its existing independent
 text-service editor. New xAI profiles select ASR and Grok text translation;
 profiles saved without a mode retain Grok Voice. ASR can use other supported text
 services, and Grok is available to other supported independent recognizers.
-Each stage stores its own key and has a separate proxy snapshot and check.
+Each stage stores its own key and has a separate check.
 The same existing xAI key may be entered in both fields. Old STT profiles receive
 one verified same-profile migration; later deletion never borrows the speech key.
 Original-only captions skip text credentials and requests. Grok Voice retains its
@@ -35,8 +35,8 @@ integrated route and hides, without deleting, the independent selection.
 Desktop offers simultaneous translation and ASR + MT for OpenAI, Gemini
 and Azure OpenAI. New profiles and profiles without `speechTranslationMode`
 default to simultaneous translation. Mode changes require a stopped session.
-Switching hides, without deleting, the saved independent text destination, its
-credentials and proxy. Simultaneous sessions never use that hidden destination.
+Switching hides, without deleting, the saved independent text destination and its
+credentials. Simultaneous sessions never use that hidden destination.
 
 ASR + MT uses the existing shared recognition/MT pipeline and independent text
 editor. OpenAI uses dedicated realtime transcription; Azure uses the configured

@@ -5,7 +5,6 @@ use super::custom_speech_client::{CustomSpeechClient, CustomSpeechClientError};
 use super::gemini_transcribe_client::{GeminiTranscribeClient, GeminiTranscribeClientError};
 use super::xai_stt_client::{XaiSttClient, XaiSttClientError};
 use crate::clients::transport::provider_events::ProviderEventSender;
-use crate::clients::transport::provider_network::{ProviderNetwork, ProviderNetworkError};
 use crate::core::audio::pending_pcm::PendingPcmGate;
 use crate::core::models::SourceLanguage;
 use crate::core::services::provider::ProviderKind;
@@ -100,15 +99,6 @@ pub enum RecognitionClient {
 }
 
 impl RecognitionClient {
-    pub(crate) fn network_endpoint(&self) -> Option<url::Url> {
-        match self {
-            Self::Apple(_) => None,
-            Self::OpenAI(client) => Some(client.network_endpoint()),
-            Self::Xai(client) => Some(client.network_endpoint()),
-            Self::Gemini(client) => Some(client.network_endpoint()),
-        }
-    }
-
     pub fn standalone(
         configuration: &crate::core::services::configuration::LiveTranslationConfiguration,
     ) -> Result<Self, RecognitionClientError> {
@@ -177,15 +167,6 @@ impl RecognitionClient {
 
     pub fn xai(api_key: &str, source: SourceLanguage) -> Result<Self, RecognitionClientError> {
         Ok(Self::Xai(XaiSttClient::new(api_key, source)?))
-    }
-
-    pub fn set_network(&mut self, network: ProviderNetwork) -> Result<(), ProviderNetworkError> {
-        match self {
-            Self::Apple(_) => Ok(()),
-            Self::OpenAI(client) => client.set_network(network),
-            Self::Xai(client) => client.set_network(network),
-            Self::Gemini(client) => client.set_network(network),
-        }
     }
 
     pub fn set_audio_pending_gate(&self, gate: PendingPcmGate) {

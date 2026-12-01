@@ -56,13 +56,12 @@ Rules:
   `CARGO_HOME="${CARGO_HOME:-$PWD/.cargo-home}"` before `cargo test` or Clippy.
   A bare Cargo invocation can switch registry source paths and rebuild otherwise
   reusable dependencies. Keep the existing cache rather than clearing it.
-- `./scripts/package-app.sh` creates a local QA package without updater
-  artifacts, using the `local-package` profile with ThinLTO and parallel code
+- `./scripts/package-app.sh` creates a local QA package using the
+  `local-package` profile with ThinLTO and parallel code
   generation. Public builds retain the size-focused `release` profile. Set
   `CARGO_TARGET_DIR` to choose the QA output root.
   `./scripts/macos/prepare-macos-release.sh` creates public artifacts on
-  the signing Mac with the pinned certificate. CI adds the existing updater
-  signature after verifying the app. The
+  the signing Mac with the pinned certificate. The
   code-signing private key stays in that Mac's Keychain; CI verifies the
   prepared draft assets. See [release signing](macos-release-signing.md).
 - When preparing a release while the maintainer is using the Mac, run
@@ -148,12 +147,8 @@ Do not rebuild the global database or delete notification history, preferences,
 credentials, signing identities or capture grants. Cleaning registration does
 not prove macOS has forgotten past Rosetta use or that a warning cannot recur.
 
-Mimi's updater migrates a confirmed Rosetta process to `darwin-aarch64`, including
-an equal-version native replacement, and rejects older versions. Native ARM,
-real Intel and unsuccessful detection retain Tauri's normal update policy.
-This selection changes neither the updater signature requirement nor installation
-and restart consent. An already-shipped Intel build needs a release containing
-this policy or a manual installation of the existing Apple silicon DMG first.
+Mimi has no in-app updater. Move an Intel copy on Apple silicon to the native
+build by installing the Apple silicon DMG manually.
 
 ## Apple Speech build and resource boundaries
 
@@ -426,7 +421,7 @@ page must include a review of other instances of the same pattern.
 - The #132 screenshot review also missed a lone shield below the configuration
   list. It was storage help, but its detached position gave no clue what it
   described. Attach it to the configuration count, and inspect diagnostics,
-  profile headings, credential toolbars, proxy rows and confirmation previews
+  profile headings, credential toolbars and confirmation previews
   for the same pattern. Help needs a visible context, not its own empty row.
 - The same review missed the saved-key eye below the translation field. Its
   action text existed only for screen readers, so DOM text tests passed while
@@ -599,15 +594,13 @@ guard must wait for concrete owners rather than its own global counter.
   or offline replay results distinct from live provider acceptance. Repeated
   frontend Retry cannot cancel an unfinished native authorization read.
 
-## Local network regression fixtures
+## Direct provider connections
 
-When many localhost HTTP/WebSocket fixtures fail through the system proxy while
-an explicit Direct fixture passes, compare the same test with a command-scoped
-`NO_PROXY=127.0.0.1,localhost,::1`. The macOS system matcher can omit the OS proxy
-exclusion list, so an existing loopback exclusion alone does not prove direct
-routing. This A/B check reproduced a setup `TransportFailure` and restored the
-same fixture immediately. Keep the bypass limited to that local test command;
-do not change system proxy settings or apply it to real-provider acceptance.
+Provider HTTP and WebSocket connections always go direct to the provider host
+(`shared/mimi-runtime/src/clients/transport/provider_network.rs`). Mimi has no
+proxy setting and ignores system and `HTTP(S)_PROXY`/`ALL_PROXY` proxies, so
+loopback fixtures need no `NO_PROXY` bypass. Keep every HTTP client on
+`http_client_builder()` so redirects cannot forward credentials to another host.
 
 ## Before handing off
 
@@ -662,7 +655,7 @@ artifacts, and signing material.
   reveal boundary.
 - macOS WebKit mouse activation may blur an input with no related target before
   an inline button gets focus. Replacing that input with a textarea can therefore
-  trigger proxy auto-save/validation during expansion. Preserve focus through
+  trigger field auto-save/validation during expansion. Preserve focus through
   the shared expansion action and verify a dirty draft by real mouse activation;
   a DOM test that focuses the button first does not reproduce this path.
 - Set UI-test and automatic-start flags explicitly on every canonical dev launch.

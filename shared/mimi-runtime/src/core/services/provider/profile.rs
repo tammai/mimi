@@ -7,7 +7,6 @@ use super::{
     DEFAULT_PROFILE_ID, DEFAULT_XAI_TEXT_MODEL,
 };
 use crate::core::models::{SourceLanguage, TargetLanguage, TranslationMode};
-use crate::core::services::network_proxy::{ProxyConfig, ProxyConfigError};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use thiserror::Error;
@@ -45,8 +44,6 @@ pub enum ServiceProfileError {
     UnsupportedXAISpeech,
     #[error("Enter a valid xAI text model name (up to 256 bytes).")]
     InvalidXAITextModel,
-    #[error("{0}")]
-    NetworkProxy(#[from] ProxyConfigError),
     #[error("The selected speech service does not support separate text translation.")]
     UnsupportedTextTranslation,
     #[error("The service profile ID is invalid.")]
@@ -122,11 +119,6 @@ pub struct ServiceProfile {
     /// Independent routes retain their own non-secret names across switches.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub text_translation_names: BTreeMap<TextTranslation, String>,
-    /// Absent fields inherit the pre-existing global route.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub speech_network_proxy: Option<ProxyConfig>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text_network_proxy: Option<ProxyConfig>,
 }
 
 impl ServiceProfile {
@@ -172,8 +164,6 @@ impl ServiceProfile {
             text_translation: (provider == ProviderKind::XAIRealtime)
                 .then_some(TextTranslation::XAI),
             text_translation_names: BTreeMap::new(),
-            speech_network_proxy: None,
-            text_network_proxy: None,
         })
     }
 
@@ -206,16 +196,6 @@ impl ServiceProfile {
         for (&route, name) in &self.text_translation_names {
             profile.set_text_translation_name(route, name)?;
         }
-        profile.speech_network_proxy = self
-            .speech_network_proxy
-            .as_ref()
-            .map(ProxyConfig::validate)
-            .transpose()?;
-        profile.text_network_proxy = self
-            .text_network_proxy
-            .as_ref()
-            .map(ProxyConfig::validate)
-            .transpose()?;
         Ok(profile)
     }
 

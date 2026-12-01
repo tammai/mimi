@@ -26,7 +26,7 @@ explanation of the observed upstream response.
 Stop passing automatically collected session history as translation examples
 in both live preview and final requests. Remove that extra retained text from
 HQ. The protocol encoder's support for explicitly supplied translation memory
-stays intact, as do prompts, terms, model, proxy routing, pacing, bounded retry
+stays intact, as do prompts, terms, model, pacing, bounded retry
 and durable FIFO behavior. No hidden fallback or new provider request is added.
 
 ## Verification and remaining boundaries

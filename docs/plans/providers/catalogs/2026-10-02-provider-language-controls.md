@@ -4,8 +4,7 @@
 
 This phase follows the subtitle read-position acceptance merged in PR #97.
 Language choices now live inside the active service detail, alongside its name,
-credentials, and text-translation route. Global proxy settings appear below the
-service section with an explicit all-services scope. Large language catalogs
+credentials, and text-translation route. Large language catalogs
 use a searchable picker; small catalogs remain direct buttons. The previous
 read-only list of additional languages is removed.
 

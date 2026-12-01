@@ -248,8 +248,7 @@ fn speech_draft_reuses_saved_key_and_checks_new_profile_without_persistence() {
 }
 
 #[test]
-fn profile_metadata_patches_preserve_independent_names_and_proxies() {
-    use crate::core::services::network_proxy::ProxyMode;
+fn profile_metadata_patches_preserve_independent_names() {
     let directory = tempfile::tempdir().unwrap();
     let fake = FakeSecretStore::default();
     let store = SettingsStore::at_path(directory.path().into(), Box::new(fake.clone()));
@@ -259,16 +258,10 @@ fn profile_metadata_patches_preserve_independent_names_and_proxies() {
     store
         .update_profile(&profile.id, &format!("  {configuration_name}  "))
         .unwrap();
-    let text_proxy = ProxyConfig {
-        mode: ProxyMode::Direct,
-        url: None,
-    };
     store
         .update_profile_options(
             &profile.id,
             None,
-            None,
-            Some(text_proxy.clone()),
             Some(TextTranslationName {
                 route: TextTranslation::OpenAICompatible,
                 name: format!("  {translator_name}  "),
@@ -278,28 +271,14 @@ fn profile_metadata_patches_preserve_independent_names_and_proxies() {
             None,
         )
         .unwrap();
-    // An independently saved alias or proxy must not replay a name copied
-    // from an older snapshot. Renaming in turn preserves those fields.
+    // An independently saved alias must not replay a name copied from an
+    // older snapshot. Renaming in turn preserves the alias.
     assert_eq!(store.profile(&profile.id).unwrap().name, configuration_name);
     let renamed = format!("{configuration_name} 2");
     store.update_profile(&profile.id, &renamed).unwrap();
-    store
-        .update_profile_options(
-            &profile.id,
-            None,
-            Some(ProxyConfig::default()),
-            None,
-            None,
-            None,
-            None,
-            None,
-        )
-        .unwrap();
     let reloaded = SettingsStore::at_path(directory.path().into(), Box::new(fake.clone()));
     let saved = reloaded.profile(&profile.id).unwrap();
     assert_eq!(saved.name, renamed);
-    assert_eq!(saved.text_network_proxy, Some(text_proxy));
-    assert_eq!(saved.speech_network_proxy, Some(ProxyConfig::default()));
     assert_eq!(
         saved.text_translation_names[&TextTranslation::OpenAICompatible],
         translator_name
@@ -322,8 +301,6 @@ fn profile_name_patches_enforce_unicode_bounds_without_losing_saved_metadata() {
         .update_profile_options(
             &profile.id,
             Some(&name),
-            None,
-            None,
             Some(TextTranslationName {
                 route: TextTranslation::OpenAICompatible,
                 name: name.clone(),
@@ -341,8 +318,6 @@ fn profile_name_patches_enforce_unicode_bounds_without_losing_saved_metadata() {
     assert!(store
         .update_profile_options(
             &profile.id,
-            None,
-            None,
             None,
             Some(TextTranslationName {
                 route: TextTranslation::OpenAICompatible,
@@ -743,8 +718,6 @@ fn speech_name_patches_persist_independently_without_credential_access() {
             .update_profile_options(
                 &profile.id,
                 None,
-                Some(ProxyConfig::default()),
-                None,
                 Some(TextTranslationName {
                     route: TextTranslation::OpenAICompatible,
                     name: "Independent translator".into(),
@@ -762,8 +735,6 @@ fn speech_name_patches_persist_independently_without_credential_access() {
                 &profile.id,
                 None,
                 None,
-                None,
-                None,
                 Some("  Whisper · 本地  "),
                 None,
                 None,
@@ -774,7 +745,6 @@ fn speech_name_patches_persist_independently_without_credential_access() {
             named.speech_recognition_name.as_deref(),
             Some("Whisper · 本地")
         );
-        assert_eq!(named.speech_network_proxy, Some(ProxyConfig::default()));
         assert_eq!(
             named.text_translation_names[&TextTranslation::OpenAICompatible],
             "Independent translator"
@@ -784,12 +754,11 @@ fn speech_name_patches_persist_independently_without_credential_access() {
         let reloaded = SettingsStore::at_path(directory.path().into(), Box::new(fake.clone()));
         assert_eq!(reloaded.profile(&profile.id).unwrap(), named);
         let cleared = reloaded
-            .update_profile_options(&profile.id, None, None, None, None, Some("  "), None, None)
+            .update_profile_options(&profile.id, None, None, Some("  "), None, None)
             .unwrap();
         assert!(cleared.speech_recognition_name.is_none());
         assert_eq!(cleared.name, named.name);
         assert_eq!(cleared.text_translation_names, named.text_translation_names);
-        assert_eq!(cleared.speech_network_proxy, named.speech_network_proxy);
         let reopened = SettingsStore::at_path(directory.path().into(), Box::new(fake.clone()));
         assert_eq!(reopened.profile(&profile.id).unwrap(), cleared);
         let secrets = fake.state.lock().unwrap();
@@ -805,16 +774,7 @@ fn speech_name_updates_validate_and_roll_back_failed_writes() {
     let mut store = SettingsStore::at_path(directory.path().into(), Box::new(fake.clone()));
     let built_in = store.active_profile().unwrap();
     assert!(store
-        .update_profile_options(
-            &built_in.id,
-            None,
-            None,
-            None,
-            None,
-            Some("Unsupported"),
-            None,
-            None
-        )
+        .update_profile_options(&built_in.id, None, None, Some("Unsupported"), None, None,)
         .is_err());
     assert_eq!(store.active_profile().unwrap(), built_in);
     let profile = store
@@ -830,8 +790,6 @@ fn speech_name_updates_validate_and_roll_back_failed_writes() {
                 &profile.id,
                 Some("Unpersisted configuration"),
                 None,
-                None,
-                None,
                 Some(&invalid),
                 None,
                 None,
@@ -844,8 +802,6 @@ fn speech_name_updates_validate_and_roll_back_failed_writes() {
     assert!(store
         .update_profile_options(
             &profile.id,
-            None,
-            None,
             None,
             None,
             Some("Unpersisted recognition"),
@@ -871,8 +827,6 @@ fn translation_names_persist_independently_without_credential_access() {
         store
             .update_profile_options(
                 &profile.id,
-                None,
-                None,
                 None,
                 Some(TextTranslationName {
                     route,
@@ -906,8 +860,6 @@ fn translation_names_persist_independently_without_credential_access() {
     reloaded
         .update_profile_options(
             &profile.id,
-            None,
-            None,
             None,
             Some(TextTranslationName {
                 route: TextTranslation::OpenAICompatible,
@@ -944,8 +896,6 @@ fn translation_name_updates_reject_invalid_values_and_roll_back_failed_writes() 
             .update_profile_options(
                 &profile.id,
                 Some("Unpersisted profile name"),
-                None,
-                None,
                 Some(TextTranslationName { route, name }),
                 None,
                 None,
@@ -959,8 +909,6 @@ fn translation_name_updates_reject_invalid_values_and_roll_back_failed_writes() 
     assert!(store
         .update_profile_options(
             &profile.id,
-            None,
-            None,
             None,
             Some(TextTranslationName {
                 route: TextTranslation::OpenAICompatible,
@@ -1010,8 +958,6 @@ fn translation_names_survive_route_saves_without_changing_saved_secrets() {
         let named = store
             .update_profile_options(
                 &profile.id,
-                None,
-                None,
                 None,
                 Some(TextTranslationName {
                     route: TextTranslation::OpenAICompatible,

@@ -71,7 +71,6 @@ it.each(["vi", "en", "ja", "de", "fr", "ko", "th", "ru"] as const)("keeps diagno
   expect(host.querySelector("#subtitle-settings .source-language-grid")).toBeNull();
   expect(host.querySelector("#subtitle-settings [aria-label=\"" + I18N.settings.translateTo + "\"]")).toBeNull();
   expect(host.querySelector("#translation-languages")).toBeNull();
-  expect(host.querySelector("#service-profiles-panel #network-proxy")).toBeNull();
   expect(host.querySelector(".settings-sidebar .settings-support-diagnostics")).toBeNull();
   expect(host.querySelector(".settings-sidebar #settings-category-diagnostics")).toBeNull();
   expect(host.querySelector("#advanced-settings h2")?.textContent).toBe(I18N.settings.advancedTitle);
@@ -142,27 +141,6 @@ it("keeps language choices available for active and paused sessions but blocks c
     await act(() => target.click());
     expect(document.querySelector('[role="listbox"]')).toBeNull();
   }
-});
-
-it("places independent proxy controls inside a service profile and blocks changes while subtitles are paused", async () => {
-  useStore.setState({ settings: { ...useStore.getState().settings, profiles: useStore.getState().settings.profiles.map(profile => ({
-    ...profile, provider: "customOpenAIASR", textTranslation: "openAICompatible", speechCredentialState: "present", textCredentialState: "present",
-  })) } });
-  await mount(); await select("service");
-  expect(host.querySelector("#application-settings-panel #network-proxy")).toBeNull();
-  await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
-  expect(host.querySelector("#service-profiles-panel .service-proxies")?.textContent).toContain(I18N.settings.networkProxySpeechScope);
-  expect(host.querySelectorAll('.service-proxies [role="combobox"]')).toHaveLength(2);
-  const selector = host.querySelector<HTMLButtonElement>('.service-proxies [role="combobox"]')!;
-  expect(selector.disabled).toBe(false);
-  await act(() => selector.click());
-  await act(async () => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(node => node.textContent === I18N.settings.networkProxyDirect)!.click());
-  expect(saveSettings).not.toHaveBeenCalled();
-  expect(useStore.getState().settings.profiles[0]!.speechNetworkProxy).toEqual({ mode: "direct", url: null });
-  expect(useStore.getState().settings.profiles[0]!.textNetworkProxy).toBeUndefined();
-  await act(() => useStore.setState({ session: { ...initial.session, status: { kind: "listening" }, isActive: false, isPaused: true } }));
-  expect(selector.disabled).toBe(true);
-  expect(host.querySelector(".service-proxies")?.textContent).toContain(I18N.settings.networkProxyLocked);
 });
 
 it("clears a saved-value reveal when leaving services while preserving the unsaved replacement draft", async () => {

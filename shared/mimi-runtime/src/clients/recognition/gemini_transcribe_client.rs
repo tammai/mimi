@@ -1,7 +1,6 @@
 //! Dedicated Gemini Live transcription with bounded, independent MT events.
 
 use crate::clients::transport::provider_events::ProviderEventSender;
-use crate::clients::transport::provider_network::{ProviderNetwork, ProviderNetworkError};
 use crate::core::audio::pending_pcm::PendingPcmGate;
 use crate::core::models::SourceLanguage;
 use crate::core::protocols::realtime::server_event::RealtimeServerEvent;
@@ -91,7 +90,6 @@ pub struct GeminiTranscribeClient {
     endpoint: url::Url,
     api_key: String,
     source: SourceLanguage,
-    network: ProviderNetwork,
     inner: Arc<Inner>,
 }
 
@@ -148,7 +146,6 @@ impl GeminiTranscribeClient {
             endpoint,
             api_key: api_key.to_owned(),
             source,
-            network: ProviderNetwork::default(),
             inner: Arc::new(Inner {
                 lifecycle: Mutex::new(()),
                 audio_operation: Mutex::new(()),
@@ -181,13 +178,6 @@ impl GeminiTranscribeClient {
         self.endpoint.set_port(Some(address.port())).unwrap();
     }
 
-    pub(crate) fn network_endpoint(&self) -> url::Url {
-        self.endpoint.clone()
-    }
-    pub fn set_network(&mut self, network: ProviderNetwork) -> Result<(), ProviderNetworkError> {
-        self.network = network;
-        Ok(())
-    }
     pub fn set_audio_pending_gate(&self, _gate: PendingPcmGate) {}
     pub async fn set_event_sender(&self, events: ProviderEventSender) {
         self.inner.content.lock().unwrap().revision = events.content_revision();
@@ -247,7 +237,6 @@ impl GeminiTranscribeClient {
             Duration::from_secs(15),
             crate::clients::transport::provider_network::websocket_with_message_limit(
                 request,
-                &self.network,
                 gemini_transcribe::MAX_MESSAGE_BYTES,
             ),
         )

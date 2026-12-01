@@ -24,8 +24,7 @@ pub enum SettingsNavigationTarget {
     ActiveProfile,
 }
 
-/// Lets the frontend select a deterministic updater adapter during native UI
-/// tests. The production updater never receives this flag or fixture data.
+/// Lets the frontend skip provider-network checks during native UI tests.
 #[tauri::command]
 pub fn app_is_ui_test() -> bool {
     std::env::var("MIMI_UI_TEST").as_deref() == Ok("1")
@@ -60,29 +59,6 @@ fn write_ui_test_frontend_ready(
         std::fs::write(directory.join(label), b"ready\n")?;
     }
     Ok(())
-}
-
-/// The Windows ZIP carries this marker beside the executable. It identifies
-/// an extract-and-run copy before Settings can offer an NSIS update.
-#[tauri::command]
-pub fn app_is_portable() -> bool {
-    #[cfg(target_os = "windows")]
-    {
-        std::env::current_exe()
-            .ok()
-            .and_then(|exe| exe.parent().map(|dir| dir.join("mimi.portable")))
-            .is_some_and(|marker| marker.is_file())
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        false
-    }
-}
-
-/// Tauri can replace an AppImage, but cannot update a package-manager install.
-#[tauri::command]
-pub fn app_is_linux_package() -> bool {
-    cfg!(target_os = "linux") && std::env::var_os("APPIMAGE").is_none_or(|path| path.is_empty())
 }
 
 fn emit_settings_navigation(app: &AppHandle, target: SettingsNavigationTarget) {

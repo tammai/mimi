@@ -1,7 +1,6 @@
 //! xAI streaming recognition, independent of its conversational Voice API.
 
 use crate::clients::transport::provider_events::ProviderEventSender;
-use crate::clients::transport::provider_network::{ProviderNetwork, ProviderNetworkError};
 use crate::core::audio::pending_pcm::PendingPcmGate;
 use crate::core::models::SourceLanguage;
 use crate::core::protocols::realtime::server_event::RealtimeServerEvent;
@@ -84,7 +83,6 @@ pub struct XaiSttClient {
     endpoint: url::Url,
     api_key: String,
     source: SourceLanguage,
-    network: ProviderNetwork,
     inner: Arc<Inner>,
 }
 
@@ -136,7 +134,6 @@ impl XaiSttClient {
             endpoint,
             api_key: api_key.to_owned(),
             source,
-            network: ProviderNetwork::default(),
             inner: Arc::new(Inner {
                 lifecycle: Mutex::new(()),
                 audio_operation: Mutex::new(()),
@@ -168,13 +165,6 @@ impl XaiSttClient {
         self.endpoint.set_port(Some(address.port())).unwrap();
     }
 
-    pub(crate) fn network_endpoint(&self) -> url::Url {
-        self.endpoint.clone()
-    }
-    pub fn set_network(&mut self, network: ProviderNetwork) -> Result<(), ProviderNetworkError> {
-        self.network = network;
-        Ok(())
-    }
     pub fn set_audio_pending_gate(&self, _gate: PendingPcmGate) {}
     pub async fn set_event_sender(&self, events: ProviderEventSender) {
         self.inner.content.lock().unwrap().revision = events.content_revision();
@@ -225,7 +215,6 @@ impl XaiSttClient {
             Duration::from_secs(15),
             crate::clients::transport::provider_network::websocket_with_message_limit(
                 request,
-                &self.network,
                 xai_stt::MAX_MESSAGE_BYTES,
             ),
         )
@@ -579,7 +568,6 @@ mod tests {
     use crate::clients::transport::provider_events::{
         provider_event_channel, ProviderEventReceiver,
     };
-    use crate::core::services::network_proxy::{ProxyConfig, ProxyMode};
     use serde_json::{json, Value};
     use tokio::net::TcpListener;
     use tokio::sync::oneshot;
@@ -596,15 +584,6 @@ mod tests {
             .set_port(Some(listener.local_addr().unwrap().port()))
             .unwrap();
         client.endpoint = endpoint;
-        client
-            .set_network(
-                ProviderNetwork::resolve(&ProxyConfig {
-                    mode: ProxyMode::Direct,
-                    url: None,
-                })
-                .unwrap(),
-            )
-            .unwrap();
         let (events, receiver) = provider_event_channel();
         client.set_event_sender(events).await;
         (client, receiver, listener)

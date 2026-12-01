@@ -15,7 +15,7 @@ Verify saved/missing profiles, legacy routes, keyboard selection, draft clearing
 
 ## UI revision
 
-Keep secondary descriptions out of the page's small-print rows. Page headers and shared settings rows combine their secondary description and hint into one compact hover/focus help control. Service type requirements, inactive-profile language guidance, storage notes, and proxy scope/limitations use the same controls. Provider choices use one name and logo; custom recognition choices appear last, with protocol details in help. Errors, confirmation messages, and explicit check outcomes use normal body text.
+Keep secondary descriptions out of the page's small-print rows. Page headers and shared settings rows combine their secondary description and hint into one compact hover/focus help control. Service type requirements, inactive-profile language guidance, and storage notes use the same controls. Provider choices use one name and logo; custom recognition choices appear last, with protocol details in help. Errors, confirmation messages, and explicit check outcomes use normal body text.
 
 Settings has no header session switch or session-status row; session controls remain in the tray. Desktop-managed Linux shortcut commands remain available from General in a normal dialog with the three exact read-only commands. Adding a service first previews its identity in a standard modal and only creates a profile after explicit confirmation. Cancellation leaves the catalog unchanged. Profile, credential, and saved-history deletion use the same modal with a red confirmation action, keyboard focus containment, Escape cancellation, and focus restoration.
 

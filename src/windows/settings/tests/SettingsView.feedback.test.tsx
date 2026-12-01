@@ -7,7 +7,7 @@ import { useStore } from "../../../lib/store";
 import { SettingsView } from "../SettingsView";
 
 vi.mock("../services/ServiceProfiles", () => ({ ServiceProfiles: () => null }));
-vi.mock("../updates/SoftwareUpdate", () => ({ SoftwareUpdate: () => null }));
+vi.mock("../releases/AppReleases", () => ({ AppReleases: () => null }));
 vi.mock("../history/SessionExport", () => ({ SessionExport: () => null }));
 vi.mock("../support/SupportDiagnostics", () => ({ SupportDiagnostics: () => null }));
 const initial = useStore.getState();

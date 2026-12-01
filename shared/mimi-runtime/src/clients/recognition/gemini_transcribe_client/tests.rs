@@ -1,6 +1,5 @@
 use super::*;
 use crate::clients::transport::provider_events::{provider_event_channel, ProviderEventReceiver};
-use crate::core::services::network_proxy::{ProxyConfig, ProxyMode};
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
@@ -12,15 +11,6 @@ async fn fixture() -> (GeminiTranscribeClient, ProviderEventReceiver, TcpListene
     let mut client =
         GeminiTranscribeClient::new("synthetic-speech-key", SourceLanguage::English).unwrap();
     client.set_loopback_for_test(listener.local_addr().unwrap());
-    client
-        .set_network(
-            ProviderNetwork::resolve(&ProxyConfig {
-                mode: ProxyMode::Direct,
-                url: None,
-            })
-            .unwrap(),
-        )
-        .unwrap();
     let (events, receiver) = provider_event_channel();
     client.set_event_sender(events).await;
     (client, receiver, listener)

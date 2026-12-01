@@ -29,10 +29,10 @@ describe("in-place language changes", () => {
     setStoredUiLanguage("en");
     const listener = vi.fn();
     const unsubscribe = subscribeUiLanguage(listener);
-    const english = I18N.settings.installUpdate;
+    const english = I18N.settings.softwareUpdate;
     setStoredUiLanguage("vi");
     expect(effectiveUiLanguage()).toBe("vi");
-    expect(I18N.settings.installUpdate).not.toBe(english);
+    expect(I18N.settings.softwareUpdate).not.toBe(english);
     expect(SOURCE_LANGUAGE_DISPLAY_NAMES.en).toBe("Tiếng Anh");
     expect(SUBTITLE_DISPLAY_OPTIONS[0].label).toBe(I18N.settings.displayTranslation);
     expect(TARGET_LANGUAGE_DISPLAY_NAMES.zh).toBe("Tiếng Trung (giản thể)");

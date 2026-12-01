@@ -21,7 +21,7 @@ pub struct SupportIssue {
 pub fn issue_link(facts: DiagnosticFacts) -> SupportIssue {
     let report = render(facts);
     let body = format!("## What happened?\nPlease describe what you expected and what happened. Review this public report before submitting.\n\n## Safe diagnostics\n```json\n{report}\n```\n\nRefs #74, #75\n");
-    let mut url = url::Url::parse("https://github.com/yuxino/mimi/issues/new").unwrap();
+    let mut url = url::Url::parse("https://github.com/tammai/mimi/issues/new").unwrap();
     url.query_pairs_mut()
         .append_pair("title", "Mimi troubleshooting report")
         .append_pair("body", &body);

@@ -102,127 +102,6 @@ fn pre_catalog_preferences_start_with_an_empty_catalog() {
 }
 
 #[test]
-fn profile_stage_proxies_persist_and_legacy_routes_remain_isolated() {
-    use crate::core::services::network_proxy::ProxyMode;
-    let directory = tempfile::tempdir().unwrap();
-    let fake = FakeSecretStore::default();
-    let mut store = SettingsStore::at_path(directory.path().into(), Box::new(fake.clone()));
-    let profile = select_expanded_language_profile(&store);
-    let inherited = ProxyConfig {
-        mode: ProxyMode::Custom,
-        url: Some("http://127.0.0.1:7890/".into()),
-    };
-    store
-        .save_preferences_for_active_profile(|prefs| prefs.network_proxy = inherited.clone())
-        .unwrap();
-    let previous = store.configuration().unwrap();
-    let text = ProxyConfig {
-        mode: ProxyMode::Direct,
-        url: None,
-    };
-    store
-        .update_profile_options(
-            &profile.id,
-            None,
-            None,
-            Some(text.clone()),
-            None,
-            None,
-            None,
-            None,
-        )
-        .unwrap();
-    let updated = store.active_profile().unwrap();
-    assert_eq!(updated.speech_network_proxy, None);
-    assert_eq!(store.configuration().unwrap().network_proxy, inherited);
-    assert_eq!(store.configuration().unwrap().text_network_proxy, text);
-    assert_eq!(
-        store
-            .configuration_for_text_probe(&updated)
-            .unwrap()
-            .network_proxy,
-        text
-    );
-    assert_eq!(
-        store
-            .configuration_for_speech_probe(&updated)
-            .unwrap()
-            .network_proxy,
-        inherited
-    );
-    assert_eq!(previous.text_network_proxy, inherited);
-    let other = store
-        .create_profile(ProviderKind::OpenAIRealtime, "Other")
-        .unwrap();
-    store.save_api_key(&other.id, "synthetic-other").unwrap();
-    store.select_profile(&other.id).unwrap();
-    assert_eq!(store.configuration().unwrap().text_network_proxy, inherited);
-    let speech = ProxyConfig {
-        mode: ProxyMode::Custom,
-        url: Some("socks5h://127.0.0.1:1080".into()),
-    };
-    store
-        .update_profile_options(
-            &profile.id,
-            Some("Renamed"),
-            Some(speech.clone()),
-            None,
-            None,
-            None,
-            None,
-            None,
-        )
-        .unwrap();
-    store.select_profile(&profile.id).unwrap();
-    let reloaded = SettingsStore::at_path(directory.path().into(), Box::new(fake.clone()));
-    assert_eq!(reloaded.configuration().unwrap().network_proxy, speech);
-    assert_eq!(reloaded.configuration().unwrap().text_network_proxy, text);
-    assert_eq!(
-        reloaded
-            .configuration_for_profile_probe(&reloaded.active_profile().unwrap())
-            .unwrap()
-            .text_network_proxy,
-        text
-    );
-    assert_eq!(reloaded.preferences().network_proxy, inherited);
-    let before = store.active_profile().unwrap();
-    let bytes = std::fs::read(&store.catalog_path).unwrap();
-    assert!(store
-        .update_profile_options(
-            &profile.id,
-            Some("Rejected"),
-            None,
-            Some(ProxyConfig {
-                mode: ProxyMode::Custom,
-                url: Some("http://user:private-value@localhost:7890".into())
-            }),
-            None,
-            None,
-            None,
-            None,
-        )
-        .is_err());
-    assert_eq!(store.active_profile().unwrap(), before);
-    assert_eq!(std::fs::read(&store.catalog_path).unwrap(), bytes);
-    store.catalog_path = directory.path().join("blocked-catalog");
-    std::fs::create_dir(&store.catalog_path).unwrap();
-    assert!(store
-        .update_profile_options(
-            &profile.id,
-            Some("Unpersisted"),
-            Some(ProxyConfig::default()),
-            None,
-            None,
-            None,
-            None,
-            None,
-        )
-        .is_err());
-    assert_eq!(store.active_profile().unwrap(), before);
-    assert_eq!(reloaded.active_profile().unwrap(), before);
-}
-
-#[test]
 fn audio_input_legacy_default_and_explicit_selection_round_trip() {
     let legacy: super::Preferences = serde_json::from_str("{}").unwrap();
     assert_eq!(legacy.audio_input, AudioInput::System);
@@ -323,6 +202,30 @@ fn legacy_translation_modes_migrate_to_turbo_without_loading_credentials() {
         assert!(!persisted.show_in_dock);
         assert!(fake.state.lock().unwrap().loads.is_empty());
     }
+}
+
+#[test]
+fn retired_network_proxy_preference_loads_and_is_dropped_on_save() {
+    let directory = tempfile::tempdir().unwrap();
+    let fake = FakeSecretStore::default();
+    std::fs::write(
+        directory.path().join("preferences.json"),
+        serde_json::to_vec(&serde_json::json!({
+            "show_in_dock": false,
+            "network_proxy": {"mode": "custom", "url": "socks5h://127.0.0.1:1080"}
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let store = SettingsStore::at_path(directory.path().into(), Box::new(fake.clone()));
+    assert!(!store.preferences().show_in_dock);
+    store
+        .save_preferences(|prefs| prefs.show_in_dock = true)
+        .unwrap();
+    let persisted = std::fs::read_to_string(directory.path().join("preferences.json")).unwrap();
+    assert!(!persisted.contains("proxy"));
+    assert!(!persisted.contains("127.0.0.1"));
+    assert!(fake.state.lock().unwrap().loads.is_empty());
 }
 
 #[test]

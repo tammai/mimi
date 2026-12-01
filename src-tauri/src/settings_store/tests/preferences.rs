@@ -720,30 +720,6 @@ fn visible_subtitle_count_clamps_loaded_preferences_without_resetting_other_choi
 }
 
 #[test]
-fn invalid_proxy_save_rolls_back_memory_and_disk_without_storing_authentication() {
-    use crate::core::services::network_proxy::ProxyMode;
-    let directory = tempfile::tempdir().unwrap();
-    let fake = FakeSecretStore::default();
-    let store = SettingsStore::at_path(directory.path().into(), Box::new(fake.clone()));
-    store
-        .save_preferences(|prefs| prefs.font_size = 19.0)
-        .unwrap();
-    let before = store.preferences();
-    let result = store.save_preferences(|prefs| {
-        prefs.font_size = 20.0;
-        prefs.network_proxy = ProxyConfig {
-            mode: ProxyMode::Custom,
-            url: Some("http://synthetic-user:synthetic-password@127.0.0.1:8888".into()),
-        };
-    });
-    assert!(result.is_err());
-    assert_eq!(store.preferences(), before);
-    let reloaded = SettingsStore::at_path(directory.path().into(), Box::new(fake.clone()));
-    assert_eq!(reloaded.preferences(), before);
-    assert!(fake.state.lock().unwrap().values.is_empty());
-}
-
-#[test]
 fn loading_normalizes_preferences_for_the_active_provider() {
     let fake = FakeSecretStore::default();
     let directory = std::env::temp_dir().join(format!(

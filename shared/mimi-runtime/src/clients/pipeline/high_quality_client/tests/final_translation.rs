@@ -195,15 +195,6 @@ async fn openai_compatible_final_and_disconnect_cancel_inflight_and_queued_previ
             sender,
         )
         .unwrap();
-        client
-            .set_network(
-                ProviderNetwork::resolve(&crate::core::services::network_proxy::ProxyConfig {
-                    mode: crate::core::services::network_proxy::ProxyMode::Direct,
-                    url: None,
-                })
-                .unwrap(),
-            )
-            .unwrap();
         client.stable_draft_delay = Duration::from_secs(60);
         client.maximum_wait_delay = Duration::from_secs(60);
         client

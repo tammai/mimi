@@ -4,7 +4,6 @@ use crate::core::models::{SourceLanguage, TargetLanguage, TranslationMode};
 use crate::core::services::credentials::{
     ProviderCredentials, ProviderCredentialsError, TextTranslationCredentials,
 };
-use crate::core::services::network_proxy::{ProxyConfig, ProxyConfigError};
 use crate::core::services::provider::{
     ProviderCapabilities, ProviderKind, SpeechTranslationMode, TextTranslation, XAISpeechMode,
 };
@@ -17,7 +16,6 @@ pub struct TextTranslationProbeConfiguration {
     pub credentials: TextTranslationCredentials,
     pub source_language: SourceLanguage,
     pub target_language: TargetLanguage,
-    pub network_proxy: ProxyConfig,
 }
 
 impl fmt::Debug for TextTranslationProbeConfiguration {
@@ -26,7 +24,6 @@ impl fmt::Debug for TextTranslationProbeConfiguration {
             .debug_struct("TextTranslationProbeConfiguration")
             .field("credentials", &"[REDACTED]")
             .field("target_language", &self.target_language)
-            .field("network_proxy", &self.network_proxy)
             .finish()
     }
 }
@@ -45,8 +42,6 @@ pub enum LiveTranslationConfigurationError {
     UnsupportedTargetLanguage,
     #[error("The selected service does not support this translation mode.")]
     UnsupportedTranslationMode,
-    #[error("{0}")]
-    NetworkProxy(#[from] ProxyConfigError),
 }
 
 #[derive(Clone, PartialEq, Eq, serde::Deserialize)]
@@ -64,9 +59,6 @@ pub struct LiveTranslationConfiguration {
     pub source_language: SourceLanguage,
     pub target_language: TargetLanguage,
     pub translation_mode: TranslationMode,
-    /// Recognition (or the shared integrated realtime connection).
-    pub network_proxy: ProxyConfig,
-    pub text_network_proxy: ProxyConfig,
 }
 
 impl fmt::Debug for LiveTranslationConfiguration {
@@ -81,9 +73,7 @@ impl fmt::Debug for LiveTranslationConfiguration {
             .field("text_credentials", &"[REDACTED]")
             .field("source_language", &self.source_language)
             .field("target_language", &self.target_language)
-            .field("text_network_proxy", &self.text_network_proxy)
             .field("translation_mode", &self.translation_mode)
-            .field("network_proxy", &self.network_proxy)
             .finish()
     }
 }
@@ -144,33 +134,6 @@ impl LiveTranslationConfiguration {
         }
         names
     }
-    /// Resolve the actual factory's endpoints before platform proxy selection.
-    /// Constructors do not connect. Credentials in signed/query URLs are removed
-    /// from this adapter-facing route snapshot; provider requests keep originals.
-    pub fn network_endpoints(
-        &self,
-    ) -> Result<
-        (String, Option<String>),
-        crate::clients::translation::translation_client::TranslationClientError,
-    > {
-        let (events, _) = crate::clients::transport::provider_events::provider_event_channel();
-        let client = crate::clients::translation::translation_client::TranslationClient::new_without_network(
-            self, events,
-        )?;
-        let (speech, text) = client.network_endpoints()?;
-        let route = |mut endpoint: url::Url| {
-            endpoint.set_query(None);
-            endpoint.set_fragment(None);
-            endpoint.into()
-        };
-        let text = self
-            .target_language
-            .translates_audio()
-            .then_some(text)
-            .flatten();
-        Ok((speech.map(route).unwrap_or_default(), text.map(route)))
-    }
-
     pub fn for_provider(
         provider: ProviderKind,
         api_key: impl Into<String>,
@@ -188,8 +151,6 @@ impl LiveTranslationConfiguration {
             source_language,
             target_language,
             translation_mode,
-            network_proxy: ProxyConfig::default(),
-            text_network_proxy: ProxyConfig::default(),
         }
     }
 
@@ -210,21 +171,7 @@ impl LiveTranslationConfiguration {
             source_language,
             target_language,
             translation_mode,
-            network_proxy: ProxyConfig::default(),
-            text_network_proxy: ProxyConfig::default(),
         }
-    }
-
-    pub fn with_network_proxy(mut self, network_proxy: ProxyConfig) -> Self {
-        self.text_network_proxy = network_proxy.clone();
-        self.network_proxy = network_proxy;
-        self
-    }
-
-    pub fn with_stage_network_proxies(mut self, speech: ProxyConfig, text: ProxyConfig) -> Self {
-        self.network_proxy = speech;
-        self.text_network_proxy = text;
-        self
     }
 
     pub fn with_text_credentials(mut self, credentials: TextTranslationCredentials) -> Self {
@@ -281,7 +228,6 @@ impl LiveTranslationConfiguration {
             } else {
                 TargetLanguage::Vietnamese
             },
-            network_proxy: self.text_network_proxy.clone(),
         })
     }
 
@@ -335,27 +281,6 @@ impl LiveTranslationConfiguration {
                 &self.xai_text_model,
             )
             .map_err(|_| LiveTranslationConfigurationError::InvalidXAISpeech)?;
-        let network_proxy = if self.provider == ProviderKind::AppleSpeech {
-            ProxyConfig {
-                mode: crate::core::services::network_proxy::ProxyMode::Direct,
-                url: None,
-            }
-        } else {
-            self.network_proxy.validate()?
-        };
-        let text_network_proxy = if matches!(
-            self.text_credentials,
-            Some(TextTranslationCredentials::Apple)
-        ) || (self.provider == ProviderKind::AppleSpeech
-            && !self.target_language.translates_audio())
-        {
-            ProxyConfig {
-                mode: crate::core::services::network_proxy::ProxyMode::Direct,
-                url: None,
-            }
-        } else {
-            self.text_network_proxy.validate()?
-        };
         let credentials = self
             .credentials
             .validated_for_speech_mode(self.provider, self.speech_translation_mode)?;
@@ -405,8 +330,6 @@ impl LiveTranslationConfiguration {
             source_language: self.source_language,
             target_language: self.target_language,
             translation_mode,
-            network_proxy,
-            text_network_proxy,
         })
     }
 }

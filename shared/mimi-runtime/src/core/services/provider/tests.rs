@@ -4,7 +4,6 @@ use crate::core::models::{SourceLanguage, TargetLanguage, TranslationMode};
 use crate::core::protocols::{
     realtime::gemini_live, realtime::openai_realtime, realtime::xai_realtime,
 };
-use crate::core::services::network_proxy::ProxyConfig;
 use serde_json::json;
 
 #[test]
@@ -300,45 +299,16 @@ fn apple_source_catalog_respects_the_selected_text_encoder() {
 }
 
 #[test]
-fn profile_proxy_fields_read_legacy_and_normalize_without_losing_preferences() {
-    use crate::core::services::network_proxy::ProxyMode;
-    let legacy: ServiceProfile =
-        serde_json::from_str(r#"{"id":"legacy","name":"Legacy","provider":"openAIRealtime"}"#)
-            .unwrap();
-    assert_eq!(legacy.speech_network_proxy, None);
-    assert_eq!(legacy.text_network_proxy, None);
-    let mut profile = legacy;
-    profile.speech_network_proxy = Some(ProxyConfig {
-        mode: ProxyMode::Custom,
-        url: Some(" socks5h://127.0.0.1 ".into()),
-    });
-    profile.text_network_proxy = Some(ProxyConfig {
-        mode: ProxyMode::Direct,
-        url: Some("stale-address".into()),
-    });
-    let validated = profile.validated().unwrap();
-    assert_eq!(
-        validated
-            .speech_network_proxy
-            .as_ref()
-            .unwrap()
-            .url
-            .as_deref(),
-        Some("socks5h://127.0.0.1:1080")
-    );
-    assert_eq!(validated.text_network_proxy.as_ref().unwrap().url, None);
-    let saved: ServiceProfile =
-        serde_json::from_str(&serde_json::to_string(&validated).unwrap()).unwrap();
-    assert_eq!(saved, validated);
-    profile.speech_network_proxy.as_mut().unwrap().url =
-        Some("http://user:private-value@localhost:7890".into());
-    let error = profile.validated().unwrap_err();
-    assert!(!error.to_string().contains("private-value"));
-    assert_eq!(
-        error.to_string(),
-        "network_proxy_authentication_unsupported"
-    );
-    assert!(!format!("{profile:?}").contains("private-value"));
+fn retired_profile_proxy_fields_are_ignored_and_never_written_again() {
+    let legacy: ServiceProfile = serde_json::from_str(
+        r#"{"id":"legacy","name":"Legacy","provider":"openAIRealtime",
+            "speechNetworkProxy":{"mode":"custom","url":"socks5h://127.0.0.1:1080"},
+            "textNetworkProxy":{"mode":"direct"}}"#,
+    )
+    .unwrap();
+    let saved = serde_json::to_string(&legacy.validated().unwrap()).unwrap();
+    assert!(!saved.contains("NetworkProxy"));
+    assert!(!saved.contains("127.0.0.1"));
 }
 
 #[test]

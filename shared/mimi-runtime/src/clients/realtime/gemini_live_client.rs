@@ -281,7 +281,6 @@ struct Inner {
 /// a content-free error before leaving this client.
 #[derive(Clone)]
 pub struct GeminiLiveClient {
-    network: crate::clients::transport::provider_network::ProviderNetwork,
     inner: Arc<Inner>,
     endpoint: url::Url,
     api_key: String,
@@ -290,10 +289,6 @@ pub struct GeminiLiveClient {
 }
 
 impl GeminiLiveClient {
-    pub(crate) fn network_endpoint(&self) -> url::Url {
-        self.endpoint.clone()
-    }
-
     #[cfg(test)]
     pub(crate) fn probe_transport_stop(&self) -> Option<ProbeTransportStop> {
         self.inner.probe_transport_stop.lock().unwrap().clone()
@@ -328,15 +323,6 @@ impl GeminiLiveClient {
         revision
     }
 
-    /// Applied before connect so ASR and translation share one immutable route.
-    pub fn set_network(
-        &mut self,
-        network: crate::clients::transport::provider_network::ProviderNetwork,
-    ) -> Result<(), crate::clients::transport::provider_network::ProviderNetworkError> {
-        self.network = network;
-        Ok(())
-    }
-
     pub fn new(
         api_key: &str,
         target_language: TargetLanguage,
@@ -361,7 +347,6 @@ impl GeminiLiveClient {
             return Err(GeminiLiveClientError::InvalidTargetLanguage);
         }
         Ok(Self {
-            network: crate::clients::transport::provider_network::ProviderNetwork::default(),
             inner: Arc::new(Inner {
                 content_lock: Mutex::new(()),
                 sink: Mutex::new(None),
@@ -415,7 +400,7 @@ impl GeminiLiveClient {
         let request = self.authenticated_request()?;
         let (socket, _) = tokio::time::timeout(
             Duration::from_secs(15),
-            crate::clients::transport::provider_network::websocket(request, &self.network),
+            crate::clients::transport::provider_network::websocket(request),
         )
         .await
         .map_err(|_| GeminiLiveClientError::TransportFailure)?

@@ -13,7 +13,7 @@ cd "$(dirname "$0")/../.."
 # Tauri downloads the AppRun launcher with mode 770. linuxdeploy renames it to
 # AppRun.wrapped, retaining that mode, so unrelated users cannot execute it.
 # Seed the same upstream launcher with distribution-safe permissions before
-# Tauri copies it into the AppDir. Keep this before updater signing.
+# Tauri copies it into the AppDir.
 export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
 launcher="$XDG_CACHE_HOME/tauri/AppRun-x86_64"
 APPRUN_URL="https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64"

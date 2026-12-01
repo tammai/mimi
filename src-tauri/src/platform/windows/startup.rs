@@ -451,7 +451,7 @@ fn process_image_identity(process_id: u32) -> Result<FileIdentity, &'static str>
 
 fn file_identity(path: &[u16]) -> Result<FileIdentity, &'static str> {
     // SAFETY: `path` is live and NUL-terminated. Share delete/write so an
-    // updater does not turn an otherwise queryable running image into a lock.
+    // installer does not turn an otherwise queryable running image into a lock.
     let file = unsafe {
         CreateFileW(
             path.as_ptr(),

@@ -1,27 +1,48 @@
+use super::*;
+
 #[test]
-fn builtin_asr_modes_use_independent_keys_and_real_recognition_routes() {
+fn builtin_asr_modes_require_independent_text_keys() {
     use super::*;
-    for (provider, endpoint, rate) in [
-        (ProviderKind::OpenAIRealtime, "wss://api.openai.com/v1/realtime", 24_000),
-        (ProviderKind::GoogleGeminiLive, "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent", 16_000),
-        (ProviderKind::AzureOpenAIRealtime, "wss://synthetic.openai.azure.com/openai/v1/realtime", 24_000),
+    for (provider, rate) in [
+        (ProviderKind::OpenAIRealtime, 24_000),
+        (ProviderKind::GoogleGeminiLive, 16_000),
+        (ProviderKind::AzureOpenAIRealtime, 24_000),
     ] {
         let speech = if provider == ProviderKind::AzureOpenAIRealtime {
-            ProviderCredentials::AzureOpenAI { endpoint: "https://synthetic.openai.azure.com".into(), deployment: String::new(), transcription_deployment: "transcribe-deployment".into(), api_key: "synthetic-speech".into() }
-        } else { ProviderCredentials::api_key("synthetic-speech") };
-        let mut config = LiveTranslationConfiguration::with_credentials(provider, speech, SourceLanguage::English, TargetLanguage::Japanese, TranslationMode::Turbo)
-            .with_speech_translation_mode(SpeechTranslationMode::AsrMt);
-        assert!(matches!(config.validated(), Err(LiveTranslationConfigurationError::Credentials(ProviderCredentialsError::MissingTextTranslation))));
-        config.text_credentials = Some(TextTranslationCredentials::OpenAICompatible { endpoint: "https://example.com/v1/chat/completions".into(), api_key: String::new(), model: "text-model".into() });
+            ProviderCredentials::AzureOpenAI {
+                endpoint: "https://synthetic.openai.azure.com".into(),
+                deployment: String::new(),
+                transcription_deployment: "transcribe-deployment".into(),
+                api_key: "synthetic-speech".into(),
+            }
+        } else {
+            ProviderCredentials::api_key("synthetic-speech")
+        };
+        let mut config = LiveTranslationConfiguration::with_credentials(
+            provider,
+            speech,
+            SourceLanguage::English,
+            TargetLanguage::Japanese,
+            TranslationMode::Turbo,
+        )
+        .with_speech_translation_mode(SpeechTranslationMode::AsrMt);
+        assert!(matches!(
+            config.validated(),
+            Err(LiveTranslationConfigurationError::Credentials(
+                ProviderCredentialsError::MissingTextTranslation
+            ))
+        ));
+        config.text_credentials = Some(TextTranslationCredentials::OpenAICompatible {
+            endpoint: "https://example.com/v1/chat/completions".into(),
+            api_key: String::new(),
+            model: "text-model".into(),
+        });
         let checked = config.validated().unwrap();
         assert_eq!(checked.capabilities().input_sample_rate_hz, rate);
-        let (actual, text) = checked.network_endpoints().unwrap();
-        assert_eq!(actual, endpoint);
-        assert_eq!(text.as_deref(), Some("https://example.com/v1/chat/completions"));
         assert_eq!(checked.model_names()[1], "text-model");
         config.target_language = TargetLanguage::Original;
         config.text_credentials = None;
-        assert!(config.validated().unwrap().network_endpoints().unwrap().1.is_none());
+        assert!(config.validated().unwrap().text_credentials.is_none());
     }
 }
 
@@ -46,12 +67,6 @@ fn xai_streaming_uses_its_profile_key_model_and_independent_text_route() {
     let streaming = streaming.validated().unwrap();
     assert_eq!(streaming.capabilities().input_sample_rate_hz, 16_000);
     assert_eq!(streaming.model_names()[1], "custom-xai-text-model");
-    let (speech, text) = streaming.network_endpoints().unwrap();
-    assert_eq!(speech, "wss://api.x.ai/v1/stt");
-    assert_eq!(
-        text.as_deref(),
-        Some(crate::core::services::provider::XAI_TEXT_ENDPOINT)
-    );
     let probe = streaming.xai_text_probe_configuration().unwrap();
     let TextTranslationCredentials::XAI { model, api_key } = probe.credentials else {
         panic!("xAI must use its text endpoint");
@@ -60,7 +75,6 @@ fn xai_streaming_uses_its_profile_key_model_and_independent_text_route() {
     assert_eq!(api_key, "synthetic-xai-text-key");
     let mut original = streaming;
     original.target_language = TargetLanguage::Original;
-    assert!(original.network_endpoints().unwrap().1.is_none());
     assert_eq!(original.model_names().len(), 1);
     assert_eq!(
         original
@@ -119,10 +133,6 @@ fn xai_asr_requires_independent_text_and_original_drops_it() {
             "chosen-text-model"
         ]
     );
-    assert_eq!(
-        custom.network_endpoints().unwrap().1.as_deref(),
-        Some("http://127.0.0.1:1/v1/chat/completions")
-    );
     let TextTranslationCredentials::OpenAICompatible { api_key, .. } =
         custom.xai_text_probe_configuration().unwrap().credentials
     else {
@@ -176,37 +186,26 @@ fn model_names_follow_selected_route_and_never_include_secrets_or_legacy_modes()
     }
 }
 #[test]
-fn adapter_configuration_uses_the_actual_pipeline_and_original_has_no_text_stage() {
+fn adapter_configuration_parses_only_the_current_shape() {
     let raw = serde_json::json!({
         "provider": "customOpenAIASR",
         "credentials": {"kind": "customSpeech", "endpoint": "wss://speech.example/v1/realtime",
             "model": "synthetic-model", "apiKey": "synthetic"},
         "textCredentials": {"kind": "deepLX", "endpoint": "https://text.example/translate", "token": ""},
-        "sourceLanguage": "auto", "targetLanguage": "zh", "translationMode": "turbo",
-        "networkProxy": {"mode": "direct", "url": null},
-        "textNetworkProxy": {"mode": "direct", "url": null}
+        "sourceLanguage": "auto", "targetLanguage": "zh", "translationMode": "turbo"
     });
     let config: LiveTranslationConfiguration = serde_json::from_value(raw.clone()).unwrap();
-    let config = config.validated().unwrap();
-    let (speech, text) = config.network_endpoints().unwrap();
-    assert!(speech.starts_with("wss://"));
-    assert!(text.unwrap().starts_with("https://"));
-    assert!(!speech.contains("synthetic"));
-    let mut original = config;
-    original.target_language = TargetLanguage::Original;
-    assert!(original.network_endpoints().unwrap().1.is_none());
+    assert!(config.validated().unwrap().text_credentials.is_some());
+    let mut retired_proxy = raw.clone();
+    retired_proxy["networkProxy"] = serde_json::json!({"mode": "direct"});
+    assert!(serde_json::from_value::<LiveTranslationConfiguration>(retired_proxy).is_err());
     let mut unknown = raw;
     unknown["qwenMtModel"] = serde_json::json!("lite");
     assert!(serde_json::from_value::<LiveTranslationConfiguration>(unknown).is_err());
 }
 
 #[test]
-fn apple_text_credentials_are_local_and_keep_speech_network_independent() {
-    use crate::core::services::network_proxy::ProxyMode;
-    let speech = ProxyConfig {
-        mode: ProxyMode::Custom,
-        url: Some("http://localhost:7890".into()),
-    };
+fn apple_text_credentials_are_local() {
     let config = LiveTranslationConfiguration::with_credentials(
         ProviderKind::CustomOpenAIASR,
         ProviderCredentials::CustomSpeech {
@@ -218,17 +217,8 @@ fn apple_text_credentials_are_local_and_keep_speech_network_independent() {
         TargetLanguage::Japanese,
         TranslationMode::Turbo,
     )
-    .with_text_credentials(TextTranslationCredentials::Apple)
-    .with_stage_network_proxies(
-        speech.clone(),
-        ProxyConfig {
-            mode: ProxyMode::Custom,
-            url: Some("invalid".into()),
-        },
-    );
+    .with_text_credentials(TextTranslationCredentials::Apple);
     let validated = config.validated().unwrap();
-    assert_eq!(validated.network_proxy, speech.validate().unwrap());
-    assert_eq!(validated.text_network_proxy.mode, ProxyMode::Direct);
     assert_eq!(
         validated.text_credentials,
         Some(TextTranslationCredentials::Apple)
@@ -242,8 +232,7 @@ fn apple_text_credentials_are_local_and_keep_speech_network_independent() {
 }
 
 #[test]
-fn apple_configuration_has_no_speech_secret_no_auto_and_only_text_network() {
-    use crate::core::services::network_proxy::ProxyMode;
+fn apple_configuration_has_no_speech_secret_and_no_auto() {
     let mut configuration = LiveTranslationConfiguration::with_credentials(
         ProviderKind::AppleSpeech,
         ProviderCredentials::AppleSpeech,
@@ -251,15 +240,8 @@ fn apple_configuration_has_no_speech_secret_no_auto_and_only_text_network() {
         TargetLanguage::Original,
         TranslationMode::Turbo,
     );
-    configuration.network_proxy = ProxyConfig {
-        mode: ProxyMode::Custom,
-        url: Some("invalid".into()),
-    };
-    configuration.text_network_proxy = configuration.network_proxy.clone();
     let original = configuration.validated().unwrap();
     assert_eq!(original.credentials.direct_api_key(), None);
-    assert_eq!(original.network_proxy.mode, ProxyMode::Direct);
-    assert_eq!(original.text_network_proxy.mode, ProxyMode::Direct);
     assert_eq!(original.capabilities().input_sample_rate_hz, 16_000);
     configuration.source_language = SourceLanguage::Automatic;
     assert_eq!(
@@ -268,7 +250,6 @@ fn apple_configuration_has_no_speech_secret_no_auto_and_only_text_network() {
     );
     configuration.source_language = SourceLanguage::English;
     configuration.target_language = TargetLanguage::SimplifiedChinese;
-    configuration.text_network_proxy = ProxyConfig::default();
     assert_eq!(
         configuration.validated(),
         Err(LiveTranslationConfigurationError::Credentials(
@@ -289,34 +270,6 @@ fn apple_configuration_has_no_speech_secret_no_auto_and_only_text_network() {
         ))
     );
 }
-
-#[test]
-fn independent_routes_are_validated_immutable_and_redacted() {
-    use crate::core::services::network_proxy::ProxyMode;
-    let speech = ProxyConfig {
-        mode: ProxyMode::Custom,
-        url: Some("http://private-speech.example:7890".into()),
-    };
-    let text = ProxyConfig {
-        mode: ProxyMode::Direct,
-        url: None,
-    };
-    let mut configuration = config("synthetic-key", SourceLanguage::English)
-        .with_stage_network_proxies(speech.clone(), text.clone());
-    let resolved = configuration.validated().unwrap();
-    assert_eq!(resolved.network_proxy.mode, speech.mode);
-    assert_eq!(resolved.text_network_proxy, text);
-    configuration.text_network_proxy = ProxyConfig {
-        mode: ProxyMode::Custom,
-        url: Some("http://user:private-value@localhost".into()),
-    };
-    assert!(configuration.validated().is_err());
-    assert_eq!(resolved.text_network_proxy.mode, ProxyMode::Direct);
-    assert!(!format!("{configuration:?}").contains("private-value"));
-    assert!(!format!("{resolved:?}").contains("private-speech"));
-}
-
-use super::*;
 
 #[test]
 fn custom_speech_configuration_requires_mt_only_for_translated_targets() {
@@ -595,22 +548,4 @@ fn debug_description_redacts_the_api_key() {
     let description = format!("{configuration:?}");
     assert!(!description.contains(secret));
     assert!(description.contains("[REDACTED]"));
-}
-
-#[test]
-fn validated_proxy_is_an_immutable_copy_and_debug_does_not_disclose_its_address() {
-    use crate::core::services::network_proxy::ProxyMode;
-    let mut original =
-        config("synthetic-key", SourceLanguage::English).with_network_proxy(ProxyConfig {
-            mode: ProxyMode::Custom,
-            url: Some("http://private-proxy.example:8888".into()),
-        });
-    let validated = original.validated().unwrap();
-    original.network_proxy = ProxyConfig {
-        mode: ProxyMode::Direct,
-        url: None,
-    };
-    assert_eq!(validated.network_proxy.mode, ProxyMode::Custom);
-    assert_eq!(original.network_proxy.mode, ProxyMode::Direct);
-    assert!(!format!("{validated:?}").contains("private-proxy.example"));
 }

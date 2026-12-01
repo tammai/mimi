@@ -9,7 +9,7 @@ New installations, normal saves and subsequent starts do not require a keyring.
 
 ## Install and update
 
-Download the `.deb` or `.AppImage` from [Releases](https://github.com/yuxino/mimi/releases/latest).
+Download the `.deb` or `.AppImage` from [Releases](https://github.com/tammai/mimi/releases/latest).
 
 - Ubuntu/Debian: install the downloaded `.deb` with the system package
   installer, or `sudo apt install ./mimi_<version>_amd64.deb`.
@@ -193,9 +193,7 @@ background refreshes must share this failure policy; actual connection loss
 still retires every old token. Cover a forced query timeout during active
 single-stream capture, subsequent refresh, deletion and server loss.
 
-The CI config disables updater signing for development bundles. Formal release
-builds use the existing signing key and verify the AppImage signature before
-publishing. CI also exercises generated audio through an isolated null output,
+CI exercises generated audio through an isolated null output,
 an isolated Secret Service round trip, and three independent credential-free
 Xvfb launches of each installed package format. Any failed launch stops the
 check; it is not retried into a passing result.
@@ -222,8 +220,8 @@ acceptance checks.
 ### AppImage launcher permissions
 
 Use `scripts/linux/build-linux-packages.sh` for x86_64 Linux packages, including
-signed release builds. It prepares Tauri's upstream AppRun cache with mode
-755 before bundling and updater signing. Tauri otherwise creates it as 770;
+release builds. It prepares Tauri's upstream AppRun cache with mode
+755 before bundling. Tauri otherwise creates it as 770;
 linuxdeploy preserves that mode as `AppRun.wrapped`, blocking execution by
 users outside the build owner's UID/group (reported in #66).
 `verify-linux-bundles.sh` extracts the final AppImage and checks read/execute

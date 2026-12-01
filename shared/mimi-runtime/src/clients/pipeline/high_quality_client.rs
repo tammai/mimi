@@ -23,7 +23,6 @@ use crate::clients::recognition::recognition_client::{RecognitionClient, Recogni
 use crate::clients::transport::provider_events::{
     provider_event_channel, ProviderEventReceiver, ProviderEventSender,
 };
-use crate::clients::transport::provider_network::{ProviderNetwork, ProviderNetworkError};
 use crate::core::diagnostics::latency::{
     TranslationLatency, TranslationLatencyKind, TranslationRecovery, TranslationRecoveryReason,
 };
@@ -291,30 +290,8 @@ pub struct HighQualityTranslationClient {
 }
 
 impl HighQualityTranslationClient {
-    pub(crate) fn network_endpoints(&self) -> (Option<url::Url>, Option<url::Url>) {
-        (
-            self.asr_client.network_endpoint(),
-            self.mt.network_endpoint(),
-        )
-    }
-
     pub fn set_audio_pending_gate(&self, gate: crate::core::audio::pending_pcm::PendingPcmGate) {
         self.asr_client.set_audio_pending_gate(gate);
-    }
-
-    #[cfg(test)]
-    pub fn set_network(&mut self, network: ProviderNetwork) -> Result<(), ProviderNetworkError> {
-        self.set_stage_networks(network.clone(), network)
-    }
-
-    /// Install independent immutable routes before connecting.
-    pub fn set_stage_networks(
-        &mut self,
-        speech: ProviderNetwork,
-        text: ProviderNetwork,
-    ) -> Result<(), ProviderNetworkError> {
-        self.asr_client.set_network(speech)?;
-        Arc::make_mut(&mut self.mt).set_network(text)
     }
 
     #[allow(clippy::too_many_arguments)]

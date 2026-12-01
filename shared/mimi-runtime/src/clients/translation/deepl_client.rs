@@ -19,22 +19,6 @@ pub struct DeepLClient {
 }
 
 impl DeepLClient {
-    pub(crate) fn network_endpoint(&self) -> url::Url {
-        self.endpoint.clone()
-    }
-
-    /// Rebuild only this fixed endpoint's connection pool before requests start.
-    pub fn set_network(
-        &mut self,
-        network: crate::clients::transport::provider_network::ProviderNetwork,
-    ) -> Result<(), crate::clients::transport::provider_network::ProviderNetworkError> {
-        self.client = network
-            .http_client_builder(&self.endpoint)?
-            .build()
-            .map_err(|_| crate::core::services::network_proxy::ProxyConfigError::BuilderFailed)?;
-        Ok(())
-    }
-
     pub fn new(
         api_key: &str,
         source: SourceLanguage,
@@ -46,15 +30,13 @@ impl DeepLClient {
             HeaderValue::from_str(&format!("DeepL-Auth-Key {}", api_key.trim()))
                 .map_err(|_| DeepLError::InvalidKey)?;
         authorization.set_sensitive(true);
-        let _ = rustls::crypto::ring::default_provider().install_default();
         Ok(Self {
             endpoint,
             authorization,
             source,
             target,
             timeout: Duration::from_secs(8),
-            client: reqwest::Client::builder()
-                .redirect(reqwest::redirect::Policy::none())
+            client: crate::clients::transport::provider_network::http_client_builder()
                 .build()
                 .map_err(|_| DeepLError::Connection)?,
         })
@@ -149,9 +131,7 @@ mod tests {
         .unwrap();
         // Only the test fixture replaces the otherwise fixed official URL.
         client.endpoint = url::Url::parse(&format!("http://{address}/v2/translate")).unwrap();
-        client.client = reqwest::Client::builder()
-            .no_proxy()
-            .redirect(reqwest::redirect::Policy::none())
+        client.client = crate::clients::transport::provider_network::http_client_builder()
             .build()
             .unwrap();
         client

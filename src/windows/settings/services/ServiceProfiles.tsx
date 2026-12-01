@@ -13,7 +13,6 @@ import {
 import { speechLanguageGuidance } from "../../../lib/providers/speechLanguageGuidance";
 import { useStore } from "../../../lib/store";
 import type {
-  NetworkProxyConfig,
   ProfileLanguagePreset,
   ProfileOptionsDraft,
   ProviderCredentialsInput,
@@ -38,7 +37,7 @@ import { useAppleSpeechSupport } from "./providers/apple/useAppleSpeechSupport";
 import { ServiceProfileEditor, type ServiceProfileFeedback } from "./ServiceProfileEditor";
 import { ServiceProfileList } from "./ServiceProfileList";
 
-type PendingAction = "duplicate" | "create" | "select" | "delete" | "save-key" | "save-model" | "delete-key" | "test-connection" | "save-proxy" | "save-languages" | "switch-language" | "prepare-resource" | "prepare-apple-translation" | null;
+type PendingAction = "duplicate" | "create" | "select" | "delete" | "save-key" | "save-model" | "delete-key" | "test-connection" | "save-languages" | "switch-language" | "prepare-resource" | "prepare-apple-translation" | null;
 type PendingConfirmation =
   | { kind: "profile"; profileId: string; name: string }
   | { kind: "credential"; profileId: string }
@@ -331,14 +330,6 @@ export function ServiceProfiles({
       { invalidate: { profileId } },
     );
 
-  const handleSaveProxy = async (profile: ServiceProfile, stage: "speech" | "text", config: NetworkProxyConfig) => {
-    await runProfileMutation(
-      "save-proxy",
-      () => updateProfile(profile.id, undefined, stage === "speech" ? { speechNetworkProxy: config } : { textNetworkProxy: config }),
-      { blockedError: "network_proxy_change_requires_stop", invalidate: { profileId: profile.id, stage } },
-    );
-  };
-
   const handleSaveLanguagePreset = (profileId: string, preset: ProfileLanguagePreset | null) =>
     runProfileMutation("save-languages", () => updateProfile(profileId, undefined, { languagePreset: preset }));
 
@@ -562,7 +553,6 @@ export function ServiceProfiles({
               onCancelCredentialDelete={() => setPendingConfirmation(null)}
               onSaveSpeechLanguages={handleSaveSpeechLanguages}
               onSaveLanguagePreset={handleSaveLanguagePreset}
-              onSaveProxy={handleSaveProxy}
               onDuplicate={(profile) => void handleDuplicate(profile)}
               onRequestDelete={requestProfileDelete}
               onPrepareResourceBusyChange={(profileId, busy) => {

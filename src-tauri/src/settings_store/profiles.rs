@@ -12,7 +12,6 @@ use super::{
 };
 use crate::core::models::{SourceLanguage, TranslationMode};
 use crate::core::services::credentials::ProviderCredentials;
-use crate::core::services::network_proxy::ProxyConfig;
 use crate::core::services::provider::{
     CustomSpeechLanguagesPatch, ProviderKind, ServiceProfile, TextTranslation, TextTranslationName,
 };
@@ -360,7 +359,7 @@ impl SettingsStore {
 
     #[cfg(test)]
     pub fn update_profile(&self, profile_id: &str, name: &str) -> Result<ServiceProfile, String> {
-        self.update_profile_options(profile_id, Some(name), None, None, None, None, None, None)
+        self.update_profile_options(profile_id, Some(name), None, None, None, None)
     }
 
     #[cfg(test)]
@@ -369,8 +368,6 @@ impl SettingsStore {
         &self,
         profile_id: &str,
         name: Option<&str>,
-        speech_network_proxy: Option<ProxyConfig>,
-        text_network_proxy: Option<ProxyConfig>,
         text_translation_name: Option<TextTranslationName>,
         speech_recognition_name: Option<&str>,
         custom_speech_languages_patch: Option<CustomSpeechLanguagesPatch>,
@@ -379,8 +376,6 @@ impl SettingsStore {
         self.update_profile_options_with_xai(
             profile_id,
             name,
-            speech_network_proxy,
-            text_network_proxy,
             text_translation_name,
             speech_recognition_name,
             custom_speech_languages_patch,
@@ -396,8 +391,6 @@ impl SettingsStore {
         &self,
         profile_id: &str,
         name: Option<&str>,
-        speech_network_proxy: Option<ProxyConfig>,
-        text_network_proxy: Option<ProxyConfig>,
         text_translation_name: Option<TextTranslationName>,
         speech_recognition_name: Option<&str>,
         custom_speech_languages_patch: Option<CustomSpeechLanguagesPatch>,
@@ -408,8 +401,6 @@ impl SettingsStore {
         self.update_profile_options_with_speech_mode(
             profile_id,
             name,
-            speech_network_proxy,
-            text_network_proxy,
             text_translation_name,
             speech_recognition_name,
             custom_speech_languages_patch,
@@ -425,8 +416,6 @@ impl SettingsStore {
         &self,
         profile_id: &str,
         name: Option<&str>,
-        speech_network_proxy: Option<ProxyConfig>,
-        text_network_proxy: Option<ProxyConfig>,
         text_translation_name: Option<TextTranslationName>,
         speech_recognition_name: Option<&str>,
         custom_speech_languages_patch: Option<CustomSpeechLanguagesPatch>,
@@ -468,12 +457,6 @@ impl SettingsStore {
             }
             if let Some(name) = name {
                 updated.name = name.trim().to_string();
-            }
-            if let Some(proxy) = speech_network_proxy {
-                updated.speech_network_proxy = Some(proxy);
-            }
-            if let Some(proxy) = text_network_proxy {
-                updated.text_network_proxy = Some(proxy);
             }
             if let Some(patch) = text_translation_name {
                 updated

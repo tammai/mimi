@@ -6,7 +6,6 @@ These files are selected with `--config` relative to the repository root:
 | --- | --- | --- |
 | `development.json` | Independent Dev product name and app identifier | `npm run tauri:dev`, `scripts/dev-app.sh` |
 | `watch.json` | Same Dev identity with the local hot-reload frontend | `scripts/dev-app.sh --watch` |
-| `ci.json` | Build test bundles without generating updater artifacts | CI and documented local CI builds |
 
 Tauri merges these overrides into the base configuration. Paths used by the
 base bundle still resolve from `src-tauri/`; moving an override does not move

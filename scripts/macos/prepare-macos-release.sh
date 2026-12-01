@@ -38,7 +38,7 @@ with (folder / 'Info.plist').open('wb') as f:
     plistlib.dump(info, f)
 (folder / 'tauri.conf.json').write_text(json.dumps({
     'build': {'beforeBuildCommand': ''},
-    'bundle': {'createUpdaterArtifacts': False, 'macOS': {'infoPlist': str(folder / 'Info.plist')}}
+    'bundle': {'macOS': {'infoPlist': str(folder / 'Info.plist')}}
 }))
 PY
 VERSION="$(node -p 'require("./package.json").version')"
@@ -47,30 +47,22 @@ VERSION="$(node -p 'require("./package.json").version')"
 TAURI_ENV_PLATFORM=darwin npm run build
 for arch in arm64 x86_64; do
   if [[ "$arch" == arm64 ]]; then
-    # Preserve the established native ARM cache and archive name for updates.
+    # Preserve the established native ARM cache.
     TARGET_ARGS=()
     BUNDLE="$TARGET_DIR/release/bundle"
     DMG_ARCH=aarch64
-    ARCHIVE=mimi.app.tar.gz
   else
     TARGET_ARGS=(--target x86_64-apple-darwin)
     BUNDLE="$TARGET_DIR/x86_64-apple-darwin/release/bundle"
     DMG_ARCH=x64
-    ARCHIVE=mimi_x64.app.tar.gz
   fi
   npm run tauri -- build ${TARGET_ARGS[@]+"${TARGET_ARGS[@]}"} --config "$TEMP_DIR/tauri.conf.json" -- --locked
   APP="$BUNDLE/macos/mimi.app"
   DMG="$BUNDLE/dmg/mimi_${VERSION}_${DMG_ARCH}.dmg"
   ./scripts/macos/verify-macos-release.sh "$APP" "$DMG"
   ./scripts/macos/verify-macos-release-source.sh "$APP" "$REVISION" "$VERSION" "$arch"
-  # CI applies the existing updater signature after verifying both architectures.
-  COPYFILE_DISABLE=1 tar -czf "$BUNDLE/macos/$ARCHIVE" -C "$BUNDLE/macos" mimi.app
-  python3 scripts/macos/extract-macos-updater.py "$BUNDLE/macos/$ARCHIVE" "$TEMP_DIR/extracted-$arch"
-  ./scripts/macos/verify-macos-release-source.sh "$TEMP_DIR/extracted-$arch/mimi.app" "$REVISION" "$VERSION" "$arch"
-  ./scripts/macos/verify-macos-release.sh "$TEMP_DIR/extracted-$arch/mimi.app" "$DMG"
-  echo "Verified $arch release assets for v$VERSION at $REVISION:"
+  echo "Verified $arch release asset for v$VERSION at $REVISION:"
   echo "  $DMG"
-  echo "  $BUNDLE/macos/$ARCHIVE"
 done
-echo "Follow docs/development/macos-release-signing.md to stage all four assets."
+echo "Follow docs/development/macos-release-signing.md to stage both DMGs."
 echo "This script does not upload, publish, or install."

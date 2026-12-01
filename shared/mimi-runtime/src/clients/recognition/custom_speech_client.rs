@@ -2,7 +2,6 @@
 //! supplied by the existing bounded pipeline, never requested on this socket.
 
 use crate::clients::transport::provider_events::ProviderEventSender;
-use crate::clients::transport::provider_network::{ProviderNetwork, ProviderNetworkError};
 use crate::core::audio::pending_pcm::PendingPcmGate;
 use crate::core::models::SourceLanguage;
 use crate::core::protocols::realtime::server_event::RealtimeServerEvent;
@@ -96,7 +95,6 @@ struct Inner {
 
 #[derive(Clone)]
 pub struct CustomSpeechClient {
-    network: ProviderNetwork,
     endpoint: url::Url,
     model: String,
     api_key: String,
@@ -145,10 +143,6 @@ impl Drop for ConnectAttempt {
 }
 
 impl CustomSpeechClient {
-    pub(crate) fn network_endpoint(&self) -> url::Url {
-        self.endpoint.clone()
-    }
-
     pub fn new(
         endpoint: &str,
         model: &str,
@@ -167,7 +161,6 @@ impl CustomSpeechClient {
             return Err(CustomSpeechClientError::MissingAPIKey);
         }
         Ok(Self {
-            network: ProviderNetwork::default(),
             endpoint,
             model,
             api_key: api_key.to_owned(),
@@ -246,10 +239,6 @@ impl CustomSpeechClient {
         Ok(client)
     }
 
-    pub fn set_network(&mut self, network: ProviderNetwork) -> Result<(), ProviderNetworkError> {
-        self.network = network;
-        Ok(())
-    }
     pub fn set_audio_pending_gate(&self, _gate: PendingPcmGate) { /* This transport never synthesizes idle PCM. */
     }
 
@@ -311,7 +300,6 @@ impl CustomSpeechClient {
             Duration::from_secs(15),
             crate::clients::transport::provider_network::websocket_with_message_limit(
                 request,
-                &self.network,
                 custom_speech::MAX_CUSTOM_SPEECH_MESSAGE_BYTES,
             ),
         )

@@ -4,7 +4,7 @@
 through the existing independent recognition/translation design.
 
 **Architecture:** Shared Rust owns every recognizer, typed text destination,
-bounded queue, language intersection, proxy, probe and recovery policy. Native
+bounded queue, language intersection, probe and recovery policy. Native
 desktop and Android adapters edit the same route contract. No second pipeline
 or provider-specific translation scheduler is introduced.
 

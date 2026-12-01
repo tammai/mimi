@@ -58,10 +58,6 @@ fn apple_text_route_is_metadata_only_preserves_auto_and_ignores_broken_text_stor
         .save_preferences(|prefs| {
             prefs.source_language = SourceLanguage::Japanese;
             prefs.target_language = TargetLanguage::English;
-            prefs.network_proxy = ProxyConfig {
-                mode: crate::core::services::network_proxy::ProxyMode::Direct,
-                url: None,
-            };
         })
         .unwrap();
     let config = store.configuration().unwrap();
@@ -178,10 +174,6 @@ fn apple_text_route_keeps_custom_recognition_credentials_and_original_bypasses_i
                 }
             })
             .unwrap();
-        assert_eq!(
-            store.configuration().unwrap().text_network_proxy.mode,
-            crate::core::services::network_proxy::ProxyMode::Direct
-        );
         assert_eq!(store.configuration().unwrap().text_credentials, None);
         assert_eq!(
             fake.load_count(

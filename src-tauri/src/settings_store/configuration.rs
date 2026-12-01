@@ -8,7 +8,6 @@ use super::{Preferences, SecretStoreError, SettingsStore};
 use crate::core::models::{SourceLanguage, TargetLanguage, TranslationMode};
 use crate::core::services::configuration::LiveTranslationConfiguration;
 use crate::core::services::credentials::{ProviderCredentials, TextTranslationCredentials};
-use crate::core::services::network_proxy::ProxyConfig;
 use crate::core::services::provider::{
     ProviderKind, ProviderPreferences, ServiceProfile, TextTranslation,
 };
@@ -157,12 +156,6 @@ impl SettingsStore {
         )
         .with_xai_speech(profile.xai_speech_mode, &profile.xai_text_model)
         .with_speech_translation_mode(profile.speech_translation_mode)
-        .with_network_proxy(
-            profile
-                .speech_network_proxy
-                .clone()
-                .unwrap_or(prefs.network_proxy),
-        )
         .validated()
         .map_err(|error| error.to_string())
     }
@@ -340,12 +333,6 @@ impl SettingsStore {
         )
         .with_xai_speech(profile.xai_speech_mode, &profile.xai_text_model)
         .with_speech_translation_mode(profile.speech_translation_mode)
-        .with_network_proxy(
-            profile
-                .speech_network_proxy
-                .clone()
-                .unwrap_or(prefs.network_proxy),
-        )
         .validated()
         .map_err(|error| error.to_string())
     }
@@ -403,19 +390,6 @@ impl SettingsStore {
             credentials,
             source_language: prefs.source_language,
             target_language,
-            network_proxy: if native {
-                ProxyConfig {
-                    mode: crate::core::services::network_proxy::ProxyMode::Direct,
-                    url: None,
-                }
-            } else {
-                profile
-                    .text_network_proxy
-                    .as_ref()
-                    .unwrap_or(&prefs.network_proxy)
-                    .validate()
-                    .map_err(|error| error.to_string())?
-            },
         })
     }
 
@@ -482,17 +456,7 @@ impl SettingsStore {
             prefs.translation_mode,
         )
         .with_xai_speech(profile.xai_speech_mode, &profile.xai_text_model)
-        .with_speech_translation_mode(profile.speech_translation_mode)
-        .with_stage_network_proxies(
-            profile
-                .speech_network_proxy
-                .clone()
-                .unwrap_or_else(|| prefs.network_proxy.clone()),
-            profile
-                .text_network_proxy
-                .clone()
-                .unwrap_or(prefs.network_proxy),
-        );
+        .with_speech_translation_mode(profile.speech_translation_mode);
         if profile.text_translation() == TextTranslation::Apple
             || ((profile.is_standalone_asr() || profile.text_translation() == TextTranslation::XAI)
                 && prefs.target_language.translates_audio())

@@ -4,8 +4,7 @@
 //! text credentials and never substitutes a speech credential or another route.
 
 use super::{
-    LiveTranslationConfiguration, ProviderNetwork, ProviderNetworkError, SourceLanguage,
-    TextTranslationCredentials, TextTranslationError,
+    LiveTranslationConfiguration, SourceLanguage, TextTranslationCredentials, TextTranslationError,
 };
 
 #[derive(Clone)]
@@ -75,25 +74,6 @@ impl TextTranslationClient {
         }
     }
 
-    pub(super) fn network_endpoint(&self) -> Option<url::Url> {
-        match self {
-            Self::Apple(_) | Self::Disabled => None,
-            Self::DeepLX(client) => Some(client.network_endpoint()),
-            Self::DeepL(client) => Some(client.network_endpoint()),
-            Self::OpenAICompatible(client) => Some(client.network_endpoint()),
-        }
-    }
-    pub(super) fn set_network(
-        &mut self,
-        network: ProviderNetwork,
-    ) -> Result<(), ProviderNetworkError> {
-        match self {
-            Self::Disabled | Self::Apple(_) => Ok(()),
-            Self::DeepL(client) => client.set_network(network),
-            Self::DeepLX(client) => client.set_network(network),
-            Self::OpenAICompatible(client) => client.set_network(network),
-        }
-    }
     pub(super) fn supports_reported_source(&self, language: Option<&str>) -> bool {
         match self {
             Self::Disabled => true,

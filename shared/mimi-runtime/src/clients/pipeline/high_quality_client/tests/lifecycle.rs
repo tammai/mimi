@@ -109,7 +109,7 @@ async fn clear_cancels_inflight_http_and_queued_finals_then_new_final_recovers()
         );
     });
     let (sender, mut receiver) = provider_event_channel();
-    let mut client = HighQualityTranslationClient::new_deeplx(
+    let client = HighQualityTranslationClient::new_deeplx(
         "synthetic-key",
         &endpoint,
         "",
@@ -118,15 +118,6 @@ async fn clear_cancels_inflight_http_and_queued_finals_then_new_final_recovers()
         sender,
     )
     .unwrap();
-    client
-        .set_network(
-            ProviderNetwork::resolve(&crate::core::services::network_proxy::ProxyConfig {
-                mode: crate::core::services::network_proxy::ProxyMode::Direct,
-                url: None,
-            })
-            .unwrap(),
-        )
-        .unwrap();
     client
         .handle_asr_event(RealtimeServerEvent::SourceUtteranceFinal {
             utterance_id: 1,

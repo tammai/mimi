@@ -2,7 +2,6 @@
 use super::SettingsStore;
 use crate::clients::realtime::gemini_live_client::GeminiLiveClient;
 use crate::clients::transport::provider_events::provider_event_channel;
-use crate::clients::transport::provider_network::ProviderNetwork;
 use crate::core::models::TargetLanguage;
 use crate::core::protocols::realtime::gemini_live::GeminiLiveEndpoint;
 use crate::core::protocols::realtime::server_event::RealtimeServerEvent;
@@ -152,10 +151,7 @@ async fn manual_gemini_translation_audio() {
         let pcm = std::fs::read(&clip.pcm_path).unwrap();
         assert!(!pcm.is_empty() && pcm.len() <= 180 * 32_000 && pcm.len() % 2 == 0);
         let (sender, mut receiver) = provider_event_channel();
-        let mut client = GeminiLiveClient::new(&key, clip.target, sender).unwrap();
-        client
-            .set_network(ProviderNetwork::resolve(&configuration.network_proxy).unwrap())
-            .unwrap();
+        let client = GeminiLiveClient::new(&key, clip.target, sender).unwrap();
         let setup_started = Instant::now();
         client.connect().await.unwrap();
         let setup_ms = setup_started.elapsed().as_millis();

@@ -87,8 +87,6 @@ fn profile_language_presets_restore_independent_pairs_without_tracking_temporary
                 None,
                 None,
                 None,
-                None,
-                None,
                 Some(crate::core::services::provider::ProfileLanguagePresetPatch { preset: None }),
             )
             .unwrap();
@@ -135,13 +133,11 @@ fn profile_language_preset_failures_leave_metadata_and_selection_unchanged() {
                 None,
                 None,
                 None,
-                None,
-                None,
                 Some(
                     crate::core::services::provider::ProfileLanguagePresetPatch {
                         preset: Some(invalid)
                     }
-                )
+                ),
             )
             .unwrap_err(),
         "profile_language_preset_unsupported"
@@ -159,9 +155,7 @@ fn profile_language_preset_failures_leave_metadata_and_selection_unchanged() {
             None,
             None,
             None,
-            None,
-            None,
-            Some(crate::core::services::provider::ProfileLanguagePresetPatch { preset: None })
+            Some(crate::core::services::provider::ProfileLanguagePresetPatch { preset: None }),
         )
         .is_err());
     assert_eq!(store.profile_catalog().unwrap(), catalog);
@@ -394,8 +388,6 @@ fn custom_language_declaration_persists_normalizes_and_preserves_unrelated_patch
             None,
             None,
             None,
-            None,
-            None,
             Some(CustomSpeechLanguagesPatch {
                 languages: Some(vec![
                     SourceLanguage::German,
@@ -441,8 +433,6 @@ fn custom_language_declaration_persists_normalizes_and_preserves_unrelated_patch
             None,
             None,
             None,
-            None,
-            None,
             Some(CustomSpeechLanguagesPatch {
                 languages: Some(vec![]),
             }),
@@ -456,8 +446,6 @@ fn custom_language_declaration_persists_normalizes_and_preserves_unrelated_patch
     store
         .update_profile_options(
             &profile.id,
-            None,
-            None,
             None,
             None,
             None,
@@ -503,8 +491,6 @@ fn inactive_language_declaration_does_not_normalize_the_active_profile() {
             None,
             None,
             None,
-            None,
-            None,
             Some(CustomSpeechLanguagesPatch {
                 languages: Some(vec![SourceLanguage::English]),
             }),
@@ -519,10 +505,8 @@ fn inactive_language_declaration_does_not_normalize_the_active_profile() {
             None,
             None,
             None,
-            None,
-            None,
             Some(CustomSpeechLanguagesPatch { languages: None }),
-            None
+            None,
         )
         .is_err());
     assert_eq!(store.preferences(), before);
@@ -564,12 +548,10 @@ fn failed_custom_language_write_rolls_back_preferences_and_profile() {
                 None,
                 None,
                 None,
-                None,
-                None,
                 Some(CustomSpeechLanguagesPatch {
                     languages: Some(vec![SourceLanguage::English])
                 }),
-                None
+                None,
             )
             .is_err());
         assert_eq!(store.preferences(), before);
@@ -595,8 +577,6 @@ fn speech_probes_and_listening_honor_declared_languages_without_widening_them() 
     let custom = store
         .update_profile_options(
             &custom.id,
-            None,
-            None,
             None,
             None,
             None,
@@ -1268,53 +1248,6 @@ fn subtitle_timestamps_persist_without_changing_provider_configuration() {
             enabled
         );
     }
-}
-
-#[test]
-fn network_proxy_persists_globally_and_probe_and_session_use_identical_configuration() {
-    use crate::core::services::network_proxy::ProxyMode;
-    let legacy: Preferences = serde_json::from_str(r#"{"ui_language":"ja"}"#).unwrap();
-    assert_eq!(legacy.network_proxy, ProxyConfig::default());
-    let directory = tempfile::tempdir().unwrap();
-    let fake = FakeSecretStore::default();
-    let store = SettingsStore::at_path(directory.path().into(), Box::new(fake.clone()));
-    store
-        .save_api_key(DEFAULT_PROFILE_ID, "synthetic-asr")
-        .unwrap();
-    let profile = store.active_profile().unwrap();
-    let original = store.configuration().unwrap();
-    for proxy in [
-        ProxyConfig {
-            mode: ProxyMode::Custom,
-            url: Some("socks5h://127.0.0.1:1080".into()),
-        },
-        ProxyConfig {
-            mode: ProxyMode::Direct,
-            url: None,
-        },
-        ProxyConfig::default(),
-    ] {
-        store
-            .save_preferences_for_active_profile(|prefs| prefs.network_proxy = proxy.clone())
-            .unwrap();
-        assert_eq!(store.configuration().unwrap().network_proxy, proxy);
-        assert_eq!(
-            store
-                .configuration_for_profile_probe(&profile)
-                .unwrap()
-                .network_proxy,
-            proxy
-        );
-        let other = store
-            .create_profile(ProviderKind::OpenAIRealtime, "Synthetic")
-            .unwrap();
-        store.select_profile(&other.id).unwrap();
-        assert_eq!(store.preferences().network_proxy, proxy);
-        store.select_profile(&profile.id).unwrap();
-        let reloaded = SettingsStore::at_path(directory.path().into(), Box::new(fake.clone()));
-        assert_eq!(reloaded.preferences().network_proxy, proxy);
-    }
-    assert_eq!(original.network_proxy, ProxyConfig::default());
 }
 
 #[test]

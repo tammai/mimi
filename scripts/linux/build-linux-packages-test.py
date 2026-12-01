@@ -85,7 +85,7 @@ class BuildLinuxPackagesTests(unittest.TestCase):
         env["XDG_CACHE_HOME"] = str(cache_home)
 
         result = subprocess.run(
-            ["bash", str(SCRIPT), "--config", "src-tauri/config/ci.json"],
+            ["bash", str(SCRIPT), "--verbose"],
             env=env,
             capture_output=True,
             text=True,
@@ -100,7 +100,7 @@ class BuildLinuxPackagesTests(unittest.TestCase):
             self.assertTrue(launcher.is_file())
             self.assertEqual(stat.S_IMODE(launcher.stat().st_mode), 0o755)
             self.assertTrue(curl_log.is_file())
-            self.assertIn("run tauri -- build --config src-tauri/config/ci.json -- --locked",
+            self.assertIn("run tauri -- build --verbose -- --locked",
                           npm_log.read_text(encoding="utf-8"))
 
     def test_valid_cache_skips_download_and_sets_755(self):

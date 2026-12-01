@@ -550,7 +550,6 @@ fn dock_access_does_not_widen_settings_only_preferences() {
         serde_json::json!({"recordSessionAudio": false}),
         serde_json::json!({"windowsAudioSource": ""}),
         serde_json::json!({"audioInput": "microphone"}),
-        serde_json::json!({"networkProxy": {"mode": "direct"}}),
     ] {
         for show in [None, Some(false), Some(true)] {
             let mut draft: SettingsDraft = serde_json::from_value(field.clone()).unwrap();
@@ -572,8 +571,6 @@ fn settings_payload_is_camel_case_and_write_only() {
             speech_translation_mode: Default::default(),
             xai_text_model: "grok-4.3".into(),
             language_preset: None,
-            speech_network_proxy: None,
-            text_network_proxy: None,
             custom_speech_source_languages: None,
             id: "openai-default".into(),
             name: "OpenAI Realtime".into(),
@@ -617,7 +614,6 @@ fn settings_payload_is_camel_case_and_write_only() {
         windows_audio_source: String::new(),
         system_audio_target: Default::default(),
         show_in_dock: false,
-        network_proxy: ProxyConfig::default(),
     };
     let json = serde_json::to_value(&payload).unwrap();
     assert_eq!(json["activeProfileId"], "openai-default");
@@ -626,7 +622,7 @@ fn settings_payload_is_camel_case_and_write_only() {
     assert_eq!(json["pulseStyle"], "ribbon");
     assert_eq!(json["showInDock"], false);
     assert_eq!(json["audioInput"], "system");
-    assert_eq!(json["networkProxy"]["mode"], "system");
+    assert!(json.get("networkProxy").is_none());
     assert_eq!(json["profiles"][0]["provider"], "openAIRealtime");
     assert_eq!(json["profiles"][0]["credentialState"], "present");
     assert_eq!(json["profiles"][0]["textTranslation"], "followService");
@@ -728,22 +724,10 @@ fn audio_input_changes_are_settings_only_and_require_stop() {
 }
 
 #[test]
-fn every_proxy_mode_is_camel_case_and_requires_a_stopped_session() {
-    for value in [
-        serde_json::json!({"mode":"system"}),
-        serde_json::json!({"mode":"direct"}),
-        serde_json::json!({"mode":"custom","url":"http://127.0.0.1:8888"}),
-    ] {
-        let draft: SettingsDraft =
-            serde_json::from_value(serde_json::json!({"networkProxy":value})).unwrap();
-        assert!(draft.network_proxy.is_some());
-        assert_eq!(
-            ensure_settings_draft_allowed(&draft, true),
-            Err("network_proxy_change_requires_stop".into())
-        );
-        assert!(ensure_settings_draft_allowed(&draft, false).is_ok());
-    }
-    assert!(SettingsDraft::default().network_proxy.is_none());
+fn retired_proxy_drafts_are_ignored() {
+    let draft: SettingsDraft =
+        serde_json::from_value(serde_json::json!({"networkProxy": {"mode": "direct"}})).unwrap();
+    assert!(ensure_settings_draft_allowed(&draft, true).is_ok());
 }
 
 #[test]

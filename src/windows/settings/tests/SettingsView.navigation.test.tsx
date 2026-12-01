@@ -17,7 +17,7 @@ vi.mock("../../../lib/ipc", async original => ({
 }));
 // These unrelated pages do not participate in the native navigation contract.
 vi.mock("../services/ServiceProfiles", () => ({ ServiceProfiles: ({ appleResourcesRequest, profileEditorRequest }: { appleResourcesRequest: number; profileEditorRequest: number }) => <div data-apple-resource-request={appleResourcesRequest} data-profile-editor-request={profileEditorRequest} /> }));
-vi.mock("../updates/SoftwareUpdate", () => ({ SoftwareUpdate: () => null }));
+vi.mock("../releases/AppReleases", () => ({ AppReleases: () => null }));
 vi.mock("../audio/WindowsAudioSource", () => ({ WindowsAudioSource: () => null }));
 vi.mock("../support/SupportDiagnostics", () => ({ SupportDiagnostics: () => null }));
 vi.mock("../guide/QuickStartGuide", () => ({ QuickStartGuide: () => null }));

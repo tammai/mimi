@@ -19,7 +19,7 @@ In älteren Versionen heißt Modelle & Dienste „Sprache & Übersetzung“.
 
 ## Installation und Updates
 
-1. Lade die macOS-DMG für Apple-Chip oder Intel, Windows x64 EXE / MSI / portable ZIP oder Linux x86_64 .deb / AppImage von der [neuesten Veröffentlichung](https://github.com/yuxino/mimi/releases/latest). Du kannst Mimi auch aus dem Quellcode bauen.
+1. Lade die macOS-DMG für Apple-Chip oder Intel, Windows x64 EXE / MSI / portable ZIP oder Linux x86_64 .deb / AppImage von der [neuesten Veröffentlichung](https://github.com/tammai/mimi/releases/latest). Du kannst Mimi auch aus dem Quellcode bauen.
 2. Öffne Einstellungen → Modelle & Dienste, füge eine Konfiguration hinzu, gib die angeforderten Zugangsdaten ein und speichere. Wähle Erkennungs- und Übersetzungssprache.
 3. Spiele Audio ab und aktiviere die Live-Untertitel unter Untertitel oder starte über das mimi-Symbol in der Menüleiste bzw. Taskleiste. Ab macOS 14.2 unterstützen alle Anwendungen und eine ausgewählte Anwendung die Berechtigung nur für Systemaudio. Bestehende Bildschirmaufnahme-Berechtigungen werden ohne zusätzliche Audio-Berechtigung weiterverwendet. macOS 13–14.1 benötigt Bildschirm- und Systemaudioaufnahme.
 
@@ -27,14 +27,14 @@ Das mimi-Tray-Symbol verwendet das Systemmenü für Start/Stopp, Untertitelanzei
 
 Für Cloud-Dienste benötigst du eigene API-Zugangsdaten; die Nutzung kann kostenpflichtig sein. Desktop-Zugangsdaten liegen in einer privaten Klartextdatei, geschützt durch lokale Dateiberechtigungen.
 
-macOS, Windows-Installationen und Linux AppImage lassen sich unter Einstellungen → Allgemein → Softwareupdate aktualisieren. Mimi zeigt den Downloadfortschritt und bietet danach die Installation an. Windows öffnet Mimi nach der Installation erneut; macOS und Linux AppImage bieten einen gesonderten Neustart zum Abschluss an. Versionen vor v1.3.8 benötigen einmal eine manuelle Installation, um Updates in der App zu ermöglichen.
+Mimi aktualisiert sich nicht selbst. Beenden Sie Mimi zum Aktualisieren und installieren Sie die neue Version von [github.com/tammai/mimi/releases](https://github.com/tammai/mimi/releases); Einstellungen und Dienst-Zugangsdaten bleiben erhalten.
 
 WebSocket-Beispiele, automatische Erkennung gegenüber Sprachhinweisen und unterstützte Sprachbereiche stehen unter [Sprachdienste und Sprachparameter (Englisch)](speech-language-setup.md#english).
 
 ### Plattformen
 
 - macOS 13+ (Apple-Chip und Intel): Wähle `_aarch64.dmg` für Apple-Chip und `_x64.dmg` für Intel. Intel-Pakete gibt es seit v1.4.4. Build und Signatur sind geprüft; Audioerfassung und Berechtigungen auf Intel-Hardware sind noch nicht verifiziert. Die DMG ist nicht von Apple notarisiert. Wird der erste Start blockiert, wähle Trotzdem öffnen unter Systemeinstellungen → Datenschutz & Sicherheit. Beachte bei älteren Installationen die Berechtigungshinweise unten.
-- Windows x64: Unsignierte Vorschau-Installer als EXE / MSI sowie seit v1.4.3 eine portable ZIP. SmartScreen kann warnen. Entpacke `mimi_<version>_x64-portable.zip` und starte `mimi.exe`. WebView2 muss installiert sein (unter Windows 11 normalerweise vorhanden). Einstellungen und private Zugangsdaten bleiben im Benutzerverzeichnis der App, Exporte am gewählten Speicherort; nichts wird in den ZIP-Ordner verschoben. Beende Mimi zum Update und ersetze die portable Kopie durch eine neue ZIP aus Releases. Sie führt keine Installer-Updates innerhalb der App aus.
+- Windows x64: Unsignierte Vorschau-Installer als EXE / MSI sowie seit v1.4.3 eine portable ZIP. SmartScreen kann warnen. Entpacke `mimi_<version>_x64-portable.zip` und starte `mimi.exe`. WebView2 muss installiert sein (unter Windows 11 normalerweise vorhanden). Einstellungen und private Zugangsdaten bleiben im Benutzerverzeichnis der App, Exporte am gewählten Speicherort; nichts wird in den ZIP-Ordner verschoben. Beende Mimi zum Update und ersetze die portable Kopie durch eine neue ZIP aus Releases.
 - Linux x86_64 Vorschau (Ubuntu 22.04+ als Basis): `.deb` und AppImage benötigen PulseAudio oder PipeWire mit `pipewire-pulse`, ein funktionierendes Standardausgabegerät und Zugriff auf die private Zugangsdaten-Datei. Systemaudio wird standardmäßig vom aktuellen Ausgabemonitor erfasst; du kannst auch einen einzelnen Wiedergabestream wählen. Starte die Sitzung neu, wenn du das Standardausgabegerät wechselst. X11 wird empfohlen. Wayland kann Positionierung, Vordergrundanzeige und Klickdurchleitung beschränken. Richte Systemtastenkürzel mit den in Mimi angezeigten Befehlen ein. Ohne Taskleistensymbol kannst du Einstellungen verwenden. Minimieren lässt Mimi weiterlaufen; Schließen der Einstellungen beendet Mimi unter Linux. Es gibt kein Linux-ARM64-Paket. Siehe [Linux-Einrichtung und Prüfung (Englisch)](development/linux.md).
 
 ### macOS-Systemaudio-Berechtigung
@@ -53,7 +53,7 @@ Ist die Berechtigung aktiviert, aber die Erfassung gesperrt, beende und öffne M
 2. Füge mit + die passende `/Applications/mimi.app` oder `/Applications/mimi-dev.app` hinzu und aktiviere sie. Führe eine angeforderte Systemauthentifizierung selbst aus. Lass die andere Mimi-App und fremde Einträge unverändert.
 3. Öffne dieselbe App, starte Untertitel über Tastenkürzel oder Start und spiele Audio mit Sprache ab. Prüfe, ob tatsächlich Untertitel erscheinen; ein aktivierter Schalter allein belegt keine Wiederherstellung.
 
-Entfernt wird die alte Aufnahmeerlaubnis, kein Zertifikat oder API-Schlüssel. Wenn ein Versuch nicht hilft, wiederhole den Reset nicht ständig. [Melde den Fehler](https://github.com/yuxino/mimi/issues) mit macOS- und Mimi-Version, Installationsquelle und Fehlermeldung, ohne API-Schlüssel oder Untertitelinhalt.
+Entfernt wird die alte Aufnahmeerlaubnis, kein Zertifikat oder API-Schlüssel. Wenn ein Versuch nicht hilft, wiederhole den Reset nicht ständig. [Melde den Fehler](https://github.com/tammai/mimi/issues) mit macOS- und Mimi-Version, Installationsquelle und Fehlermeldung, ohne API-Schlüssel oder Untertitelinhalt.
 
 Alte Betriebssystem-Zugangsdaten werden einmal importiert und erst nach Prüfung der gespeicherten privaten Klartextdatei gelöscht. Der Import kann eine Freigabe zum Lesen verlangen. Danach verwenden Wechsel, Speichern und Updates ausschließlich die Datei. Fehlende oder beschädigte Daten führen nicht zum Rückgriff auf den Schlüsselbund. Eine `codesign`-Nachfrage nach dem Signaturschlüssel ist eine separate Build-Nachfrage.
 

@@ -97,50 +97,6 @@ fn provider_handshake_authentication_is_an_actionable_diagnostic() {
     }
 }
 
-#[tokio::test]
-async fn typed_grok_text_probe_uses_its_fixed_endpoint_and_selected_text_proxy() {
-    use crate::core::services::network_proxy::{ProxyConfig, ProxyMode};
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let configuration = TextTranslationProbeConfiguration {
-        credentials: TextTranslationCredentials::XAI {
-            api_key: "synthetic-independent-text-key".into(),
-            model: "chosen-grok-model".into(),
-        },
-        source_language: SourceLanguage::English,
-        target_language: TargetLanguage::Japanese,
-        network_proxy: ProxyConfig {
-            mode: ProxyMode::Custom,
-            url: Some(format!("http://{}", listener.local_addr().unwrap())),
-        },
-    };
-    assert_eq!(
-        text_probe_network_endpoint(&configuration)
-            .unwrap()
-            .as_deref(),
-        Some(crate::core::services::provider::XAI_TEXT_ENDPOINT)
-    );
-    let server = tokio::spawn(async move {
-        let (mut socket, _) = listener.accept().await.unwrap();
-        let mut header = Vec::new();
-        while !header.ends_with(b"\r\n\r\n") {
-            header.push(socket.read_u8().await.unwrap());
-            assert!(header.len() < 8192);
-        }
-        assert!(String::from_utf8(header)
-            .unwrap()
-            .starts_with("CONNECT api.x.ai:443 HTTP/1.1"));
-        socket
-            .write_all(b"HTTP/1.1 502 Fixture\r\nContent-Length: 0\r\n\r\n")
-            .await
-            .unwrap();
-    });
-    let diagnostic = check_text_service(&configuration).await;
-    assert_eq!(diagnostic.service, ServiceAvailability::Unavailable);
-    assert_eq!(diagnostic.reason, Some(ConnectionCheckReason::Unreachable));
-    server.await.unwrap();
-}
-
 #[test]
 fn apple_probe_reports_resource_recovery_without_network_or_credential_advice() {
     for (label, expected) in [
@@ -206,10 +162,6 @@ fn custom_probe_configuration(
         TargetLanguage::Original,
         TranslationMode::Turbo,
     )
-    .with_network_proxy(crate::core::services::network_proxy::ProxyConfig {
-        mode: crate::core::services::network_proxy::ProxyMode::Direct,
-        url: None,
-    })
 }
 
 async fn serve_custom_probe_setup(listener: tokio::net::TcpListener) {
@@ -288,42 +240,36 @@ async fn speech_stage_does_not_contact_saved_translation_destination_and_reports
 
 #[tokio::test]
 async fn text_stage_checks_a_fixed_phrase_without_speech_and_reports_response_time() {
-    for (status, body, expected, injected) in [
+    for (status, body, expected) in [
         (
             200,
             r#"{"choices":[{"message":{"content":"こんにちは。"}}]}"#,
             ServiceAvailability::Available,
-            false,
         ),
         (
             401,
             "private provider response",
             ServiceAvailability::Unavailable,
-            false,
         ),
         (
             200,
             r#"{"choices":[{"message":{"content":" "}}]}"#,
             ServiceAvailability::Unavailable,
-            false,
         ),
         (
             200,
             r#"{"choices":[{"message":{"content":"こんにちは。"}}]}"#,
             ServiceAvailability::Available,
-            true,
         ),
         (
             401,
             "private provider response",
             ServiceAvailability::Unavailable,
-            true,
         ),
         (
             200,
             r#"{"choices":[{"message":{"content":" "}}]}"#,
             ServiceAvailability::Unavailable,
-            true,
         ),
     ] {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -369,21 +315,8 @@ async fn text_stage_checks_a_fixed_phrase_without_speech_and_reports_response_ti
                 api_key: "synthetic-text-key".into(),
             },
             target_language: TargetLanguage::Japanese,
-            network_proxy: crate::core::services::network_proxy::ProxyConfig {
-                mode: crate::core::services::network_proxy::ProxyMode::Direct,
-                url: None,
-            },
         };
-        assert_eq!(
-            text_probe_network_endpoint(&configuration).unwrap(),
-            Some(format!("http://{address}/v1/chat/completions"))
-        );
-        let diagnostic = if injected {
-            let network = ProviderNetwork::resolve(&configuration.network_proxy).unwrap();
-            check_text_service_with_network(&configuration, network).await
-        } else {
-            check_text_service(&configuration).await
-        };
+        let diagnostic = check_text_service(&configuration).await;
         assert_eq!(diagnostic.service, expected);
         assert!(diagnostic.elapsed_ms.unwrap() >= 25);
         let public = serde_json::to_string(&diagnostic).unwrap();
@@ -599,16 +532,7 @@ async fn assert_chat_probe_contract(chatmock: bool) {
             }
         });
         configuration.target_language = TargetLanguage::Japanese;
-        let network =
-            ProviderNetwork::resolve(&crate::core::services::network_proxy::ProxyConfig {
-                mode: crate::core::services::network_proxy::ProxyMode::Direct,
-                url: None,
-            })
-            .unwrap();
-        assert_eq!(
-            probe_text_translation(&configuration, &network).await,
-            expected
-        );
+        assert_eq!(probe_text_translation(&configuration).await, expected);
         server.await.unwrap();
     }
 }
@@ -918,95 +842,10 @@ async fn independent_text_service_requires_valid_nonempty_translation_and_author
             token: "fixture-token".into(),
         });
         configuration.target_language = TargetLanguage::Japanese;
-        let network =
-            ProviderNetwork::resolve(&crate::core::services::network_proxy::ProxyConfig {
-                mode: crate::core::services::network_proxy::ProxyMode::Direct,
-                url: None,
-            })
-            .unwrap();
-        assert_eq!(
-            probe_text_translation(&configuration, &network).await,
-            expected
-        );
+        assert_eq!(probe_text_translation(&configuration).await, expected);
         server.await.unwrap();
     }
 }
-#[tokio::test]
-async fn text_probe_uses_the_custom_proxy_instead_of_the_direct_endpoint() {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let unused_destination = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let destination = unused_destination.local_addr().unwrap();
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let proxy = listener.local_addr().unwrap();
-    let server = tokio::spawn(async move {
-        let (mut socket, _) = listener.accept().await.unwrap();
-        let mut request = Vec::new();
-        loop {
-            let mut buffer = [0; 2048];
-            let length = socket.read(&mut buffer).await.unwrap();
-            assert!(length > 0);
-            request.extend_from_slice(&buffer[..length]);
-            if let Some(end) = request.windows(4).position(|part| part == b"\r\n\r\n") {
-                let length: usize = String::from_utf8_lossy(&request[..end])
-                    .lines()
-                    .find_map(|line| {
-                        line.to_ascii_lowercase()
-                            .strip_prefix("content-length:")
-                            .map(|value| value.trim().parse().unwrap())
-                    })
-                    .unwrap();
-                if request.len() >= end + 4 + length {
-                    break;
-                }
-            }
-        }
-        let request = String::from_utf8(request).unwrap();
-        assert!(request.starts_with(&format!("POST http://{destination}/translate HTTP/1.1")));
-        let body = r#"{"code":200,"data":"Synthetic proxy response"}"#;
-        socket
-            .write_all(
-                format!(
-                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                    body.len()
-                )
-                .as_bytes(),
-            )
-            .await
-            .unwrap();
-    });
-    let mut configuration = custom_probe_configuration(
-        ProviderKind::CustomOpenAIASR,
-        "wss://example.com/recognition".into(),
-    )
-    .with_text_credentials(TextTranslationCredentials::DeepLX {
-        endpoint: format!("http://{destination}"),
-        token: String::new(),
-    });
-    configuration.source_language = SourceLanguage::English;
-    configuration.target_language = TargetLanguage::Japanese;
-    let configuration =
-        configuration.with_network_proxy(crate::core::services::network_proxy::ProxyConfig {
-            mode: crate::core::services::network_proxy::ProxyMode::Custom,
-            url: Some(format!("http://{proxy}")),
-        });
-    let network = ProviderNetwork::resolve(&configuration.network_proxy).unwrap();
-    assert_eq!(
-        tokio::time::timeout(
-            Duration::from_secs(2),
-            probe_text_translation(&configuration, &network)
-        )
-        .await
-        .unwrap(),
-        Ok(())
-    );
-    server.await.unwrap();
-    assert!(
-        tokio::time::timeout(Duration::from_millis(20), unused_destination.accept())
-            .await
-            .is_err()
-    );
-}
-
 #[test]
 fn production_http_client_initializes_tls_in_a_fresh_process() {
     const FLAG: &str = "MIMI_TEST_FRESH_HTTP_CLIENT";

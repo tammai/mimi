@@ -153,7 +153,6 @@ struct Inner {
 
 #[derive(Clone)]
 pub struct AzureOpenAIRealtimeClient {
-    network: crate::clients::transport::provider_network::ProviderNetwork,
     inner: Arc<Inner>,
     endpoint: url::Url,
     api_key: String,
@@ -163,10 +162,6 @@ pub struct AzureOpenAIRealtimeClient {
 }
 
 impl AzureOpenAIRealtimeClient {
-    pub(crate) fn network_endpoint(&self) -> url::Url {
-        self.endpoint.clone()
-    }
-
     pub fn content_revision(&self) -> u64 {
         self.events.content_revision()
     }
@@ -178,15 +173,6 @@ impl AzureOpenAIRealtimeClient {
         self.inner.translation_stream.lock().await.reset();
         self.inner.committer.lock().await.reset();
         self.events.advance_content_revision()
-    }
-
-    /// Applied before connect so ASR and translation share one immutable route.
-    pub fn set_network(
-        &mut self,
-        network: crate::clients::transport::provider_network::ProviderNetwork,
-    ) -> Result<(), crate::clients::transport::provider_network::ProviderNetworkError> {
-        self.network = network;
-        Ok(())
     }
 
     pub fn new(
@@ -230,7 +216,6 @@ impl AzureOpenAIRealtimeClient {
             return Err(AzureOpenAIRealtimeClientError::InvalidTargetLanguage);
         }
         Ok(Self {
-            network: crate::clients::transport::provider_network::ProviderNetwork::default(),
             inner: Arc::new(Inner {
                 content_lock: Mutex::new(()),
                 sink: Mutex::new(None),
@@ -280,7 +265,7 @@ impl AzureOpenAIRealtimeClient {
 
         let (socket, _) = tokio::time::timeout(
             Duration::from_secs(15),
-            crate::clients::transport::provider_network::websocket(request, &self.network),
+            crate::clients::transport::provider_network::websocket(request),
         )
         .await
         .map_err(|_| AzureOpenAIRealtimeClientError::TransportFailure)?

@@ -2,130 +2,6 @@
 
 use super::*;
 
-#[tokio::test]
-async fn facade_routes_recognition_and_translation_to_distinct_proxies() {
-    use crate::clients::translation::translation_client::TranslationClient;
-    use crate::core::services::network_proxy::{ProxyConfig, ProxyMode};
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let speech_proxy = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let text_proxy = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let destination = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let destination_address = destination.local_addr().unwrap();
-    let speech_route = ProxyConfig {
-        mode: ProxyMode::Custom,
-        url: Some(format!("http://{}", speech_proxy.local_addr().unwrap())),
-    };
-    let text_route = ProxyConfig {
-        mode: ProxyMode::Custom,
-        url: Some(format!("http://{}", text_proxy.local_addr().unwrap())),
-    };
-    let configuration =
-        custom_configuration(ProviderKind::CustomOpenAIASR, TargetLanguage::Japanese)
-            .with_text_credentials(TextTranslationCredentials::OpenAICompatible {
-                endpoint: format!("http://{destination_address}/v1"),
-                model: "synthetic-model".into(),
-                api_key: String::new(),
-            })
-            .with_stage_network_proxies(speech_route, text_route);
-    let text_server = tokio::spawn(async move {
-        let (mut socket, _) = text_proxy.accept().await.unwrap();
-        let mut bytes = Vec::new();
-        loop {
-            let mut buffer = [0; 2048];
-            let count = socket.read(&mut buffer).await.unwrap();
-            assert!(count > 0);
-            bytes.extend_from_slice(&buffer[..count]);
-            if let Some(end) = bytes.windows(4).position(|part| part == b"\r\n\r\n") {
-                let length: usize = String::from_utf8_lossy(&bytes[..end])
-                    .lines()
-                    .find_map(|line| {
-                        line.to_lowercase()
-                            .strip_prefix("content-length:")
-                            .map(|value| value.trim().parse().unwrap())
-                    })
-                    .unwrap();
-                if bytes.len() >= end + 4 + length {
-                    break;
-                }
-            }
-        }
-        assert!(String::from_utf8_lossy(&bytes).starts_with(&format!(
-            "POST http://{destination_address}/v1/chat/completions HTTP/1.1"
-        )));
-        let body = r#"{"choices":[{"message":{"content":"Synthetic translation"}}]}"#;
-        socket
-            .write_all(
-                format!(
-                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                    body.len()
-                )
-                .as_bytes(),
-            )
-            .await
-            .unwrap();
-    });
-    let speech_server = tokio::spawn(async move {
-        let (mut socket, _) = speech_proxy.accept().await.unwrap();
-        let mut request = Vec::new();
-        loop {
-            let mut buffer = [0; 1024];
-            let count = socket.read(&mut buffer).await.unwrap();
-            assert!(count > 0);
-            request.extend_from_slice(&buffer[..count]);
-            if request.windows(4).any(|part| part == b"\r\n\r\n") {
-                break;
-            }
-        }
-        assert!(String::from_utf8_lossy(&request).starts_with("CONNECT example.com:443 HTTP/1.1"));
-        socket
-            .write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
-            .await
-            .unwrap();
-    });
-    let (sender, mut events) = provider_event_channel();
-    let TranslationClient::HighQuality(client) =
-        TranslationClient::new(&configuration, sender).unwrap()
-    else {
-        panic!("expected independent pipeline")
-    };
-    client
-        .handle_asr_event(RealtimeServerEvent::SourceUtteranceFinal {
-            utterance_id: 1,
-            text: "Synthetic source".into(),
-            language: None,
-        })
-        .await;
-    tokio::time::timeout(Duration::from_secs(3), async {
-        loop {
-            if matches!(
-                events.recv().await,
-                Some(RealtimeServerEvent::SubtitleConfirmedPair { .. })
-            ) {
-                break;
-            }
-        }
-        text_server.await.unwrap();
-    })
-    .await
-    .unwrap();
-    assert!(
-        tokio::time::timeout(Duration::from_secs(3), client.connect())
-            .await
-            .unwrap()
-            .is_err()
-    );
-    tokio::time::timeout(Duration::from_secs(3), speech_server)
-        .await
-        .unwrap()
-        .unwrap();
-    client.disconnect().await;
-    assert!(
-        tokio::time::timeout(Duration::from_millis(20), destination.accept())
-            .await
-            .is_err()
-    );
-}
-
 #[test]
 fn independent_factory_freely_combines_recognizers_and_typed_text_destinations() {
     use crate::clients::translation::translation_client::TranslationClient;
@@ -157,11 +33,10 @@ fn independent_factory_freely_combines_recognizers_and_typed_text_destinations()
                 .with_text_credentials(credentials);
             let (events, _) = provider_event_channel();
             let TranslationClient::HighQuality(client) =
-                TranslationClient::new_without_network(&configuration, events).unwrap()
+                TranslationClient::new(&configuration, events).unwrap()
             else {
                 panic!("expected independent pipeline");
             };
-            assert_eq!(client.network_endpoints().1.unwrap().as_str(), expected);
             if expected.contains("deepl") {
                 assert!(matches!(
                     client.mt.as_ref(),
@@ -197,85 +72,6 @@ fn independent_factory_freely_combines_recognizers_and_typed_text_destinations()
         client.mt.as_ref(),
         TextTranslationClient::Disabled
     ));
-    assert!(client.network_endpoints().1.is_none());
-}
-
-#[tokio::test]
-async fn fixed_typed_destinations_use_the_text_proxy_without_contacting_the_speech_route() {
-    use crate::clients::translation::translation_client::TranslationClient;
-    use crate::core::services::network_proxy::{ProxyConfig, ProxyMode};
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    use tokio::net::TcpListener;
-    for (provider, credentials, authority) in [
-        (
-            ProviderKind::XAIRealtime,
-            TextTranslationCredentials::DeepL {
-                api_key: "synthetic-text:fx".into(),
-            },
-            "api-free.deepl.com:443",
-        ),
-        (
-            ProviderKind::CustomOpenAIASR,
-            TextTranslationCredentials::XAI {
-                api_key: "synthetic-grok-key".into(),
-                model: "selected-grok-model".into(),
-            },
-            "api.x.ai:443",
-        ),
-    ] {
-        let speech = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let text = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let configuration = independent_route_configuration(provider, TargetLanguage::Japanese)
-            .with_text_credentials(credentials)
-            .with_stage_network_proxies(
-                ProxyConfig {
-                    mode: ProxyMode::Custom,
-                    url: Some(format!("http://{}", speech.local_addr().unwrap())),
-                },
-                ProxyConfig {
-                    mode: ProxyMode::Custom,
-                    url: Some(format!("http://{}", text.local_addr().unwrap())),
-                },
-            );
-        let (events, _) = provider_event_channel();
-        let TranslationClient::HighQuality(client) =
-            TranslationClient::new(&configuration, events).unwrap()
-        else {
-            panic!("expected independent pipeline");
-        };
-        let server = tokio::spawn(async move {
-            let (mut socket, _) = tokio::time::timeout(Duration::from_secs(3), text.accept())
-                .await
-                .unwrap()
-                .unwrap();
-            let mut header = Vec::new();
-            while !header.ends_with(b"\r\n\r\n") {
-                header.push(socket.read_u8().await.unwrap());
-                assert!(header.len() < 8192);
-            }
-            let header = String::from_utf8(header).unwrap();
-            assert!(header.starts_with(&format!("CONNECT {authority} HTTP/1.1")));
-            assert!(!header.contains("synthetic-speech-key"));
-            socket
-                .write_all(b"HTTP/1.1 502 Fixture\r\nContent-Length: 0\r\n\r\n")
-                .await
-                .unwrap();
-        });
-        client
-            .handle_asr_event(RealtimeServerEvent::SourceUtteranceFinal {
-                utterance_id: 1,
-                text: "Synthetic route selection".into(),
-                language: Some("en".into()),
-            })
-            .await;
-        server.await.unwrap();
-        client.disconnect().await;
-        assert!(
-            tokio::time::timeout(Duration::from_millis(20), speech.accept())
-                .await
-                .is_err()
-        );
-    }
 }
 
 async fn xai_loopback_read_http(socket: &mut tokio::net::TcpStream) -> serde_json::Value {
@@ -457,16 +253,7 @@ async fn assert_independent_chat_final_order(chatmock: bool) {
         }
     });
     let (sender, mut events) = provider_event_channel();
-    let mut client = HighQualityTranslationClient::new_custom(&configuration, sender).unwrap();
-    client
-        .set_network(
-            ProviderNetwork::resolve(&crate::core::services::network_proxy::ProxyConfig {
-                mode: crate::core::services::network_proxy::ProxyMode::Direct,
-                url: None,
-            })
-            .unwrap(),
-        )
-        .unwrap();
+    let client = HighQualityTranslationClient::new_custom(&configuration, sender).unwrap();
     for utterance_id in 1..=2 {
         client
             .handle_asr_event(RealtimeServerEvent::SourceUtteranceFinal {
@@ -605,7 +392,7 @@ async fn openai_compatible_finals_preserve_pairs_and_order_through_real_http() {
         }
     });
     let (sender, mut receiver) = provider_event_channel();
-    let mut client = HighQualityTranslationClient::new_openai_compatible(
+    let client = HighQualityTranslationClient::new_openai_compatible(
         "synthetic-asr",
         &format!("http://{address}"),
         "synthetic-translation-key",
@@ -615,15 +402,6 @@ async fn openai_compatible_finals_preserve_pairs_and_order_through_real_http() {
         sender,
     )
     .unwrap();
-    client
-        .set_network(
-            ProviderNetwork::resolve(&crate::core::services::network_proxy::ProxyConfig {
-                mode: crate::core::services::network_proxy::ProxyMode::Direct,
-                url: None,
-            })
-            .unwrap(),
-        )
-        .unwrap();
     for text in ["first synthetic sentence.", "second synthetic sentence."] {
         client
             .handle_asr_event(RealtimeServerEvent::SourceFinal {
@@ -671,7 +449,6 @@ async fn openai_compatible_finals_preserve_pairs_and_order_through_real_http() {
 #[tokio::test]
 #[allow(clippy::result_large_err)] // Tungstenite fixes the handshake callback error type.
 async fn xai_stt_chunks_reach_real_mt_before_speech_final_and_original_never_requests_http() {
-    use crate::core::services::network_proxy::{ProxyConfig, ProxyMode};
     use futures_util::{SinkExt, StreamExt};
     use serde_json::{json, Value};
     use tokio::io::AsyncWriteExt;
@@ -706,15 +483,6 @@ async fn xai_stt_chunks_reach_real_mt_before_speech_final_and_original_never_req
         asr.set_loopback_for_test(speech.local_addr().unwrap());
         client.stable_draft_delay = Duration::from_secs(60);
         client.maximum_wait_delay = Duration::from_secs(60);
-        client
-            .set_network(
-                ProviderNetwork::resolve(&ProxyConfig {
-                    mode: ProxyMode::Direct,
-                    url: None,
-                })
-                .unwrap(),
-            )
-            .unwrap();
         let (requests, mut received_requests) = mpsc::channel::<String>(8);
         let text_server = tokio::spawn(async move {
             loop {

@@ -163,7 +163,7 @@ Complete the **Speech recognition** section first, then choose a service under *
 
 ### Apple Translation
 
-No service account, API key or text proxy is needed. This service requires a supported Apple silicon Mac running macOS 26 or later; the system supplies the actual supported languages.
+No service account or API key is needed. This service requires a supported Apple silicon Mac running macOS 26 or later; the system supplies the actual supported languages.
 
 1. Select **Apple Translation** under **Text translation** and save the configuration.
 2. Choose an explicit recognition language and translation target. If the pair is not ready, click **Download or enable languages**, confirm in Apple’s interface, and wait for completion.
@@ -251,7 +251,7 @@ In configurations that support independent text translation, enable **Skip trans
 | Configuration saved, but no subtitles appear | Run the connection check, then play speech and start subtitles. Saving a configuration does not start audio capture |
 | One particular language fails | Check the specific model and API's support in [speech and language setup](speech-language-setup.md#english). An available UI option does not mean your account has access |
 
-If the problem continues, report it in [Issues](https://github.com/yuxino/mimi/issues) with your Mimi version, operating system, service name, language pair, and sanitized error details. For audio permissions and installation problems, see the [usage guide](usage.md).
+If the problem continues, report it in [Issues](https://github.com/tammai/mimi/issues) with your Mimi version, operating system, service name, language pair, and sanitized error details. For audio permissions and installation problems, see the [usage guide](usage.md).
 
 <a id="current-models"></a>
 

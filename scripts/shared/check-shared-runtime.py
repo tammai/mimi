@@ -3,7 +3,7 @@
 
 The desktop `core/` and `clients/` modules must stay re-exports of
 `shared/mimi-runtime`. This is an architecture check, not a compiler. Native
-capture, trust/proxy adaptation, lifecycle and rendering remain in src-tauri.
+capture, lifecycle and rendering remain in src-tauri.
 """
 import argparse
 from pathlib import Path

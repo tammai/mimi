@@ -6,10 +6,6 @@
   "permissions": [
     "core:app:allow-version",
     "core:event:allow-emit",
-    "process:allow-restart",
-    "updater:allow-check",
-    "updater:allow-download",
-    "updater:allow-install",
     "clipboard-manager:allow-read-text",
     "clipboard-manager:allow-write-text",
     "app-settings"

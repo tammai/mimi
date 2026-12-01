@@ -32,7 +32,6 @@ const settings: SettingsSnapshot = {
   showSubtitleDividers: false,
   subtitleBlendsWithBackground: false, isOverlayLocked: false, uiLanguage: "en",
   retainSessionHistory: false, recordSessionAudio: false, audioInput: "system", windowsAudioSource: "", systemAudioTarget: { kind: "system" }, showInDock: false,
-  networkProxy: { mode: "system", url: null },
 };
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
@@ -308,12 +307,11 @@ function appleSettings(): SettingsSnapshot {
   return { ...settings, profiles: [appleProfile], activeProfileId: appleProfile.id, sourceLanguage: "en", targetLanguage: "original", languageCapabilities: { profileId: appleProfile.id, provider: "appleSpeech", textTranslation: "followService", targetLanguage: "original", sourceLanguages: ["en", "ja"], targetLanguages: ["original"] } };
 }
 
-it("shows no network proxy or credential form for Apple recognition plus Apple translation", async () => {
+it("shows no credential form for Apple recognition plus Apple translation", async () => {
   vi.mocked(getAppleSpeechSupport).mockResolvedValue(appleSupport);
   const native = { ...appleProfile, textTranslation: "apple" as const, credentialState: "present" as const, textCredentialState: "present" as const };
   await render({ ...appleSettings(), targetLanguage: "zh", profiles: [native], languageCapabilities: { profileId: native.id, provider: native.provider, textTranslation: "apple", targetLanguage: "zh", sourceLanguages: ["en"], targetLanguages: ["original", "zh", "en"] } });
   await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
-  expect(host.querySelector(".service-proxies")).toBeNull();
   expect(host.querySelector<HTMLInputElement>('input[type="password"]')?.value ?? "").toBe("");
   expect(profileCredentialEditorState).not.toHaveBeenCalled();
   expect(profileRevealCredential).not.toHaveBeenCalled();
@@ -340,13 +338,6 @@ it("does not bind active language controls to an inactive Apple configuration", 
   expect(host.querySelector(".apple-translation-language-controls")).toBeNull();
 });
 
-it("retains only the recognition proxy when custom recognition uses local Apple translation", async () => {
-  await render({ ...settings, sourceLanguage: "en", profiles: [{ ...profile, provider: "customOpenAIASR", credentialState: "present", speechCredentialState: "present", textCredentialState: "present", textTranslation: "apple" }] });
-  await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
-  expect(host.querySelectorAll(".service-proxies .network-proxy-form")).toHaveLength(1);
-  expect(host.querySelector(".service-proxies")?.textContent).toContain(I18N.settings.speechRecognition);
-  expect(host.querySelector(".service-proxies")?.textContent).not.toContain(I18N.settings.textTranslationLabel);
-});
 
 
 it("offers Apple only after this Mac reports availability and does not create it on preview", async () => {
@@ -396,7 +387,6 @@ it.each(["en", "ja"] as const)("shows local Apple resources and independent stag
   expect(host.textContent).toContain(I18N.settings.appleSpeechNotInstalled);
   expect(host.textContent).toContain(I18N.settings.checkSpeechRecognition);
   expect(host.textContent).not.toContain(I18N.settings.checkTextTranslation);
-  expect(host.querySelectorAll(".service-proxies .network-proxy-form").length).toBeLessThanOrEqual(1);
   expect(host.querySelector("#translation-languages")).toBeNull();
   expect(host.querySelectorAll(`[role="combobox"][aria-label="${I18N.settings.sourceLanguage}"]`)).toHaveLength(1);
   expect(host.textContent).toContain(I18N.settings.appleSpeechDownloadAndUse);
@@ -1004,7 +994,7 @@ it("clears an old-route connection result without replacing an unsaved credentia
   expect(host.querySelector(".connection-check .settings-feedback")?.textContent).toBe(diagnosticCopy().available);
   await change('.credential-panel input[type="password"]', "synthetic-unsaved-key");
   await change(".service-detail__name input", "Unsaved name");
-  await render({ ...snapshot, networkProxy: { mode: "direct", url: null } });
+  await render({ ...snapshot, profiles: [{ ...snapshot.profiles[0]!, speechTranslationMode: "asrMt" as const }] });
   expect(host.querySelector(".connection-check .settings-feedback")).toBeNull();
   expect(host.querySelector<HTMLInputElement>('.credential-panel input[type="password"]')!.value).toBe("synthetic-unsaved-key");
   expect(host.querySelector<HTMLInputElement>(".service-detail__name input")!.value).toBe("Unsaved name");
@@ -1012,13 +1002,13 @@ it("clears an old-route connection result without replacing an unsaved credentia
   expect(actions.saveProfileCredentials).not.toHaveBeenCalled();
 });
 
-it("rejects a late check from the old proxy and only checks the new route after a manual retry", async () => {
+it("rejects a late check from the old route and only checks the new route after a manual retry", async () => {
   let finish!: (result: Awaited<ReturnType<typeof testProfileConnection>>) => void;
   vi.mocked(testProfileConnection).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
     .mockResolvedValueOnce({ credential: "present", service: "available", reason: null });
   await render(); await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
   await click(diagnosticCopy().test);
-  await render({ ...settings, networkProxy: { mode: "direct", url: null } });
+  await render({ ...settings, profiles: [{ ...profile, speechTranslationMode: "asrMt" }] });
   await act(async () => { finish({ credential: "present", service: "unavailable", reason: "unreachable" }); });
   expect(host.querySelector(".connection-check .settings-feedback")).toBeNull();
   expect(host.querySelector<HTMLButtonElement>(".connection-check button")!.disabled).toBe(false);
@@ -1028,10 +1018,10 @@ it("rejects a late check from the old proxy and only checks the new route after 
   expect(testProfileConnection).toHaveBeenCalledTimes(2);
 });
 
-it("releases a timed-out old-route check without claiming the new proxy timed out", async () => {
+it("releases a timed-out old-route check without claiming the new route timed out", async () => {
   vi.useFakeTimers(); vi.mocked(testProfileConnection).mockImplementation(() => new Promise(() => {}));
   await render(); await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
-  await click(diagnosticCopy().test); await render({ ...settings, networkProxy: { mode: "direct", url: null } });
+  await click(diagnosticCopy().test); await render({ ...settings, profiles: [{ ...profile, speechTranslationMode: "asrMt" }] });
   await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
   expect(host.querySelector(".connection-check .settings-feedback")).toBeNull();
   expect(host.querySelector<HTMLButtonElement>(".connection-check button")!.disabled).toBe(false);
@@ -1288,12 +1278,6 @@ it("keeps an independent check for another profile when the active session fails
   expect(testProfileConnection).toHaveBeenCalledExactlyOnceWith("other-synthetic");
 });
 
-async function chooseStageProxy(index: number, label: string) {
-  await act(async () => host.querySelectorAll<HTMLButtonElement>('.service-proxies [role="combobox"]')[index]!.click());
-  const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(node => node.textContent === label)!;
-  await act(async () => option.click());
-}
-
 async function chooseTranslationPreset(id: string) {
   const copy = EN_PROVIDER_COPY;
   const label = id === "custom" ? copy.compatiblePresetCustom : OPENAI_COMPATIBLE_PRESETS.find(item => item.id === id)!.label;
@@ -1414,57 +1398,8 @@ it("requires a local model ID after choosing Ollama and can save it without a ke
   expect(actions.saveProfileCredentials.mock.calls[0]?.[1]).toMatchObject({ endpoint: "http://127.0.0.1:11434/v1", model: "synthetic-local-model", token: "", clearToken: true });
 });
 
-it("saves only the chosen stage with its profile and restores saved choices when switching editors", async () => {
-  const routed = { ...profile, textTranslation: "deepLX" as const };
-  const other = { ...routed, id: "other", name: "Other", speechNetworkProxy: { mode: "direct" as const, url: null } };
-  const snapshot = { ...settings, profiles: [routed, other] };
-  actions.updateProfile.mockResolvedValue(snapshot);
-  await render(snapshot);
-  await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
-  const selectors = host.querySelectorAll('.service-proxies [role="combobox"]');
-  expect(selectors.length).toBe(2);
-  expect(selectors[0]!.getAttribute("aria-label")).toBe(I18N.settings.speechRecognition);
-  expect(selectors[1]!.getAttribute("aria-label")).toBe(I18N.settings.textTranslationLabel);
-  await change(".service-detail__name input", "Unsaved name");
-  await chooseStageProxy(1, I18N.settings.networkProxyDirect);
-  expect(actions.updateProfile).toHaveBeenCalledExactlyOnceWith(profile.id, undefined, { textNetworkProxy: { mode: "direct", url: null } });
-  expect(host.querySelector<HTMLInputElement>(".service-detail__name input")!.value).toBe("Unsaved name");
-  await chooseStageProxy(0, I18N.settings.networkProxyCustom);
-  await click(I18N.settings.backToServices);
-  await act(async () => host.querySelectorAll<HTMLButtonElement>(".service-row__edit")[1]!.click());
-  expect(host.querySelector('.service-proxies [role="combobox"]')?.textContent).toContain(I18N.settings.networkProxyDirect);
-  expect(host.querySelector('.service-proxies input')).toBeNull();
-  await click(I18N.settings.backToServices);
-  await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
-  expect(host.querySelector('.service-proxies [role="combobox"]')?.textContent).toContain(I18N.settings.networkProxySystem);
-  expect(host.querySelector('.service-proxies input')).toBeNull();
-});
 
-it("keeps recognition check results when only the text route changes, and rejects a stale text result", async () => {
-  vi.mocked(testProfileConnection).mockResolvedValueOnce({ credential: "present", service: "available", reason: null });
-  const snapshot = { ...settings, profiles: [{ ...profile, credentialState: "present" as const, speechCredentialState: "present" as const, textCredentialState: "present" as const, textTranslation: "deepLX" as const }] };
-  await render(snapshot); await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
-  await click(I18N.settings.checkSpeechRecognition);
-  let finish!: (result: Awaited<ReturnType<typeof testProfileConnection>>) => void;
-  vi.mocked(testProfileConnection).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-  await click(I18N.settings.checkTextTranslation);
-  await render({ ...snapshot, profiles: [{ ...snapshot.profiles[0]!, textNetworkProxy: { mode: "direct", url: null } }] });
-  await act(async () => { finish({ credential: "present", service: "available", reason: null }); });
-  const results = host.querySelectorAll('.connection-check .settings-feedback');
-  expect(results.length).toBe(1);
-  expect(results[0]!.textContent).toBe(diagnosticCopy().available);
-  expect(testProfileConnection).toHaveBeenCalledTimes(2);
-});
 
-it("shows only one effective proxy for an integrated realtime service and locks profile proxies during a paused session", async () => {
-  await render({ ...settings, profiles: [{ ...profile, provider: "openAIRealtime" }] });
-  await act(async () => host.querySelector<HTMLButtonElement>(".service-row__edit")?.click());
-  expect(host.querySelectorAll('.service-proxies [role="combobox"]').length).toBe(1);
-  expect(host.querySelector('.service-proxies .settings-help-control__description')?.textContent).toContain(I18N.settings.networkProxyIntegratedScope);
-  await act(async () => root.render(<><ServiceProfiles settings={settings} sessionIsActive={false} sessionIsPaused /><SettingsToastRegion /></>));
-  for (const selector of host.querySelectorAll<HTMLButtonElement>('.service-proxies [role="combobox"]')) expect(selector.disabled).toBe(true);
-  expect(actions.updateProfile).not.toHaveBeenCalled();
-});
 
 
 it("prefills Azure nonsecret fields without reading its key and preserves an edited field against late metadata", async () => {
@@ -2342,7 +2277,6 @@ it("keeps legacy xAI Voice until explicitly switched and then shows the shared t
   expect(host.querySelector('.service-stage--translation [role="combobox"]')?.textContent).toBe("xAI Grok");
   expect(host.querySelector('#profile-xai-model-xai')).toBeNull();
   expect(host.querySelectorAll('.connection-check button')).toHaveLength(2);
-  expect(host.querySelectorAll('.service-proxies .network-proxy-form')).toHaveLength(2);
 });
 
 it("checks xAI recognition with only the speech draft and saves independent text model/key only on explicit submit", async () => {
@@ -2420,14 +2354,12 @@ it.each(["openAIRealtime", "googleGeminiLive", "azureOpenAIRealtime"] as const)(
   await render(snapshot);
   expect(host.querySelector('.speech-translation-mode-settings [role="combobox"]')?.textContent).toBe("Simultaneous translation");
   expect(host.querySelector('.service-stage--translation')).toBeNull();
-  expect(host.querySelectorAll('.service-proxies .network-proxy-form')).toHaveLength(1);
   await act(async () => host.querySelector<HTMLButtonElement>('.speech-translation-mode-settings [role="combobox"]')!.click());
   await act(async () => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(node => node.textContent === "ASR + MT")!.click());
   expect(actions.updateProfile).toHaveBeenCalledExactlyOnceWith(current.id, undefined, { speechTranslationMode: "asrMt" });
   await render({ ...snapshot, profiles: [{ ...current, speechTranslationMode: "asrMt" }] });
   expect(host.querySelector('.service-stage--translation [role="combobox"]')?.textContent).toBe("DeepL");
   expect(host.querySelectorAll('.connection-check button')).toHaveLength(2);
-  expect(host.querySelectorAll('.service-proxies .network-proxy-form')).toHaveLength(2);
   await act(async () => host.querySelector<HTMLButtonElement>('.speech-translation-mode-settings [role="combobox"]')!.click());
   await act(async () => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(node => node.textContent === "Simultaneous translation")!.click());
   expect(actions.updateProfile).toHaveBeenLastCalledWith(current.id, undefined, { speechTranslationMode: "simultaneous" });

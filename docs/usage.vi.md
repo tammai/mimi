@@ -19,7 +19,7 @@ Các phiên bản cũ gọi mục Mô hình và dịch vụ là “Giọng nói 
 
 ## Cài đặt và cập nhật
 
-1. Tải DMG macOS cho chip Apple hoặc Intel, bản EXE, MSI hoặc ZIP di động cho Windows x64, hoặc gói .deb / AppImage cho Linux x86_64 từ [bản phát hành mới nhất](https://github.com/yuxino/mimi/releases/latest), hoặc tự biên dịch từ mã nguồn.
+1. Tải DMG macOS cho chip Apple hoặc Intel, bản EXE, MSI hoặc ZIP di động cho Windows x64, hoặc gói .deb / AppImage cho Linux x86_64 từ [bản phát hành mới nhất](https://github.com/tammai/mimi/releases/latest), hoặc tự biên dịch từ mã nguồn.
 2. Mở Cài đặt → Mô hình và dịch vụ, thêm một cấu hình, nhập thông tin xác thực mà dịch vụ yêu cầu rồi lưu. Chọn ngôn ngữ nhận dạng và ngôn ngữ dịch.
 3. Phát một nội dung có lời nói rồi bật Phụ đề trực tiếp trong mục Phụ đề. Bạn cũng có thể bắt đầu từ menu của biểu tượng mimi trên thanh menu / khay hệ thống. Trên macOS 14.2 trở lên, khi thu Tất cả ứng dụng hoặc một ứng dụng được chọn, Mimi hỗ trợ quyền Chỉ ghi âm thanh hệ thống. Quyền ghi màn hình đã cấp trước đó vẫn được dùng lại mà không cần xin thêm quyền chỉ âm thanh. macOS 13–14.1 cần quyền Ghi màn hình và âm thanh hệ thống.
 
@@ -27,14 +27,14 @@ Biểu tượng mimi trên khay dùng menu hệ thống để bật/tắt phụ 
 
 Dịch vụ đám mây cần API key của chính bạn và có thể phát sinh phí sử dụng. Thông tin xác thực trên máy tính được lưu trong một tệp văn bản thuần riêng tư, được bảo vệ bằng quyền truy cập tệp cục bộ.
 
-Trên macOS, bản cài đặt Windows và Linux AppImage, mở Cài đặt → Chung → Cập nhật phần mềm. Mimi tải bản cập nhật kèm tiến độ rồi cho phép bạn cài đặt. Windows mở lại Mimi sau khi cài; macOS và Linux AppImage có thêm thao tác Khởi động lại để hoàn tất cập nhật. Các phiên bản cũ hơn v1.3.8 cần cài thủ công một lần để bật cập nhật trong ứng dụng.
+Mimi không tự cập nhật. Để nâng cấp, hãy thoát Mimi rồi cài phiên bản mới từ [github.com/tammai/mimi/releases](https://github.com/tammai/mimi/releases); cài đặt và thông tin xác thực dịch vụ vẫn được giữ nguyên.
 
 Xem [cấu hình dịch vụ giọng nói và tham số ngôn ngữ (tiếng Anh)](speech-language-setup.md#english) để biết ví dụ WebSocket tùy chỉnh, khác biệt giữa tự động nhận diện và gợi ý ngôn ngữ, cũng như phạm vi ngôn ngữ hiện tại của từng dịch vụ.
 
 ### Nền tảng hỗ trợ
 
 - macOS 13+ (chip Apple và Intel): chọn `_aarch64.dmg` cho chip Apple hoặc `_x64.dmg` cho Intel. Gói Intel có từ v1.4.4; đã qua kiểm tra biên dịch và ký, nhưng việc thu âm và quyền trên phần cứng Intel chưa được xác minh. Bộ cài DMG chưa được Apple công chứng (notarize). Nếu lần mở đầu tiên bị chặn, chọn Vẫn mở trong Cài đặt hệ thống → Quyền riêng tư và bảo mật. Xem ghi chú về quyền bên dưới khi nâng cấp từ bản cũ.
-- Windows x64: có bộ cài EXE / MSI bản xem trước chưa ký và, từ v1.4.3, gói ZIP di động; SmartScreen có thể cảnh báo. Giải nén `mimi_<version>_x64-portable.zip` và chạy `mimi.exe` mà không cần cài đặt. Máy phải có sẵn WebView2 (thường đã có trên Windows 11). Gói ZIP không chuyển cài đặt, thông tin xác thực dịch vụ hay tệp đã xuất vào thư mục của nó; cài đặt và tệp thông tin xác thực riêng tư nằm trong thư mục người dùng của ứng dụng, còn tệp xuất nằm ở nơi bạn đã lưu. Để cập nhật bản này, thoát Mimi và thay bằng ZIP mới từ trang Releases. Bản di động không dùng trình cập nhật trong ứng dụng.
+- Windows x64: có bộ cài EXE / MSI bản xem trước chưa ký và, từ v1.4.3, gói ZIP di động; SmartScreen có thể cảnh báo. Giải nén `mimi_<version>_x64-portable.zip` và chạy `mimi.exe` mà không cần cài đặt. Máy phải có sẵn WebView2 (thường đã có trên Windows 11). Gói ZIP không chuyển cài đặt, thông tin xác thực dịch vụ hay tệp đã xuất vào thư mục của nó; cài đặt và tệp thông tin xác thực riêng tư nằm trong thư mục người dùng của ứng dụng, còn tệp xuất nằm ở nơi bạn đã lưu. Để cập nhật bản này, thoát Mimi và thay bằng ZIP mới từ trang Releases.
 - Linux x86_64 bản xem trước (nền tảng Ubuntu 22.04+): dùng gói `.deb` hoặc AppImage. Cần PulseAudio hoặc PipeWire kèm `pipewire-pulse`, thiết bị đầu ra mặc định hoạt động và quyền truy cập tệp thông tin xác thực cục bộ riêng tư. Mặc định, âm thanh hệ thống lấy từ monitor của đầu ra hiện tại; bạn cũng có thể chọn một luồng phát riêng. Hãy khởi động lại phiên sau khi đổi thiết bị đầu ra mặc định. Nên dùng X11; trình tổng hợp Wayland có thể hạn chế định vị, luôn ở trên cùng và nhấp xuyên qua. Với phím tắt trên Wayland, dùng các lệnh hiển thị trong Cài đặt để tạo phím tắt hệ thống. Nếu môi trường desktop không hiển thị biểu tượng khay, hãy dùng cửa sổ Cài đặt; thu nhỏ nó để phụ đề tiếp tục chạy, còn đóng cửa sổ sẽ thoát Mimi trên Linux. Không có gói Linux ARM64. Xem [cài đặt và kiểm tra trên Linux (tiếng Anh)](development/linux.md).
 
 ### Quyền âm thanh hệ thống trên macOS
@@ -51,7 +51,7 @@ Quy trình phát hành hiện dùng một chứng chỉ tự ký cố định ch
 2. Dùng nút + để thêm đúng `/Applications/mimi.app` hoặc `/Applications/mimi-dev.app`, bật quyền và tự hoàn tất mọi bước xác thực của hệ thống. Không động đến ứng dụng Mimi còn lại hay các mục không liên quan.
 3. Mở lại chính ứng dụng đó, bật phụ đề bằng phím tắt hoặc nút Bắt đầu, rồi phát âm thanh có lời nói để kiểm tra phụ đề thực sự xuất hiện. Chỉ thấy công tắc được bật chưa chứng tỏ đã khôi phục.
 
-Thao tác này xóa một quyền ghi cũ, không phải chứng chỉ hay API key. Nếu một lần thử không giúp được, đừng lặp lại việc đặt lại mà hãy [báo lỗi](https://github.com/yuxino/mimi/issues), kèm phiên bản macOS, phiên bản Mimi và nguồn cài đặt. Đừng gửi API key hay nội dung phụ đề.
+Thao tác này xóa một quyền ghi cũ, không phải chứng chỉ hay API key. Nếu một lần thử không giúp được, đừng lặp lại việc đặt lại mà hãy [báo lỗi](https://github.com/tammai/mimi/issues), kèm phiên bản macOS, phiên bản Mimi và nguồn cài đặt. Đừng gửi API key hay nội dung phụ đề.
 
 Thông tin xác thực trên máy tính được lưu trong một tệp văn bản thuần riêng tư, được bảo vệ bằng quyền truy cập tệp. Thông tin xác thực cũ trong kho của hệ điều hành được tự động nhập một lần và chỉ bị xóa sau khi bản đã lưu được xác minh. Việc nhập có thể cần cấp quyền đọc kho cũ; sau khi hoàn tất, chuyển cấu hình, lưu và cập nhật chỉ dùng tệp. Thông tin xác thực cục bộ bị thiếu hoặc hỏng sẽ không quay lại dùng Keychain. Yêu cầu `codesign` truy cập khóa riêng để ký là một lời nhắc riêng khi biên dịch.
 

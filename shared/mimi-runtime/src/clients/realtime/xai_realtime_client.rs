@@ -99,7 +99,6 @@ struct Inner {
 
 #[derive(Clone)]
 pub struct XAIRealtimeClient {
-    network: crate::clients::transport::provider_network::ProviderNetwork,
     inner: Arc<Inner>,
     endpoint: url::Url,
     api_key: String,
@@ -109,10 +108,6 @@ pub struct XAIRealtimeClient {
 }
 
 impl XAIRealtimeClient {
-    pub(crate) fn network_endpoint(&self) -> url::Url {
-        self.endpoint.clone()
-    }
-
     pub fn with_source_language(mut self, source: crate::core::models::SourceLanguage) -> Self {
         self.source_hint = source;
         self
@@ -126,15 +121,6 @@ impl XAIRealtimeClient {
         let _content = self.inner.content_lock.lock().await;
         self.inner.turn.lock().await.clear_content();
         self.events.advance_content_revision()
-    }
-
-    /// Applied before connect so ASR and translation share one immutable route.
-    pub fn set_network(
-        &mut self,
-        network: crate::clients::transport::provider_network::ProviderNetwork,
-    ) -> Result<(), crate::clients::transport::provider_network::ProviderNetworkError> {
-        self.network = network;
-        Ok(())
     }
 
     pub fn new(
@@ -161,7 +147,6 @@ impl XAIRealtimeClient {
             return Err(XAIRealtimeClientError::InvalidTargetLanguage);
         }
         Ok(Self {
-            network: crate::clients::transport::provider_network::ProviderNetwork::default(),
             inner: Arc::new(Inner {
                 content_lock: Mutex::new(()),
                 sink: Mutex::new(None),
@@ -211,7 +196,7 @@ impl XAIRealtimeClient {
 
         let (socket, _) = tokio::time::timeout(
             Duration::from_secs(15),
-            crate::clients::transport::provider_network::websocket(request, &self.network),
+            crate::clients::transport::provider_network::websocket(request),
         )
         .await
         .map_err(|_| XAIRealtimeClientError::TransportFailure)?

@@ -21,8 +21,7 @@ class ReleasePreparationTests(unittest.TestCase):
             (root / "src-tauri/Info.plist").write_text(
                 '<?xml version="1.0"?><plist version="1.0"><dict/></plist>'
             )
-            for name in ("prepare-macos-release.sh", "extract-macos-updater.py"):
-                shutil.copy2(SCRIPTS / name, scripts / name)
+            shutil.copy2(SCRIPTS / "prepare-macos-release.sh", scripts / "prepare-macos-release.sh")
             (scripts / "macos-release-identity.txt").write_text("A" * 40)
             for name in ("verify-macos-release.sh", "verify-macos-release-source.sh"):
                 path = scripts / name
@@ -57,7 +56,7 @@ assert args[:4] == ["run", "tauri", "--", "build"]
 assert (root / "dist").is_dir()
 config = json.loads(pathlib.Path(args[args.index("--config") + 1]).read_text())
 assert config["build"]["beforeBuildCommand"] == ""
-assert config["bundle"]["createUpdaterArtifacts"] is False
+assert "createUpdaterArtifacts" not in config["bundle"]
 if os.environ["TEST_FAILURE"] == "native":
     sys.exit(24)
 intel = "--target" in args
@@ -80,29 +79,29 @@ shutil.copy2(config["bundle"]["macOS"]["infoPlist"], app / "Info.plist")
             result = subprocess.run(["bash", str(scripts / "prepare-macos-release.sh")],
                                     cwd=root, env=env, capture_output=True, text=True, timeout=30)
             calls = [json.loads(line) for line in (root / "calls.jsonl").read_text().splitlines()]
-            archives = list((root / "output").rglob("*.tar.gz"))
-            return result, calls, len(archives)
+            dmgs = list((root / "output").rglob("*.dmg"))
+            return result, calls, len(dmgs)
 
     def test_builds_one_frontend_before_both_signed_architectures(self):
-        result, calls, archives = self.prepare()
+        result, calls, dmgs = self.prepare()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(calls[0], ["run", "build"])
         self.assertEqual(len(calls), 3)
         self.assertNotIn("--target", calls[1])
         self.assertIn("x86_64-apple-darwin", calls[2])
-        self.assertEqual(archives, 2)
+        self.assertEqual(dmgs, 2)
 
     def test_frontend_failure_prevents_any_native_build(self):
-        result, calls, archives = self.prepare("frontend")
+        result, calls, dmgs = self.prepare("frontend")
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(calls, [["run", "build"]])
-        self.assertEqual(archives, 0)
+        self.assertEqual(dmgs, 0)
 
     def test_first_native_failure_prevents_second_architecture(self):
-        result, calls, archives = self.prepare("native")
+        result, calls, dmgs = self.prepare("native")
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(len(calls), 2)
-        self.assertEqual(archives, 0)
+        self.assertEqual(dmgs, 0)
 
 
 if __name__ == "__main__":

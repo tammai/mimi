@@ -5,7 +5,6 @@ use super::*;
 #[tokio::test]
 async fn custom_recognition_completion_contracts_reach_the_public_pipeline_and_controller() {
     use crate::core::lifecycle::session::TranslationSessionController;
-    use crate::core::services::network_proxy::{ProxyConfig, ProxyMode};
     use futures_util::{SinkExt, StreamExt};
     use serde_json::{json, Value};
     use tokio_tungstenite::{accept_async, tungstenite::Message};
@@ -31,13 +30,7 @@ async fn custom_recognition_completion_contracts_reach_the_public_pipeline_and_c
         .validated()
         .unwrap();
         let (events, mut receiver) = provider_event_channel();
-        let mut client = HighQualityTranslationClient::new_custom(&configuration, events).unwrap();
-        let network = ProviderNetwork::resolve(&ProxyConfig {
-            mode: ProxyMode::Direct,
-            url: None,
-        })
-        .unwrap();
-        client.set_stage_networks(network.clone(), network).unwrap();
+        let client = HighQualityTranslationClient::new_custom(&configuration, events).unwrap();
         let (draft_observed_tx, draft_observed_rx) = oneshot::channel();
         let (completion_sent_tx, completion_sent_rx) = oneshot::channel();
         let draft = case["draft"].as_str().unwrap().to_owned();

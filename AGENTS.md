@@ -9,6 +9,7 @@ Preserve these product constraints:
 - Capture system audio by default. Microphone capture requires explicit selection and starting a session. Allow either or both sources, with independent capture, bounded queues, recognition sessions and subtitle state. Never mix sources, silently fall back, or request microphone permission for system-only sessions. Changing selected sources requires stopping and clears the audio-recording opt-in. Preserve source identity in subtitles and recordings.
 - Desktop subtitle history retention and selected-input audio recording are off by default. When enabled, save bounded confirmed subtitles and/or selected audio to private local session files as content arrives. Do not keep full session transcripts or PCM recordings in memory; only bounded overlay display content and size/limit metadata may remain there. New sessions and normal exit finalize the local files. Disabling an option clears its current-session content; saved sessions require explicit deletion.
 - Store production API credentials in a dedicated private local file, separate from preferences and profile metadata. This explicit user request supersedes the earlier OS-keychain-only rule. Native credential stores are compatibility sources for automatic one-time import and verified retirement of Mimi-owned old items; never touch them in normal snapshots, reads, saves, deletes, switching or updates after import. Delete old items only after durable local write and read-back verification; checkpoint successful slots and cleanup for retry. Use atomic writes, Unix 0700/0600 protection and private Windows ACLs. Keep keys out of environment variables, source control, diagnostics and exports. Development uses the same editable local-file design with its own app-scoped directory. Do not read `.env`, create environment-backed presets, or automatically share production configuration or credentials.
+- Mimi has no in-app updater and must not check for, download or install updates from any server. Users upgrade manually from https://github.com/tammai/mimi/releases.
 - Keep diagnostics content-free: timing, counts, language codes, status codes, and sanitized error labels are acceptable; recognized or translated text is not.
 
 ## Repository map
@@ -40,7 +41,7 @@ Preserve these product constraints:
   geometry, transient controls, OS presentation, monitor coordinates and settings
   creation. `lib.rs` owns app/tray wiring.
 - `src-tauri/src/platform/{macos,windows,linux}/`: native shell startup,
-  Dock/quit integration and updater cleanup. Keep capture in `audio/` and
+  and Dock/quit integration. Keep capture in `audio/` and
   overlay interaction in `windows/`.
 - `src-tauri/src/platform/menu.rs`: native application/tray menu resources,
   localization and state listeners. `platform/language.rs` owns native UI
@@ -89,7 +90,7 @@ Preserve these product constraints:
 - `scripts/check.sh`: canonical automated test and strict-build entry point.
 - `scripts/package-app.sh`: release-shaped local build via `tauri build`, signed with the stable local identity; compare its identity before replacing a release, especially older ad-hoc installations.
 - `scripts/macos/codesign-identity.sh`: honors explicit `MIMI_CODESIGN_IDENTITY`, then a per-Mac public certificate fingerprint saved after an approved local migration; otherwise it selects the exact fingerprint of the unique `mimi Local Development` identity or reports unavailable. A missing/invalid pinned identity fails closed rather than reverting to self-signing. macOS packaging and development launch fail closed rather than use ad-hoc signing.
-- `scripts/macos/prepare-macos-release.sh`: prepares public macOS assets on the signing Mac using the certificate pinned in `scripts/macos/macos-release-identity.txt`. Keep the private key local. Tag CI verifies the staged draft assets, source revision, updater signature, and DMG; never restore an ad-hoc fallback. See `docs/development/macos-release-signing.md`.
+- `scripts/macos/prepare-macos-release.sh`: prepares public macOS assets on the signing Mac using the certificate pinned in `scripts/macos/macos-release-identity.txt`. Keep the private key local. Tag CI verifies the staged DMGs and their source revision; never restore an ad-hoc fallback. See `docs/development/macos-release-signing.md`.
 - `scripts/macos/verify-macos-install-identity.sh`: compares the complete designated requirement before a formal app is replaced.
 - `.github/workflows/ci.yml`: CI (Rust fmt/clippy/test on macOS, Windows, and Linux, frontend checks).
 
@@ -270,5 +271,5 @@ Before committing, inspect the diff for credentials, recordings, subtitle conten
 
 - Write public release notes in English first, followed by Vietnamese, using `## English` and `## Tiếng Việt` sections. Translate the same changes, installation/update requirements, and verification limits; keep links, filenames, version numbers, and checksums exact.
 - Keep release titles concise: product and version, with any descriptive subtitle in English and Vietnamese. Do not publish Vietnamese-only or English-only release descriptions.
-- Use the same reviewed bilingual notes for GitHub Releases and updater metadata. Check generated release text before publishing; autogenerated commit lists alone are not bilingual release notes.
+- Check generated release text before publishing; autogenerated commit lists alone are not bilingual release notes.
 - Credit other contributors for work first shipped in that release with plain `@username` mentions, then verify their GitHub Contributors avatars on the public release page. Omit self-thanks when the maintainer publishes their own work. Do not repeat historical credit on later releases just because they bundle existing work.

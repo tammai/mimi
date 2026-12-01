@@ -26,7 +26,7 @@ if [[ $# -eq 2 && "$1" == --target && "$(uname -s)" == Darwin ]]; then
   esac
 elif [[ $# -ne 0 ]]; then
   echo "Usage: ./scripts/package-app.sh [--target x86_64-apple-darwin|aarch64-apple-darwin]" >&2
-  echo "Use prepare-macos-release.sh for public signed updater artifacts." >&2
+  echo "Use prepare-macos-release.sh for public signed release assets." >&2
   exit 2
 fi
 
@@ -62,10 +62,9 @@ EOF
   echo "using macOS signing identity: $APPLE_SIGNING_IDENTITY"
 fi
 
-# Local QA packages are signed with the development identity, not the public
-# updater signature. Do not require or use the release updater private key for
-# QA; prepare-macos-release.sh creates updater artifacts on the signing Mac.
-npm run tauri -- build ${TARGET_ARGS[@]+"${TARGET_ARGS[@]}"} --config '{"bundle":{"createUpdaterArtifacts":false}}' -- --locked --profile local-package
+# Local QA packages are signed with the development identity; public release
+# assets come from prepare-macos-release.sh on the signing Mac.
+npm run tauri -- build ${TARGET_ARGS[@]+"${TARGET_ARGS[@]}"} -- --locked --profile local-package
 
 BUNDLE_DIR="$TARGET_DIR/${TARGET:+$TARGET/}local-package/bundle"
 echo "Bundle produced under: $BUNDLE_DIR"

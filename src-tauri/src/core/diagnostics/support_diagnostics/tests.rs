@@ -162,7 +162,7 @@ fn issue_link_has_a_fixed_public_destination_and_only_safe_facts() {
     });
     let url = url::Url::parse(&issue.url).unwrap();
     assert_eq!(url.host_str(), Some("github.com"));
-    assert_eq!(url.path(), "/yuxino/mimi/issues/new");
+    assert_eq!(url.path(), "/tammai/mimi/issues/new");
     assert!(issue.url.len() <= 6000);
     let body = url.query_pairs().find(|(key, _)| key == "body").unwrap().1;
     assert!(body.contains(&issue.report));
@@ -595,7 +595,7 @@ fn full_journal_report_fits_the_byte_bound_and_uses_the_fixed_paste_fallback() {
     assert!(issue.url.len() <= 6000);
     let url = url::Url::parse(&issue.url).unwrap();
     assert_eq!(url.host_str(), Some("github.com"));
-    assert_eq!(url.path(), "/yuxino/mimi/issues/new");
+    assert_eq!(url.path(), "/tammai/mimi/issues/new");
     let body = url.query_pairs().find(|(key, _)| key == "body").unwrap().1;
     assert!(body.contains("Paste the diagnostic snapshot"));
     assert!(!body.contains("translation_backoff"));

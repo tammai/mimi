@@ -40,7 +40,6 @@ const SETTINGS: SettingsSnapshot = {
   windowsAudioSource: "",
   systemAudioTarget: { kind: "system" },
   showInDock: false,
-  networkProxy: { mode: "system", url: null },
 };
 
 describe("mergeSettingsSnapshot", () => {
@@ -56,13 +55,6 @@ describe("mergeSettingsSnapshot", () => {
     expect(mergeSettingsSnapshot({ ...recording, audioInput: "both" }, { audioInput: "microphone" }).recordSessionAudio).toBe(false);
     expect(mergeSettingsSnapshot({ ...recording, audioInput: "both" }, { audioInput: "system" }).recordSessionAudio).toBe(false);
     expect(mergeSettingsSnapshot(recording, { audioInput: "system" }).recordSessionAudio).toBe(true);
-  });
-  it("normalizes the proxy route while preserving it across unrelated saves", () => {
-    const custom = mergeSettingsSnapshot(SETTINGS, { networkProxy: { mode: "custom", url: "socks5h://127.0.0.1" } });
-    expect(custom.networkProxy).toEqual({ mode: "custom", url: "socks5h://127.0.0.1:1080" });
-    expect(mergeSettingsSnapshot(custom, { fontSize: 20 }).networkProxy).toEqual(custom.networkProxy);
-    expect(mergeSettingsSnapshot(custom, { networkProxy: { mode: "direct", url: "discarded" } }).networkProxy).toEqual({ mode: "direct", url: null });
-    expect(mergeSettingsSnapshot(custom, { networkProxy: { mode: "custom", url: "http://user:synthetic-secret@127.0.0.1" } }).networkProxy).toEqual(custom.networkProxy);
   });
   it("keeps a divider choice through unrelated saves and permits disabling it", () => {
     expect(mergeSettingsSnapshot(SETTINGS, {}).showIntermediateSubtitles).toBe(true);
@@ -509,9 +501,9 @@ describe("SnapshotStreamBootstrap", () => {
     expect(f.consumers.applySession.mock.calls.flat()).toEqual(["idle", "listening", "confirmed-subtitle-snapshot"]);
     await vi.advanceTimersByTimeAsync(8 * 60 * 60 * 1000);
     expect(f.sources.getSettings).toHaveBeenCalledOnce();
-    read.resolve("persisted-display-and-proxy-preferences");
+    read.resolve("persisted-display-preferences");
     await vi.advanceTimersByTimeAsync(0);
-    expect(f.consumers.applySettings).toHaveBeenCalledExactlyOnceWith("persisted-display-and-proxy-preferences");
+    expect(f.consumers.applySettings).toHaveBeenCalledExactlyOnceWith("persisted-display-preferences");
     expect(f.bootstrap.ready).toBe(true);
     expect(f.consumers.onReady).toHaveBeenCalledOnce();
     f.bootstrap.dispose();

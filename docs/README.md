@@ -16,7 +16,7 @@ Hướng dẫn cấu hình dịch vụ hiện chỉ có tiếng Anh. / Service s
 
 ## Ghi chú phát hành / Release notes
 
-[Tất cả bản phát hành / Published releases](https://github.com/yuxino/mimi/releases)
+[Tất cả bản phát hành / Published releases](https://github.com/tammai/mimi/releases)
 
 ## Development
 

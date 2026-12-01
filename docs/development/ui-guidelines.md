@@ -180,8 +180,8 @@ These project rules apply to implementation and review.
 - Configuration, custom recognition and translation display names use the shared automatic name
   field: preserve the visible draft, spaces, caret and IME composition while
   saving quietly. Serialize/coalesce writes per field, keep failed drafts with
-  inline retry, and update only the requested metadata so an alias or proxy
-  cannot replay an old configuration name. Keep compact labels single-line;
+  inline retry, and update only the requested metadata so an alias cannot
+  replay an old configuration name. Keep compact labels single-line;
   expanded editing is explicit.
 
 - A preference with a coalesced save queue must keep that queue in the settings
@@ -189,11 +189,6 @@ These project rules apply to implementation and review.
   share the latest unsent choice; an older page must not submit it after a newer
   choice. Preserve a legitimate queued choice when leaving without a replacement,
   and keep previews/notifications owned by the currently mounted view.
-
-- Proxy system/direct choices save immediately. A custom address saves on blur,
-  Enter or explicit paste; typing stays local and saving does not run a probe.
-  Preserve failed mode/address drafts for retry and deduplicate Enter followed
-  by blur against the acknowledged value. Keep the active-session save guard.
 
 ## Choose feedback by purpose
 

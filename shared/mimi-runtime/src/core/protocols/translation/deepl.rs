@@ -1,4 +1,4 @@
-//! Official DeepL text translation API. No proxy URL or credentials in diagnostics.
+//! Official DeepL text translation API. No credentials in diagnostics.
 
 use super::deepl_languages::{wire_code, DEEPL_SOURCE_CODES, DEEPL_TARGET_CODES};
 use crate::core::models::{SourceLanguage, TargetLanguage};

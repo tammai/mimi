@@ -19,7 +19,7 @@ Dans les anciennes versions, Modèles et services s’appelle « Parole et tradu
 
 ## Installation et mises à jour
 
-1. Téléchargez le DMG macOS pour puce Apple ou Intel, le EXE / MSI / ZIP portable Windows x64, ou le .deb / AppImage Linux x86_64 depuis la [dernière version](https://github.com/yuxino/mimi/releases/latest). Vous pouvez aussi compiler les sources.
+1. Téléchargez le DMG macOS pour puce Apple ou Intel, le EXE / MSI / ZIP portable Windows x64, ou le .deb / AppImage Linux x86_64 depuis la [dernière version](https://github.com/tammai/mimi/releases/latest). Vous pouvez aussi compiler les sources.
 2. Ouvrez Réglages → Modèles et services, ajoutez une configuration, saisissez les identifiants demandés et enregistrez. Choisissez les langues de reconnaissance et de traduction.
 3. Lancez un contenu audio et activez les sous-titres en direct dans Sous-titres, ou démarrez depuis l’icône mimi de la barre de menus ou de la zone de notification. Sous macOS 14.2 et ultérieur, toutes les applications et une application sélectionnée peuvent utiliser l’autorisation d’enregistrement de l’audio système uniquement. Les autorisations de capture d’écran existantes sont réutilisées sans autre demande. macOS 13–14.1 exige l’enregistrement de l’écran et de l’audio système.
 
@@ -27,14 +27,14 @@ L’icône mimi utilise le menu système pour démarrer/arrêter les sous-titres
 
 Pour les services cloud, vous devez fournir vos propres identifiants API ; leur utilisation peut être facturée. Les identifiants de l’application de bureau sont stockés en clair dans un fichier privé local protégé par les permissions du fichier.
 
-macOS, les installations Windows et Linux AppImage proposent les mises à jour dans Réglages → Général → Mise à jour du logiciel. Mimi affiche la progression puis permet l’installation. Windows rouvre Mimi après l’installation ; macOS et Linux AppImage proposent un redémarrage pour terminer. Les versions antérieures à v1.3.8 nécessitent une installation manuelle avant de pouvoir se mettre à jour dans l’application.
+Mimi ne se met pas à jour automatiquement. Pour passer à une nouvelle version, quittez Mimi puis installez-la depuis [github.com/tammai/mimi/releases](https://github.com/tammai/mimi/releases) ; les réglages et les identifiants des services sont conservés.
 
 Les exemples WebSocket, la détection automatique, les indications de langue et les langues prises en charge sont décrits dans [la configuration des services vocaux et des langues (anglais)](speech-language-setup.md#english).
 
 ### Plateformes
 
 - macOS 13+ (puce Apple et Intel) : choisissez `_aarch64.dmg` pour une puce Apple, `_x64.dmg` pour Intel. Les paquets Intel sont disponibles depuis v1.4.4 ; compilation et signature sont vérifiées, mais la capture audio et les autorisations sur un Mac Intel restent à vérifier. Les DMG ne sont pas notarisés par Apple. Si le premier lancement est bloqué, choisissez Ouvrir quand même dans Réglages Système → Confidentialité et sécurité. Consultez les indications ci-dessous pour une ancienne installation.
-- Windows x64 : installateurs de préversion EXE / MSI non signés et ZIP portable depuis v1.4.3. SmartScreen peut afficher un avertissement. Extrayez `mimi_<version>_x64-portable.zip` et lancez `mimi.exe`. WebView2 doit être installé (généralement présent sous Windows 11). Réglages et fichiers privés d’identifiants restent dans le répertoire utilisateur de l’application, et les exports à l’emplacement choisi ; le ZIP ne les déplace pas dans son dossier. Pour mettre à jour, quittez Mimi et remplacez-le par le nouveau ZIP de Releases. La version portable n’exécute pas l’installateur de mise à jour intégré.
+- Windows x64 : installateurs de préversion EXE / MSI non signés et ZIP portable depuis v1.4.3. SmartScreen peut afficher un avertissement. Extrayez `mimi_<version>_x64-portable.zip` et lancez `mimi.exe`. WebView2 doit être installé (généralement présent sous Windows 11). Réglages et fichiers privés d’identifiants restent dans le répertoire utilisateur de l’application, et les exports à l’emplacement choisi ; le ZIP ne les déplace pas dans son dossier. Pour mettre à jour, quittez Mimi et remplacez-le par le nouveau ZIP de Releases.
 - Linux x86_64 en préversion (base Ubuntu 22.04+) : `.deb` et AppImage nécessitent PulseAudio ou PipeWire avec `pipewire-pulse`, une sortie audio par défaut fonctionnelle et l’accès au fichier privé d’identifiants. Par défaut, l’audio système provient du moniteur de sortie actuel ; vous pouvez aussi choisir un flux de lecture individuel. Redémarrez la session après avoir changé la sortie par défaut. X11 est recommandé. Wayland peut limiter le positionnement, le maintien au premier plan et le passage des clics. Utilisez les commandes affichées dans Mimi pour créer des raccourcis clavier système. Sans icône de notification, utilisez Réglages. Réduire la fenêtre laisse Mimi actif ; fermer Réglages quitte Mimi sous Linux. Aucun paquet Linux ARM64 n’est fourni. Voir [installation et vérification Linux (anglais)](development/linux.md).
 
 ### Autorisations audio sous macOS
@@ -53,7 +53,7 @@ Si l’autorisation est activée mais la capture refusée, quittez et rouvrez d�
 2. Avec +, ajoutez le bon `/Applications/mimi.app` ou `/Applications/mimi-dev.app` et activez l’autorisation. Effectuez vous-même l’authentification système demandée. Conservez l’autre version de Mimi et les autres applications.
 3. Rouvrez la même application, démarrez les sous-titres par raccourci ou bouton et jouez un audio contenant de la parole. Vérifiez que des sous-titres apparaissent réellement ; un interrupteur activé ne suffit pas à confirmer le rétablissement.
 
-Cela supprime l’ancienne autorisation d’enregistrement, pas un certificat ou une clé API. Si une tentative ne suffit pas, ne répétez pas les réinitialisations. [Signalez le problème](https://github.com/yuxino/mimi/issues) avec les versions de macOS et de Mimi, la source d’installation et l’erreur, sans clés API ni contenu des sous-titres.
+Cela supprime l’ancienne autorisation d’enregistrement, pas un certificat ou une clé API. Si une tentative ne suffit pas, ne répétez pas les réinitialisations. [Signalez le problème](https://github.com/tammai/mimi/issues) avec les versions de macOS et de Mimi, la source d’installation et l’erreur, sans clés API ni contenu des sous-titres.
 
 Les anciens identifiants du système sont importés une seule fois, puis supprimés après vérification de leur sauvegarde dans le fichier privé en clair. L’importation peut demander l’autorisation de les lire. Ensuite, changement de configuration, enregistrement et mise à jour utilisent uniquement le fichier. Un fichier absent ou endommagé ne provoque pas de retour au Trousseau. Une demande de `codesign` pour la clé privée de signature est une demande distincte lors de la compilation.
 

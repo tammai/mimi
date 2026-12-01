@@ -28,10 +28,9 @@ pub(super) async fn prepare_replacement(
     client: &GeminiLiveClient,
 ) -> Result<(Sink, Stream), GeminiLiveClientError> {
     let request = client.authenticated_request()?;
-    let (socket, _) =
-        crate::clients::transport::provider_network::websocket(request, &client.network)
-            .await
-            .map_err(connection_error)?;
+    let (socket, _) = crate::clients::transport::provider_network::websocket(request)
+        .await
+        .map_err(connection_error)?;
     let (mut sink, mut stream) = socket.split();
     let setup = GeminiLiveRequestEncoder::setup(client.target_language)
         .map_err(|_| GeminiLiveClientError::InvalidTargetLanguage)?;

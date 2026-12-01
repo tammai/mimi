@@ -3,17 +3,17 @@
   <h1>Mimi</h1>
   <p>เพิ่มคำบรรยายแปลสดให้วิดีโอที่กำลังเล่น</p>
   <p>
-    <a href="https://github.com/yuxino/mimi/releases/latest"><img src="https://img.shields.io/github/v/release/yuxino/mimi?style=flat&amp;logo=github&amp;logoColor=white" alt="รุ่นล่าสุด"></a>
-    <a href="https://github.com/yuxino/mimi/releases"><img src="https://img.shields.io/github/downloads/yuxino/mimi/total?style=flat&amp;labelColor=a85f82&amp;color=e889b5" alt="ยอดดาวน์โหลดทั้งหมด"></a>
-    <a href="https://github.com/yuxino/mimi/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/yuxino/mimi/ci.yml?style=flat&amp;logo=githubactions&amp;logoColor=white&amp;branch=main&amp;event=push&amp;label=CI" alt="สถานะ CI บน main"></a>
-    <a href="../../LICENSE"><img src="https://img.shields.io/github/license/yuxino/mimi?style=flat&amp;logo=opensourceinitiative&amp;logoColor=white" alt="สัญญาอนุญาต MIT"></a>
+    <a href="https://github.com/tammai/mimi/releases/latest"><img src="https://img.shields.io/github/v/release/tammai/mimi?style=flat&amp;logo=github&amp;logoColor=white" alt="รุ่นล่าสุด"></a>
+    <a href="https://github.com/tammai/mimi/releases"><img src="https://img.shields.io/github/downloads/tammai/mimi/total?style=flat&amp;labelColor=a85f82&amp;color=e889b5" alt="ยอดดาวน์โหลดทั้งหมด"></a>
+    <a href="https://github.com/tammai/mimi/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/tammai/mimi/ci.yml?style=flat&amp;logo=githubactions&amp;logoColor=white&amp;branch=main&amp;event=push&amp;label=CI" alt="สถานะ CI บน main"></a>
+    <a href="../../LICENSE"><img src="https://img.shields.io/github/license/tammai/mimi?style=flat&amp;logo=opensourceinitiative&amp;logoColor=white" alt="สัญญาอนุญาต MIT"></a>
   </p>
   <p>
-    <a href="https://github.com/yuxino/mimi/releases/latest"><img src="https://img.shields.io/badge/macOS-13%2B-555?style=flat&amp;logo=apple&amp;logoColor=white" alt="macOS 13+"></a>
-    <a href="https://github.com/yuxino/mimi/releases/latest"><img src="https://img.shields.io/badge/Windows-x64-0078D4?style=flat&amp;logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTF2MTFIMHptMTMgMGgxMXYxMUgxM3pNMCAxM2gxMXYxMUgwem0xMyAwaDExdjExSDEzeiIvPjwvc3ZnPg%3D%3D&amp;logoColor=white" alt="Windows x64"></a>
-    <a href="https://github.com/yuxino/mimi/releases/latest"><img src="https://img.shields.io/badge/Linux-x86__64-FCC624?style=flat&amp;logo=linux&amp;logoColor=white" alt="Linux"></a>
+    <a href="https://github.com/tammai/mimi/releases/latest"><img src="https://img.shields.io/badge/macOS-13%2B-555?style=flat&amp;logo=apple&amp;logoColor=white" alt="macOS 13+"></a>
+    <a href="https://github.com/tammai/mimi/releases/latest"><img src="https://img.shields.io/badge/Windows-x64-0078D4?style=flat&amp;logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTF2MTFIMHptMTMgMGgxMXYxMUgxM3pNMCAxM2gxMXYxMUgwem0xMyAwaDExdjExSDEzeiIvPjwvc3ZnPg%3D%3D&amp;logoColor=white" alt="Windows x64"></a>
+    <a href="https://github.com/tammai/mimi/releases/latest"><img src="https://img.shields.io/badge/Linux-x86__64-FCC624?style=flat&amp;logo=linux&amp;logoColor=white" alt="Linux"></a>
   </p>
-  <p><a href="https://github.com/yuxino/mimi/releases/latest"><strong>ดาวน์โหลด Mimi</strong></a> · <a href="https://mimi.yuxino.cn/th/">เว็บไซต์</a> · <a href="../usage.th.md">คู่มือใช้งาน</a></p>
+  <p><a href="https://github.com/tammai/mimi/releases/latest"><strong>ดาวน์โหลด Mimi</strong></a> · <a href="https://mimi.yuxino.cn/th/">เว็บไซต์</a> · <a href="../usage.th.md">คู่มือใช้งาน</a></p>
   <p>
     <a href="../../README.md">Tiếng Việt</a> · <a href="../../README_EN.md">English</a> · <a href="ja.md">日本語</a> · <a href="th.md"><strong>ภาษาไทย</strong></a> · <a href="ko.md">한국어</a> · <a href="fr.md">Français</a> · <a href="de.md">Deutsch</a> · <a href="ru.md">Русский</a>
   </p>
@@ -38,14 +38,14 @@
 
 Mac ที่ใช้ชิป Apple และรองรับ macOS 26+ สามารถใช้[บริการ Apple ในเครื่องโดยไม่ต้องมี API key](../provider-setup.md#apple-speech) หลังดาวน์โหลดทรัพยากรภาษาแล้ว
 
-1. **ดาวน์โหลดและติดตั้ง**: เลือกไฟล์จาก[หน้าดาวน์โหลด](https://github.com/yuxino/mimi/releases/latest): DMG สำหรับ macOS 13+ (ชิป Apple / Intel), EXE สำหรับ Windows x64 หรือ AppImage / DEB สำหรับ Linux x86_64
+1. **ดาวน์โหลดและติดตั้ง**: เลือกไฟล์จาก[หน้าดาวน์โหลด](https://github.com/tammai/mimi/releases/latest): DMG สำหรับ macOS 13+ (ชิป Apple / Intel), EXE สำหรับ Windows x64 หรือ AppImage / DEB สำหรับ Linux x86_64
 2. **ตั้งค่าบริการ**: ใน การตั้งค่า → โมเดลและบริการ เพิ่ม OpenAI, Gemini, xAI หรือบริการอื่นที่รองรับ ใส่ API key ของคุณเองและข้อมูลที่บริการต้องการ แล้วบันทึก ดูวิธีรับคีย์และข้อมูลที่ต้องกรอกใน[คู่มือตั้งค่า (ภาษาอังกฤษ)](../provider-setup.md#choose)
 3. **เลือกเสียงและภาษา**: ในการตั้งค่าเสียงและภาษา เลือกภาษาที่พูดและภาษาแปล เสียงคอมพิวเตอร์จะถูกเลือกไว้ก่อน หากต้องการแปลเสียงของคุณเอง ให้เลือกไมโครโฟน หรือเลือกทั้งสองแหล่งเสียงได้
 4. **เริ่มคำบรรยาย**: เปิดคำบรรยายสดในหน้าคำบรรยาย อนุญาตสิทธิ์ที่ระบบขอ แล้วเล่นเนื้อหาที่มีเสียงพูด
 
 ## ต้องการความช่วยเหลือ?
 
-[คู่มือการใช้งาน](../usage.th.md) ครอบคลุมการติดตั้ง สิทธิ์ การแสดงคำบรรยาย และการบันทึก หากไม่มีคำบรรยายหรือเชื่อมต่อไม่ได้ ให้ดู[ข้อผิดพลาดในการรู้จำเสียง](../usage.th.md#errors) ก่อน หากยังไม่หาย [แจ้งปัญหา](https://github.com/yuxino/mimi/issues)ได้
+[คู่มือการใช้งาน](../usage.th.md) ครอบคลุมการติดตั้ง สิทธิ์ การแสดงคำบรรยาย และการบันทึก หากไม่มีคำบรรยายหรือเชื่อมต่อไม่ได้ ให้ดู[ข้อผิดพลาดในการรู้จำเสียง](../usage.th.md#errors) ก่อน หากยังไม่หาย [แจ้งปัญหา](https://github.com/tammai/mimi/issues)ได้
 
 ## ร่วมพัฒนา
 
@@ -82,7 +82,7 @@ Mac ที่ใช้ชิป Apple และรองรับ macOS 26+ ส�
   <a href="https://github.com/ryannyui"><img src="../assets/contributors/ryannyui.svg" width="40" height="40" alt="@ryannyui"></a>
 </p>
 
-[ผู้ร่วมพัฒนาทั้งหมด](https://github.com/yuxino/mimi/graphs/contributors)
+[ผู้ร่วมพัฒนาทั้งหมด](https://github.com/tammai/mimi/graphs/contributors)
 
 ## ชุมชน
 

@@ -100,7 +100,7 @@ whole frames; it is not a claim about the server's VAD threshold.
 | Apple Speech/Translation | Local native services and language assets. | No cloud region selector; connected-state health is not a network RTT sample. |
 
 A nearby ingress can reduce network RTT, but model processing, sentence/VAD
-waiting, queueing, rate-limit recovery and proxy routing also affect completed
+waiting, queueing, and rate-limit recovery also affect completed
 subtitles. Alibaba explicitly separates ingress/storage region from inference
 scope. Compare the same audio/model/route using stage diagnostics; a WebSocket
 Ping measures neither the independent text service nor audio-to-screen delay.

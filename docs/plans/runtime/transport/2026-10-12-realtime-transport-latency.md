@@ -6,7 +6,7 @@ while preserving the selected route, protocol and subtitle behavior.
 
 **Architecture:** Desktop and Android create provider WebSockets in
 `shared/mimi-runtime/src/clients/transport/provider_network.rs`. Apply one low-latency
-TCP policy there immediately after physical connection, before any proxy tunnel,
+TCP policy there immediately after physical connection, before the
 TLS handshake or WebSocket upgrade. Audio3 also checks the existing pending-PCM
 gate before awaiting its writer: queued/in-flight real PCM makes idle silence
 ineligible. Retain the post-lock gate check to close the false-to-true race.
@@ -46,7 +46,7 @@ service prompts, audio formats and provider selection unchanged in this change.
 
 ## Implementation and verification
 
-1. Extend actual direct, HTTP CONNECT and SOCKS WebSocket fixtures to verify
+1. Extend the direct WebSocket fixture to verify
    the physical socket's low-latency policy as well as real payload exchange.
    Confirm the old transport fails that contract before changing it.
 2. Extend the existing real-PCM WebSocket fixtures with a held-writer contract:
@@ -63,13 +63,13 @@ service prompts, audio formats and provider selection unchanged in this change.
    private data before delivery.
 6. If newly authorized, compare the same saved development Alibaba profile with
    and without NODELAY using bounded authenticated WebSocket Ping/Pong sessions.
-   Do not start capture, send PCM, change stored proxy/profile choices or interrupt
+   Do not start capture, send PCM, change stored profile choices or interrupt
    a user-owned active session. Keep credentials and raw service responses private.
    A network-only comparison does not establish capture-to-caption latency.
 
 ## Acceptance boundary
 
-The transport contract must hold for direct and configured-proxy routes on the
+The transport contract must hold for the direct route on the
 shared source used by both platforms. Packet boundaries and security behavior
 must pass regression tests. More small TCP packets are an intentional tradeoff.
 Local checks establish policy and correctness, not a provider speed claim. The

@@ -4,17 +4,14 @@ import { ProviderIcon } from "../../../components/providers/ProviderIcon";
 import { I18N } from "../../../lib/i18n";
 import type { ConnectionCheckStage } from "../../../lib/ipc";
 import { profileSelectionChangesSettings } from "../../../lib/profiles/profileLanguagePreset";
-import { DEFAULT_NETWORK_PROXY } from "../../../lib/providers/networkProxy";
 import {
   credentialStateForTarget,
   isCustomSpeechProvider,
   isIndependentAsrProfile,
   supportsSpeechTranslationMode,
-  textTranslationForProfile,
   usesXaiAsr,
 } from "../../../lib/providers/providerCapabilities";
 import type {
-  NetworkProxyConfig,
   ProfileLanguagePreset,
   ProfileOptionsDraft,
   ProviderCredentialsInput,
@@ -30,7 +27,6 @@ import { ProviderCredentialEditor } from "./credentials/ProviderCredentialEditor
 import { CustomSpeechLanguageSettings } from "./languages/CustomSpeechLanguageSettings";
 import { ProfileLanguagePresetSettings } from "./languages/ProfileLanguagePresetSettings";
 import { ProfileLanguageSettings } from "./languages/ProfileLanguageSettings";
-import { NetworkProxySettings } from "./network/NetworkProxySettings";
 import { AutoSaveNameField } from "./profiles/AutoSaveNameField";
 import { profileDescription } from "./profiles/serviceProfilePresentation";
 import { AppleSpeechSettings } from "./providers/apple/AppleSpeechSettings";
@@ -74,7 +70,6 @@ interface ServiceProfileEditorProps {
   onCancelCredentialDelete: () => void;
   onSaveSpeechLanguages: (profile: ServiceProfile, languages: SourceLanguage[] | null) => Promise<SettingsSnapshot>;
   onSaveLanguagePreset: (profileId: string, preset: ProfileLanguagePreset | null) => Promise<SettingsSnapshot>;
-  onSaveProxy: (profile: ServiceProfile, stage: "speech" | "text", config: NetworkProxyConfig) => Promise<void>;
   onDuplicate: (profile: ServiceProfile) => void;
   onRequestDelete: (profile: ServiceProfile) => void;
   onPrepareResourceBusyChange: (profileId: string, busy: boolean) => void;
@@ -120,7 +115,6 @@ export function ServiceProfileEditor({
   onCancelCredentialDelete,
   onSaveSpeechLanguages,
   onSaveLanguagePreset,
-  onSaveProxy,
   onDuplicate,
   onRequestDelete,
   onPrepareResourceBusyChange,
@@ -128,12 +122,6 @@ export function ServiceProfileEditor({
   onNativeTranslationPrepared,
   renderConnectionCheck,
 }: ServiceProfileEditorProps) {
-  const hasIndependentTextProxy = isIndependentAsrProfile(profile);
-  const hasRemoteTextProxy =
-    hasIndependentTextProxy &&
-    textTranslationForProfile(profile) !== "apple" &&
-    textTranslationForProfile(profile) !== "followService";
-
   const SelectedCredentialEditor =
     profile.provider === "appleSpeech"
       ? AppleSpeechSettings
@@ -307,33 +295,6 @@ export function ServiceProfileEditor({
             onSave={(preset) => onSaveLanguagePreset(profile.id, preset)}
           />
         </ServiceEditorModule>
-        {(profile.provider !== "appleSpeech" || hasRemoteTextProxy) && (
-          <section className="service-proxies" aria-label={I18N.settings.networkProxyTitle}>
-            <h3>{I18N.settings.networkProxyTitle}</h3>
-            {profile.provider !== "appleSpeech" && (
-              <NetworkProxySettings
-                key={`${profile.id}-speech-proxy`}
-                embedded
-                label={hasIndependentTextProxy ? I18N.settings.speechRecognition : I18N.settings.voiceTranslation}
-                scope={hasIndependentTextProxy ? I18N.settings.networkProxySpeechScope : I18N.settings.networkProxyIntegratedScope}
-                value={profile.speechNetworkProxy ?? settings.networkProxy ?? DEFAULT_NETWORK_PROXY}
-                disabled={mutationsDisabled}
-                onSave={(config) => onSaveProxy(profile, "speech", config)}
-              />
-            )}
-            {hasRemoteTextProxy && (
-              <NetworkProxySettings
-                key={`${profile.id}-text-proxy`}
-                embedded
-                label={I18N.settings.textTranslationLabel}
-                scope={I18N.settings.networkProxyTextScope}
-                value={profile.textNetworkProxy ?? settings.networkProxy ?? DEFAULT_NETWORK_PROXY}
-                disabled={mutationsDisabled}
-                onSave={(config) => onSaveProxy(profile, "text", config)}
-              />
-            )}
-          </section>
-        )}
         <ServiceEditorModule kind="management">
           <div className="service-detail__actions">
             <button

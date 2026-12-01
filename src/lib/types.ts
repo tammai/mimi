@@ -164,14 +164,6 @@ export interface SettingsSnapshot {
   systemAudioTarget: SystemAudioTarget;
   /** macOS only; false retains menu-bar utility behavior. */
   showInDock: boolean;
-  networkProxy: NetworkProxyConfig;
-}
-
-export type NetworkProxyMode = "system" | "direct" | "custom";
-/** Credential-free route for a provider HTTP or WebSocket stage. */
-export interface NetworkProxyConfig {
-  mode: NetworkProxyMode;
-  url: string | null;
 }
 
 export type UiLanguage = "system" | "vi" | "en" | "ja" | "de" | "fr" | "ko" | "th" | "ru";
@@ -214,7 +206,6 @@ export interface SettingsDraft {
   windowsAudioSource?: string;
   systemAudioTarget?: SystemAudioTarget;
   showInDock?: boolean;
-  networkProxy?: NetworkProxyConfig;
 }
 
 export type ServiceProvider =
@@ -248,12 +239,11 @@ export type ProviderCredentialsInput =
  */
 export type CredentialState = "present" | "missing" | "unavailable";
 
-export type ProfileNetworkProxyDraft = Partial<Pick<ServiceProfile, "speechNetworkProxy" | "textNetworkProxy">>;
 export type XAISpeechMode = "voice" | "asrMt";
 export type SpeechTranslationMode = "simultaneous" | "asrMt";
 export type TextTranslationNameDraft = { route: Exclude<TextTranslation, "followService">; name: string };
 export type ProfileLanguagePreset = { sourceLanguage: SourceLanguage; targetLanguage: TargetLanguage };
-export type ProfileOptionsDraft = ProfileNetworkProxyDraft & {
+export type ProfileOptionsDraft = {
   /** Historical profiles keep Grok Voice; new profiles explicitly select ASR + text translation. */
   xaiSpeechMode?: XAISpeechMode;
   /** OpenAI, Gemini and Azure use simultaneous translation when absent. */
@@ -292,9 +282,6 @@ export interface ServiceProfile {
   textTranslationNames?: Partial<Record<Exclude<TextTranslation, "followService">, string>>;
   /** Optional display name for custom speech recognition, independent of the configuration name. */
   speechRecognitionName?: string;
-  /** Missing legacy fields inherit SettingsSnapshot.networkProxy. */
-  speechNetworkProxy?: NetworkProxyConfig | null;
-  textNetworkProxy?: NetworkProxyConfig | null;
 }
 
 export interface ProviderCapabilities {

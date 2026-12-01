@@ -277,7 +277,7 @@ export default async function verifySettingsLayout(page, baseUrl = "http://127.0
                 if (parseFloat(getComputedStyle(group).fontSize) < 14) issues.push("Apple translation small print");
               }
               if (tutorial && getComputedStyle(tutorial.querySelector("ol")).listStyleType !== "decimal") issues.push("Apple translation missing step numbers");
-              if (document.querySelector('input[type="password"], .network-proxy-form')) issues.push("Apple translation credentials/proxy visible");
+              if (document.querySelector('input[type="password"]')) issues.push("Apple translation credentials visible");
               const download = translation?.querySelector(".apple-speech-resource-actions button");
               const variant = next.appleTranslationVariant;
               const attempts = ["prepared", "cancelled", "failed"].includes(variant) ? 1 : 0;

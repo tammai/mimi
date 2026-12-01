@@ -10,13 +10,10 @@ use crate::clients::realtime::openai_realtime_client::{
 };
 use crate::clients::realtime::xai_realtime_client::{XAIRealtimeClient, XAIRealtimeClientError};
 use crate::clients::transport::provider_events::ProviderEventSender;
-use crate::clients::transport::provider_network::{ProviderNetwork, ProviderNetworkError};
 use crate::core::diagnostics::latency::TranslationLatency;
 use crate::core::protocols::translation::text_translation_error::TextTranslationError;
 use crate::core::services::configuration::LiveTranslationConfiguration;
-use crate::core::services::credentials::{
-    ProviderCredentials, ProviderCredentialsError, TextTranslationCredentials,
-};
+use crate::core::services::credentials::{ProviderCredentials, ProviderCredentialsError};
 use crate::core::services::provider::ProviderKind;
 use crate::core::subtitles::preview_pacing::MTRequestBudget;
 use std::time::Duration;
@@ -36,35 +33,6 @@ impl TranslationClient {
         matches!(self, Self::HighQuality(_))
     }
 
-    pub(crate) fn network_endpoints(
-        &self,
-    ) -> Result<(Option<url::Url>, Option<url::Url>), TranslationClientError> {
-        let speech = match self {
-            Self::HighQuality(client) => return Ok(client.network_endpoints()),
-            Self::OpenAIRealtime(client) => client.network_endpoint(),
-            Self::GeminiLive(client) => client.network_endpoint(),
-            Self::AzureOpenAIRealtime(client) => client.network_endpoint(),
-            Self::XaiRealtime(client) => client.network_endpoint(),
-        };
-        Ok((Some(speech), None))
-    }
-    /// Platform adapters supply already-resolved immutable routes and trust
-    /// roots; provider selection and pipeline policy still use this one facade.
-    pub fn new_with_stage_networks(
-        configuration: &LiveTranslationConfiguration,
-        events: ProviderEventSender,
-        speech: ProviderNetwork,
-        text: ProviderNetwork,
-    ) -> Result<Self, TranslationClientError> {
-        let mut client = Self::new_without_network(configuration, events)?;
-        if let Self::HighQuality(pipeline) = &mut client {
-            pipeline.set_stage_networks(speech, text)?;
-        } else {
-            client.set_network(speech)?;
-        }
-        Ok(client)
-    }
-
     /// Only the recognition pipeline gates idle PCM; other transports are unchanged.
     pub fn set_audio_pending_gate(&self, gate: crate::core::audio::pending_pcm::PendingPcmGate) {
         if let Self::HighQuality(client) = self {
@@ -73,51 +41,6 @@ impl TranslationClient {
     }
 
     pub fn new(
-        configuration: &LiveTranslationConfiguration,
-        events: ProviderEventSender,
-    ) -> Result<Self, TranslationClientError> {
-        let direct = crate::core::services::network_proxy::ProxyConfig {
-            mode: crate::core::services::network_proxy::ProxyMode::Direct,
-            url: None,
-        };
-        let network =
-            ProviderNetwork::resolve(if configuration.provider == ProviderKind::AppleSpeech {
-                &direct
-            } else {
-                &configuration.network_proxy
-            })?;
-        let mut client = Self::new_without_network(configuration, events)?;
-        if let Self::HighQuality(pipeline) = &mut client {
-            let text = ProviderNetwork::resolve(
-                if matches!(
-                    configuration.text_credentials,
-                    Some(TextTranslationCredentials::Apple)
-                ) || (configuration.provider == ProviderKind::AppleSpeech
-                    && !configuration.target_language.translates_audio())
-                {
-                    &direct
-                } else {
-                    &configuration.text_network_proxy
-                },
-            )?;
-            pipeline.set_stage_networks(network, text)?;
-        } else {
-            client.set_network(network)?;
-        }
-        Ok(client)
-    }
-
-    fn set_network(&mut self, network: ProviderNetwork) -> Result<(), ProviderNetworkError> {
-        match self {
-            Self::HighQuality(client) => client.set_stage_networks(network.clone(), network),
-            Self::OpenAIRealtime(client) => client.set_network(network),
-            Self::GeminiLive(client) => client.set_network(network),
-            Self::AzureOpenAIRealtime(client) => client.set_network(network),
-            Self::XaiRealtime(client) => client.set_network(network),
-        }
-    }
-
-    pub(crate) fn new_without_network(
         configuration: &LiveTranslationConfiguration,
         events: ProviderEventSender,
     ) -> Result<Self, TranslationClientError> {
@@ -469,8 +392,6 @@ impl ConnectError {
 #[derive(Debug, thiserror::Error)]
 pub enum TranslationClientError {
     #[error("{0}")]
-    Network(#[from] ProviderNetworkError),
-    #[error("{0}")]
     MT(#[from] TextTranslationError),
     #[error("{0}")]
     OpenAI(#[from] OpenAIRealtimeClientError),
@@ -487,7 +408,6 @@ pub enum TranslationClientError {
 impl TranslationClientError {
     pub fn diagnostic_label(&self) -> &'static str {
         match self {
-            Self::Network(_) => "configuration.network_proxy",
             Self::MT(_) => "configuration.recognition_text_pipeline",
             Self::OpenAI(_) => "configuration.openai_realtime",
             Self::Gemini(_) => "configuration.google_gemini_live",

@@ -27,7 +27,7 @@ AI tools are welcome for coding, tests, documentation, and translations. As with
 Requires Rust 1.90+ and Node.js 22.x (22.13+), 24.x, or 26+. Building the echo canceller also requires a C/C++ compiler, CMake, and libclang (build time only). macOS also needs the Xcode Command Line Tools and a `mimi Local Development` signing identity or an explicit `MIMI_CODESIGN_IDENTITY`.
 
 ```bash
-git clone https://github.com/yuxino/mimi.git
+git clone https://github.com/tammai/mimi.git
 cd mimi
 npm ci
 npm run tauri:dev        # Windows / Linux
@@ -53,7 +53,7 @@ native acceptance. The first native build still needs to populate its cache.
 Windows 安装包需在 Windows 上构建 / Build Windows installers on Windows:
 
 ```bash
-npm run tauri -- build --config src-tauri/config/ci.json -- --locked
+npm run tauri -- build -- --locked
 ```
 
 macOS 打包使用 / Package on macOS with `./scripts/package-app.sh`.

@@ -2509,7 +2509,7 @@
 ## 2026-10-26：Rosetta 警告排查与原生更新迁移
 
 - 本次源码基于 main `779abd07`，只改变桌面 updater 选择；设计见
-  [Rosetta 原生更新](../plans/desktop/settings/updates/2026-10-26-rosetta-native-updates.md)。用户报告
+  Rosetta 原生更新 (removed; see Git history)。用户报告
   的 macOS 28 提示来自当前 Mac，但现装正式版及唯一运行进程均为
   ARM64 1.6.11，包内无其他 Mach-O 组件。前次发布验收曾运行 Intel 包，
   系统仍登记 16 条已不存在的 Intel 测试副本；逐项注销并刷新当前原生

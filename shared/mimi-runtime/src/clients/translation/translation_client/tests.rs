@@ -1,6 +1,7 @@
 use super::*;
 use crate::clients::transport::provider_events::provider_event_channel;
 use crate::core::models::{SourceLanguage, TargetLanguage, TranslationMode};
+use crate::core::services::credentials::TextTranslationCredentials;
 
 #[test]
 fn independent_recognition_setup_rejections_do_not_become_transport_retries() {
@@ -171,30 +172,7 @@ fn apple_text_override_selects_bounded_pipeline_without_text_network_credentials
 }
 
 #[test]
-fn invalid_proxy_is_rejected_before_provider_client_construction() {
-    let configuration = LiveTranslationConfiguration::for_provider(
-        ProviderKind::OpenAIRealtime,
-        "synthetic-key",
-        SourceLanguage::English,
-        TargetLanguage::Japanese,
-        TranslationMode::Turbo,
-    )
-    .with_network_proxy(crate::core::services::network_proxy::ProxyConfig {
-        mode: crate::core::services::network_proxy::ProxyMode::Custom,
-        url: Some("http://synthetic-user:synthetic-password@127.0.0.1:8888".into()),
-    });
-    let (events, _receiver) = provider_event_channel();
-    let error = match TranslationClient::new(&configuration, events) {
-        Err(error) => error,
-        Ok(_) => panic!("authenticated proxy URLs must be rejected"),
-    };
-    assert_eq!(error.diagnostic_label(), "configuration.network_proxy");
-    assert!(!error.to_string().contains("synthetic-password"));
-}
-
-#[test]
 fn custom_recognition_factory_requires_an_independent_translation_route() {
-    use crate::core::services::credentials::TextTranslationCredentials;
     {
         let mut configuration = LiveTranslationConfiguration::with_credentials(
             ProviderKind::CustomOpenAIASR,

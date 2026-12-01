@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
 
-const RELEASES_LATEST_URL: &str = "https://github.com/yuxino/mimi/releases/latest";
+const RELEASES_LATEST_URL: &str = "https://github.com/tammai/mimi/releases/latest";
 
 /// Opens a single hard-coded release destination. The frontend cannot supply
 /// or widen the URL, and no generic opener permission is exposed to WebViews.

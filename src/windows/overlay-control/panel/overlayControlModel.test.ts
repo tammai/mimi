@@ -42,7 +42,6 @@ const BASE_SETTINGS: SettingsSnapshot = {
   windowsAudioSource: "",
   systemAudioTarget: { kind: "system" },
   showInDock: false,
-  networkProxy: { mode: "system", url: null },
 };
 
 describe("overlay control panel model", () => {

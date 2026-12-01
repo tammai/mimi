@@ -40,7 +40,6 @@ mod session_export;
 mod session_history;
 mod session_manager;
 mod settings_store;
-mod updater_target;
 mod windows;
 
 use commands::AppState;
@@ -99,9 +98,7 @@ pub fn run() {
     let builder = builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_clipboard_manager::init())
-        .plugin(tauri_plugin_process::init())
-        .plugin(updater_target::builder().build());
+        .plugin(tauri_plugin_clipboard_manager::init());
     // X11 grabs cannot act as desktop shortcuts in a Wayland session.
     let builder = if desktop_shortcuts::uses_system_shortcuts() {
         builder
@@ -131,23 +128,6 @@ pub fn run() {
                 return Err("development builds require the isolated Tauri identifier".into());
             }
             let is_ui_test = std::env::var("MIMI_UI_TEST").as_deref() == Ok("1");
-            #[cfg(target_os = "windows")]
-            if !is_ui_test && !windows::is_dev_build() {
-                let version = app.package_info().version.to_string();
-                tauri::async_runtime::spawn_blocking(move || {
-                    let result = platform::windows::updater_cleanup::cleanup(
-                        &std::env::temp_dir(),
-                        &version,
-                    );
-                    if result.removed > 0 || result.failed > 0 {
-                        tracing::info!(
-                            removed = result.removed,
-                            failed = result.failed,
-                            "updater staging cleanup"
-                        );
-                    }
-                });
-            }
             #[cfg(any(test, feature = "development-debugger"))]
             development_debugger::initialize(&app_handle);
             if is_ui_test {
@@ -436,8 +416,6 @@ pub fn run() {
             commands::session::audio_applications,
             commands::app::app_is_ui_test,
             commands::app::app_ui_test_frontend_ready,
-            commands::app::app_is_portable,
-            commands::app::app_is_linux_package,
             desktop_shortcuts::app_desktop_shortcut_commands,
             commands::help::app_open_releases,
             commands::help::app_open_audio_privacy_settings,

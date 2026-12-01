@@ -357,8 +357,7 @@ they do not substitute for native viewport inspection.
 The global Direct / System / Custom network preference routes both recognition
 WebSockets and translation HTTP through the same immutable session snapshot.
 Changes require a fully stopped session and invalidate old probe results without
-discarding unsaved profile fields. Supported protocols and deliberate exclusions
-are recorded in the separate provider-network-proxy design. Native system text
+discarding unsaved profile fields. Native system text
 translation is deferred at the user's request; this iteration retains third-party
 services and does not advertise a local translator.
 

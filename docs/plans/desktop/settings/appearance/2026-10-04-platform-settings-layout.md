@@ -19,7 +19,7 @@ spacing. The first repaired preview still had touching picker borders; label
 width and no-overflow assertions must be accompanied by screenshot review.
 The next screenshot review exposed detached storage help below the profile
 list. Anchor generic help to the configuration count, service/provider names,
-credential labels, proxy labels and applicable actions. Diagnostic privacy
+credential labels and applicable actions. Diagnostic privacy
 explanation joins the page-heading help. Reuse labeled credential storage help
 across the three editors and preserve their input description IDs; do not change
 credential access or persistence behavior. Remove the obsolete footer styles.

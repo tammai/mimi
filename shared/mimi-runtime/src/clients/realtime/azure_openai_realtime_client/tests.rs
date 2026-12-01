@@ -7,19 +7,12 @@ async fn handshake_authentication_rejections_preserve_transport_failures() {
             crate::clients::transport::connection_diagnostics::rejected_websocket_endpoint(status)
                 .await;
         let (events, _receiver) = provider_event_channel();
-        let mut client = AzureOpenAIRealtimeClient::with_endpoint(
+        let client = AzureOpenAIRealtimeClient::with_endpoint(
             "test-key-not-real",
             "test-transcription",
             TargetLanguage::Japanese,
             events,
             endpoint,
-        )
-        .unwrap();
-        client.network = crate::clients::transport::provider_network::ProviderNetwork::resolve(
-            &crate::core::services::network_proxy::ProxyConfig {
-                mode: crate::core::services::network_proxy::ProxyMode::Direct,
-                url: None,
-            },
         )
         .unwrap();
         let error = client.connect().await.unwrap_err();

@@ -11,7 +11,7 @@ src/                         Desktop React UI
       services/              ServiceProfiles entry; profiles, credentials, connection,
                              languages, network and provider-specific forms
       audio/, appearance/    Input/language and subtitle appearance controls
-      history/, updates/     Saved sessions and software updates
+      history/, releases/    Saved sessions; version and releases link
       support/, development/ Diagnostics and explicitly enabled dev tools
       guide/                 Onboarding and setup guidance
   components/                Icon entry; audio, providers, inputs and feedback controls
@@ -40,7 +40,7 @@ src-tauri/
       menu.rs                Application/tray resources, labels and state listeners
       language.rs            Native UI language selection and OS language lookup
       macos/                 Dock presentation and native quit delegate
-      windows/               Startup ownership and updater cleanup
+      windows/               Startup ownership
       linux/                 X11 initialization before Tauri/GTK
     core/                    Models plus audio, services, subtitles, lifecycle, diagnostics,
                              development, UI and protocol modules
@@ -54,7 +54,7 @@ shared/
 config/                      Frontend build/type/style/lint tool configuration
 scripts/                     check.sh, dev-app.sh and package-app.sh entry points;
                              purpose-specific shared, providers, development, frontend, CI,
-                             diagnostics, macos, windows, linux and updater tools
+                             diagnostics, macos, windows and linux tools
 docs/plans/                  Topic navigation; desktop, provider/runtime and
                              development/build/verification design records
 ```
@@ -76,10 +76,9 @@ files or a second store. The product website lives in the separate
 Keep `scripts/check.sh`, `scripts/dev-app.sh` and `scripts/package-app.sh` as the
 stable daily entry points. Their helpers live under `scripts/development/`,
 `macos/`, `linux/`, `windows/`, `shared/`, `providers/`, `diagnostics/`,
-`frontend/`, `ci/` and `updates/` according to the work they perform. Put a tool's
+`frontend/` and `ci/` according to the work they perform. Put a tool's
 regression tests and fixtures beside that tool; browser fixtures and README
-image inputs belong under `scripts/frontend/`, while the independent updater
-signature verifier belongs under `scripts/updates/`. Move callers to the actual
+image inputs belong under `scripts/frontend/`. Move callers to the actual
 implementation instead of leaving forwarding scripts at the old location.
 Each helper must resolve repository inputs from its own file location rather
 than assume the caller's working directory. Preserve canonical output and cache
@@ -131,7 +130,7 @@ and `lib/types.ts`.
 The services page coordinates profile actions. `ProviderCredentialEditor`
 owns the credential draft/form boundary, `ProviderPicker` owns add confirmation,
 and `useProfileConnectionChecks` owns the mounted page's request IDs, timeout,
-stage results and invalidation when credentials, route/proxy or session state
+stage results and invalidation when credentials, speech route or session state
 change. Rendering copy is projected by `serviceProfilePresentation`; no extra
 store, transport or business-rule implementation is introduced.
 

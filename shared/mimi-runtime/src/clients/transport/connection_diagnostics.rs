@@ -9,7 +9,6 @@ use crate::clients::translation::deeplx_client::DeepLXClient;
 use crate::clients::translation::openai_compatible_client::OpenAICompatibleClient;
 use crate::clients::translation::translation_client::{ConnectError, TranslationClient};
 use crate::clients::transport::provider_events::provider_event_channel;
-use crate::clients::transport::provider_network::ProviderNetwork;
 use crate::core::models::{SourceLanguage, TargetLanguage};
 use crate::core::protocols::translation::deepl::DeepLError;
 use crate::core::protocols::translation::deeplx::DeepLXError;
@@ -166,15 +165,7 @@ pub async fn check_speech_service(
     initialize_probe_tls();
     let result = match configuration.provider {
         _ if configuration.uses_independent_asr() => {
-            match (
-                ProviderNetwork::resolve(&configuration.network_proxy),
-                ProviderNetwork::resolve(&configuration.text_network_proxy),
-            ) {
-                (Ok(speech), Ok(text)) => {
-                    probe_independent_speech(configuration, include_translation, speech, text).await
-                }
-                _ => Err(ConnectionCheckReason::InvalidConfiguration),
-            }
+            probe_independent_speech(configuration, include_translation).await
         }
         ProviderKind::CustomOpenAIASR | ProviderKind::AppleSpeech => {
             probe_custom_speech(configuration, include_translation).await
@@ -190,38 +181,15 @@ pub async fn check_speech_service(
     timed_diagnostic(result, started)
 }
 
-/// Native Android adapters supply their platform trust and proxy snapshots;
-/// the STT handshake and text request remain in this shared implementation.
-pub async fn check_independent_speech_with_network(
-    configuration: &LiveTranslationConfiguration,
-    include_translation: bool,
-    speech_network: ProviderNetwork,
-    text_network: ProviderNetwork,
-) -> ConnectionDiagnostic {
-    let started = Instant::now();
-    let result = probe_independent_speech(
-        configuration,
-        include_translation,
-        speech_network,
-        text_network,
-    )
-    .await;
-    timed_diagnostic(result, started)
-}
-
 async fn probe_independent_speech(
     configuration: &LiveTranslationConfiguration,
     include_translation: bool,
-    speech_network: ProviderNetwork,
-    text_network: ProviderNetwork,
 ) -> Result<(), ConnectionCheckReason> {
     if !configuration.uses_independent_asr() {
         return Err(ConnectionCheckReason::InvalidConfiguration);
     }
-    let mut asr =
+    let asr =
         RecognitionClient::standalone(configuration).map_err(|error| recognition_reason(&error))?;
-    asr.set_network(speech_network)
-        .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
     let (events, _receiver) = provider_event_channel();
     asr.set_event_sender(events).await;
     let task_id = uuid::Uuid::new_v4().simple().to_string();
@@ -230,7 +198,7 @@ async fn probe_independent_speech(
             .await
             .map_err(|error| recognition_reason(&error))?;
         if include_translation {
-            probe_text_translation(configuration, &text_network).await?;
+            probe_text_translation(configuration).await?;
         }
         Ok(())
     })
@@ -261,36 +229,6 @@ fn timed_diagnostic(
 pub async fn check_text_service(
     configuration: &TextTranslationProbeConfiguration,
 ) -> ConnectionDiagnostic {
-    let local = crate::core::services::network_proxy::ProxyConfig {
-        mode: crate::core::services::network_proxy::ProxyMode::Direct,
-        url: None,
-    };
-    let apple = matches!(configuration.credentials, TextTranslationCredentials::Apple);
-    if !apple {
-        initialize_probe_tls();
-    }
-    let network = match ProviderNetwork::resolve(if apple {
-        &local
-    } else {
-        &configuration.network_proxy
-    }) {
-        Ok(network) => network,
-        Err(_) => {
-            return ConnectionDiagnostic::unavailable(
-                "present",
-                ConnectionCheckReason::InvalidConfiguration,
-            )
-        }
-    };
-    check_text_service_with_network(configuration, network).await
-}
-
-/// The actual desktop readiness probe with a platform route/trust snapshot.
-/// Native adapters do not implement a second HTTP request or status classifier.
-pub async fn check_text_service_with_network(
-    configuration: &TextTranslationProbeConfiguration,
-    network: ProviderNetwork,
-) -> ConnectionDiagnostic {
     if matches!(configuration.credentials, TextTranslationCredentials::Apple) {
         let started = Instant::now();
         let result = tokio::time::timeout(
@@ -307,14 +245,9 @@ pub async fn check_text_service_with_network(
     let target = configuration.target_language;
     let (source, phrase) = fixed_test_phrase(target);
     let result = tokio::time::timeout(PROBE_TIMEOUT, async {
-        let translation = probe_independent_text_translation(
-            &configuration.credentials,
-            &network,
-            source,
-            target,
-            phrase,
-        )
-        .await?;
+        let translation =
+            probe_independent_text_translation(&configuration.credentials, source, target, phrase)
+                .await?;
         if translation.trim().is_empty() {
             Err(ConnectionCheckReason::ServiceRejected)
         } else {
@@ -325,50 +258,6 @@ pub async fn check_text_service_with_network(
     .map_err(|_| ConnectionCheckReason::Timeout)
     .and_then(|result| result);
     timed_diagnostic(result, started)
-}
-
-/// Resolve only the actual text-probe client's endpoint, without a speech key,
-/// session or request. Android uses it for its endpoint-specific proxy snapshot.
-pub fn text_probe_network_endpoint(
-    configuration: &TextTranslationProbeConfiguration,
-) -> Result<Option<String>, ConnectionCheckReason> {
-    let target = configuration.target_language;
-    let (source, _) = fixed_test_phrase(target);
-    let mut endpoint = match &configuration.credentials {
-        TextTranslationCredentials::Apple => return Ok(None),
-        TextTranslationCredentials::XAI { api_key, model } => OpenAICompatibleClient::new(
-            crate::core::services::provider::XAI_TEXT_ENDPOINT,
-            api_key,
-            model,
-            source,
-            target,
-        )
-        .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?
-        .network_endpoint(),
-        TextTranslationCredentials::DeepL { api_key } => DeepLClient::new(api_key, source, target)
-            .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?
-            .network_endpoint(),
-        TextTranslationCredentials::DeepLX { endpoint, token } => {
-            DeepLXClient::new(endpoint, token, source, target)
-                .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?
-                .network_endpoint()
-        }
-        TextTranslationCredentials::OpenAICompatible {
-            endpoint,
-            model,
-            api_key,
-        }
-        | TextTranslationCredentials::ChatMock {
-            endpoint,
-            model,
-            api_key,
-        } => OpenAICompatibleClient::new(endpoint, api_key, model, source, target)
-            .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?
-            .network_endpoint(),
-    };
-    endpoint.set_query(None);
-    endpoint.set_fragment(None);
-    Ok(Some(endpoint.into()))
 }
 
 fn initialize_probe_tls() {
@@ -390,7 +279,6 @@ async fn probe_realtime(
 
 async fn probe_text_translation(
     configuration: &LiveTranslationConfiguration,
-    network: &ProviderNetwork,
 ) -> Result<(), ConnectionCheckReason> {
     if let Some(credentials) = &configuration.text_credentials {
         let target = if configuration.target_language.translates_audio() {
@@ -399,7 +287,7 @@ async fn probe_text_translation(
             TargetLanguage::Vietnamese
         };
         let (source, phrase) = fixed_test_phrase(target);
-        return probe_independent_text_translation(credentials, network, source, target, phrase)
+        return probe_independent_text_translation(credentials, source, target, phrase)
             .await
             .map(|_| ());
     }
@@ -417,14 +305,8 @@ async fn probe_custom_speech(
     configuration: &LiveTranslationConfiguration,
     include_translation: bool,
 ) -> Result<(), ConnectionCheckReason> {
-    let mut asr =
+    let asr =
         RecognitionClient::standalone(configuration).map_err(|error| recognition_reason(&error))?;
-    if configuration.provider != ProviderKind::AppleSpeech {
-        let network = ProviderNetwork::resolve(&configuration.network_proxy)
-            .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
-        asr.set_network(network)
-            .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
-    }
     let (events, _receiver) = provider_event_channel();
     asr.set_event_sender(events).await;
     let task_id = uuid::Uuid::new_v4().simple().to_string();
@@ -433,9 +315,7 @@ async fn probe_custom_speech(
             .await
             .map_err(|error| recognition_reason(&error))?;
         if include_translation {
-            let text_network = ProviderNetwork::resolve(&configuration.text_network_proxy)
-                .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
-            probe_text_translation(configuration, &text_network).await
+            probe_text_translation(configuration).await
         } else {
             Ok(())
         }
@@ -457,7 +337,6 @@ fn fixed_test_phrase(target: TargetLanguage) -> (SourceLanguage, &'static str) {
 
 async fn probe_independent_text_translation(
     credentials: &TextTranslationCredentials,
-    network: &ProviderNetwork,
     source: SourceLanguage,
     target: TargetLanguage,
     phrase: &str,
@@ -465,7 +344,7 @@ async fn probe_independent_text_translation(
     match credentials {
         TextTranslationCredentials::Apple => probe_apple_translation(source, target).await,
         TextTranslationCredentials::XAI { api_key, model } => {
-            let mut client = OpenAICompatibleClient::new(
+            let client = OpenAICompatibleClient::new(
                 crate::core::services::provider::XAI_TEXT_ENDPOINT,
                 api_key,
                 model,
@@ -474,18 +353,12 @@ async fn probe_independent_text_translation(
             )
             .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
             client
-                .set_network(network.clone())
-                .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
-            client
                 .translate(phrase, Some(source))
                 .await
                 .map_err(|error| openai_compatible_reason(&error))
         }
         TextTranslationCredentials::DeepL { api_key } => {
-            let mut client = DeepLClient::new(api_key, source, target)
-                .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
-            client
-                .set_network(network.clone())
+            let client = DeepLClient::new(api_key, source, target)
                 .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
             client
                 .translate(phrase, Some(source))
@@ -493,10 +366,7 @@ async fn probe_independent_text_translation(
                 .map_err(|error| deepl_reason(&error))
         }
         TextTranslationCredentials::DeepLX { endpoint, token } => {
-            let mut client = DeepLXClient::new(endpoint, token, source, target)
-                .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
-            client
-                .set_network(network.clone())
+            let client = DeepLXClient::new(endpoint, token, source, target)
                 .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
             client
                 .translate(phrase, Some(source))
@@ -513,10 +383,7 @@ async fn probe_independent_text_translation(
             model,
             api_key,
         } => {
-            let mut client = OpenAICompatibleClient::new(endpoint, api_key, model, source, target)
-                .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
-            client
-                .set_network(network.clone())
+            let client = OpenAICompatibleClient::new(endpoint, api_key, model, source, target)
                 .map_err(|_| ConnectionCheckReason::InvalidConfiguration)?;
             client
                 .translate(phrase, Some(source))

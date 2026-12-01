@@ -17,7 +17,7 @@ Android Kotlin UI.
 
 1. Add `speechTranslationMode` (`simultaneous` / `asrMt`) for the three providers.
    Validate unsupported provider/mode combinations. Preserve a saved text
-   destination, its metadata, credentials and proxy while simultaneous mode is
+   destination, its metadata and credentials while simultaneous mode is
    selected; none of those may cause a text request in that mode.
 2. Reuse the independent recognition and prioritized MT pipeline. OpenAI uses
    dedicated realtime transcription; Azure uses its transcription deployment

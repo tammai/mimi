@@ -21,10 +21,9 @@ describe("local preview store", () => {
   });
 
 
-  it("keeps profile names, recognition and translation aliases, and proxies independent across repeated metadata patches", async () => {
+  it("keeps profile names, recognition and translation aliases, independent across repeated metadata patches", async () => {
     const original = useStore.getState();
     const profile = original.settings.profiles[0];
-    const proxy = { mode: "direct" as const, url: null };
     try {
       await useStore.getState().updateProfile(profile.id, "  B 站 · @home / (测试) 😀  ");
       await useStore.getState().updateProfile(profile.id, undefined, {
@@ -32,19 +31,18 @@ describe("local preview store", () => {
       });
       await useStore.getState().updateProfile(profile.id, undefined, { speechRecognitionName: "  Whisper · 本地  " });
       await useStore.getState().updateProfile(profile.id, "B 站 2");
-      await useStore.getState().updateProfile(profile.id, undefined, { textNetworkProxy: proxy });
       expect(useStore.getState().settings.profiles[0]).toMatchObject({
-        name: "B 站 2", speechRecognitionName: "Whisper · 本地", textTranslationNames: { openAICompatible: "翻译 & 字幕 + [本地] 🐱" }, textNetworkProxy: proxy,
+        name: "B 站 2", speechRecognitionName: "Whisper · 本地", textTranslationNames: { openAICompatible: "翻译 & 字幕 + [本地] 🐱" },
       });
       await useStore.getState().updateProfile(profile.id, undefined, { speechRecognitionName: "  " });
       expect(useStore.getState().settings.profiles[0]).toMatchObject({
-        name: "B 站 2", textTranslationNames: { openAICompatible: "翻译 & 字幕 + [本地] 🐱" }, textNetworkProxy: proxy,
+        name: "B 站 2", textTranslationNames: { openAICompatible: "翻译 & 字幕 + [本地] 🐱" },
       });
       expect(useStore.getState().settings.profiles[0].speechRecognitionName).toBeUndefined();
       await useStore.getState().updateProfile(profile.id, undefined, {
         textTranslationName: { route: "openAICompatible", name: "  " },
       });
-      expect(useStore.getState().settings.profiles[0]).toMatchObject({ name: "B 站 2", textTranslationNames: {}, textNetworkProxy: proxy });
+      expect(useStore.getState().settings.profiles[0]).toMatchObject({ name: "B 站 2", textTranslationNames: {} });
     } finally { useStore.setState(original, true); }
   });
 
@@ -138,19 +136,6 @@ describe("local preview store", () => {
     } finally { useStore.setState({ session: original.session }); }
   });
 
-  it("defaults proxies to system, rejects authenticated routes and blocks changes while paused", async () => {
-    const original = useStore.getState();
-    expect(original.settings.networkProxy).toEqual({ mode: "system", url: null });
-    try {
-      await expect(useStore.getState().saveSettings({ networkProxy: { mode: "custom", url: "http://user:synthetic-secret@127.0.0.1" } })).rejects.toThrow("network_proxy_authentication_unsupported");
-      expect(useStore.getState().settings).toBe(original.settings);
-      await useStore.getState().saveSettings({ networkProxy: { mode: "custom", url: "socks5h://127.0.0.1" } });
-      expect(useStore.getState().settings.networkProxy).toEqual({ mode: "custom", url: "socks5h://127.0.0.1:1080" });
-      useStore.setState({ session: { ...original.session, status: { kind: "listening" }, isPaused: true, isActive: false } });
-      await expect(useStore.getState().saveSettings({ networkProxy: { mode: "direct", url: null } })).rejects.toThrow("network_proxy_change_requires_stop");
-      expect(useStore.getState().settings.networkProxy.mode).toBe("custom");
-    } finally { useStore.setState({ settings: original.settings, session: original.session }); }
-  });
   it("keeps the synthetic provider ready outside Tauri", () => {
     expect(isTauri).toBe(false);
     expect(

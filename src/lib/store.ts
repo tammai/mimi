@@ -6,7 +6,6 @@ import { audioInputErrorMessage } from "./audio/audioInput";
 import { credentialErrorMessage } from "./providers/connectionDiagnostics";
 import { shareUnchangedSubtitleHistory } from "./session/sessionSnapshot";
 import { observeSessionStoreApplied } from "./development/developmentTrace";
-import { DEFAULT_NETWORK_PROXY, validateNetworkProxy } from "./providers/networkProxy";
 /**
  * Global zustand store. In Tauri it forwards every action to the Rust backend
  * and applies `session-state` / `settings-changed` events as they arrive. In a
@@ -131,7 +130,6 @@ const INITIAL_SETTINGS: SettingsSnapshot = {
   windowsAudioSource: "",
   systemAudioTarget: { kind: "system" },
   showInDock: true,
-  networkProxy: DEFAULT_NETWORK_PROXY,
 };
 
 interface StoreState {
@@ -441,16 +439,6 @@ export const useStore = create<StoreState>()((set, get) => ({
       throw new Error("audio_input_change_requires_stop");
     }
     if (!isTauri) {
-      if (draft.networkProxy !== undefined && (get().session.isActive || get().session.isPaused || sessionSettingsAreChanging(get().session))) {
-        throw new Error("network_proxy_change_requires_stop");
-      }
-      if (draft.networkProxy !== undefined) {
-        const validated = validateNetworkProxy(draft.networkProxy.mode, draft.networkProxy.url);
-        if ("error" in validated) {
-          const label = { invalidUrl: "network_proxy_invalid_url", unsupportedScheme: "network_proxy_unsupported_scheme", authenticationUnsupported: "network_proxy_authentication_unsupported" }[validated.error];
-          throw new Error(label);
-        }
-      }
       const settings = mergeSettingsSnapshot(previous, draft);
       if (draft.targetLanguage !== undefined) {
         const sources = sourceLanguagesForSettings(settings);
@@ -645,7 +633,7 @@ function sessionSettingsAreChanging(session: SessionStateEvent): boolean {
   );
 }
 
-/** Settings events update each window in place, preserving updater resources. */
+/** Settings events update each window in place instead of reloading it. */
 function syncUiLanguageFromSettings(settings: SettingsSnapshot): void {
   setStoredUiLanguage(settings.uiLanguage ?? "system");
 }

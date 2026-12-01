@@ -32,7 +32,6 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
   echo "==> development install recovery safety"
   "$SCRIPT_DIR/development/dev-app-recovery-test.sh"
   "$SCRIPT_DIR/macos/macos-signing-test.sh"
-  python3 "$SCRIPT_DIR/macos/extract-macos-updater-test.py"
 fi
 
 python3 "$SCRIPT_DIR/linux/check-appimage-permissions-test.py"
@@ -70,9 +69,6 @@ npm run lint
 
 echo "==> frontend tests"
 npm run test
-
-echo "==> updater release manifest tests"
-node --test scripts/updates/updater-manifest.node.mjs
 
 echo "==> production debugger checker tests"
 node --test scripts/frontend/check-production-debugger.node.mjs

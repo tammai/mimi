@@ -359,8 +359,7 @@ fn xai_mode_switch_preserves_independent_text_credentials_and_legacy_metadata() 
 }
 
 #[test]
-fn xai_checks_use_independent_keys_and_proxies_without_persisting_drafts() {
-    use crate::core::services::network_proxy::ProxyMode;
+fn xai_checks_use_independent_keys_without_persisting_drafts() {
     let directory = tempfile::tempdir().unwrap();
     let fake = FakeSecretStore::default();
     let store = fresh_store(directory.path(), &fake);
@@ -368,24 +367,7 @@ fn xai_checks_use_independent_keys_and_proxies_without_persisting_drafts() {
         .create_profile(ProviderKind::XAIRealtime, "xAI")
         .unwrap();
     let profile = store
-        .update_profile_options_with_xai(
-            &profile.id,
-            None,
-            Some(ProxyConfig {
-                mode: ProxyMode::Direct,
-                url: None,
-            }),
-            Some(ProxyConfig {
-                mode: ProxyMode::Custom,
-                url: Some("http://127.0.0.1:8080".into()),
-            }),
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-        )
+        .update_profile_options_with_xai(&profile.id, None, None, None, None, None, None, None)
         .unwrap();
     let catalog_before = std::fs::read(directory.path().join(PROFILE_CATALOG_FILE)).unwrap();
     let speech = store
@@ -397,14 +379,12 @@ fn xai_checks_use_independent_keys_and_proxies_without_persisting_drafts() {
         .unwrap();
     assert!(speech.uses_xai_asr());
     assert_eq!(speech.target_language, TargetLanguage::Original);
-    assert_eq!(speech.network_proxy.mode, ProxyMode::Direct);
     let text = store
         .configuration_for_text_draft_probe(
             &profile,
             &xai_text_request("synthetic-unsaved-text", "chosen-grok"),
         )
         .unwrap();
-    assert_eq!(text.network_proxy.mode, ProxyMode::Custom);
     assert!(matches!(text.credentials,
             TextTranslationCredentials::XAI { api_key, model }
                 if api_key == "synthetic-unsaved-text" && model == "chosen-grok"));

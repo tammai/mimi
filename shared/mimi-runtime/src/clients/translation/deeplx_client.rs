@@ -16,37 +16,19 @@ pub struct DeepLXClient {
     timeout: Duration,
 }
 impl DeepLXClient {
-    pub(crate) fn network_endpoint(&self) -> url::Url {
-        self.endpoint.clone()
-    }
-
-    /// Rebuild only this fixed endpoint's connection pool before requests start.
-    pub fn set_network(
-        &mut self,
-        network: crate::clients::transport::provider_network::ProviderNetwork,
-    ) -> Result<(), crate::clients::transport::provider_network::ProviderNetworkError> {
-        self.client = network
-            .http_client_builder(&self.endpoint)?
-            .build()
-            .map_err(|_| crate::core::services::network_proxy::ProxyConfigError::BuilderFailed)?;
-        Ok(())
-    }
-
     pub fn new(
         endpoint: &str,
         token: &str,
         source: SourceLanguage,
         target: TargetLanguage,
     ) -> Result<Self, DeepLXError> {
-        let _ = rustls::crypto::ring::default_provider().install_default();
         Ok(Self {
             endpoint: deeplx::endpoint(endpoint)?,
             token: token.into(),
             source,
             target,
             timeout: Duration::from_secs(8),
-            client: reqwest::Client::builder()
-                .redirect(reqwest::redirect::Policy::none())
+            client: crate::clients::transport::provider_network::http_client_builder()
                 .build()
                 .map_err(|_| DeepLXError::Connection)?,
         })
@@ -148,9 +130,7 @@ mod tests {
             TargetLanguage::Japanese,
         )
         .unwrap();
-        client.client = reqwest::Client::builder()
-            .no_proxy()
-            .redirect(reqwest::redirect::Policy::none())
+        client.client = crate::clients::transport::provider_network::http_client_builder()
             .build()
             .unwrap();
         (client, task)
@@ -242,7 +222,9 @@ mod tests {
                 TargetLanguage::Japanese,
             )
             .unwrap();
-            client.client = reqwest::Client::builder().no_proxy().build().unwrap();
+            client.client = crate::clients::transport::provider_network::http_client_builder()
+                .build()
+                .unwrap();
             client.timeout = Duration::from_millis(150);
             let task = tokio::spawn(async move { client.translate("synthetic", None).await });
             ready_rx.await.unwrap();

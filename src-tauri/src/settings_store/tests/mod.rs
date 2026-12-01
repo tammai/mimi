@@ -9,7 +9,6 @@ use crate::core::services::configuration::LiveTranslationConfiguration;
 use crate::core::services::credentials::{
     CredentialRevealField, ProviderCredentials, TextTranslationCredentials,
 };
-use crate::core::services::network_proxy::ProxyConfig;
 use crate::core::services::provider::{
     CustomSpeechLanguagesPatch, ProviderKind, TextTranslation, TextTranslationName,
 };
@@ -45,8 +44,6 @@ fn save_realtime_speech_mode(
         None,
         None,
         None,
-        None,
-        None,
         Some(mode),
     )
 }
@@ -70,7 +67,7 @@ fn save_xai_options(
     mode: Option<crate::core::services::provider::XAISpeechMode>,
     model: Option<&str>,
 ) -> Result<ServiceProfile, String> {
-    store.update_profile_options_with_xai(id, None, None, None, None, None, None, None, mode, model)
+    store.update_profile_options_with_xai(id, None, None, None, None, None, mode, model)
 }
 
 fn xai_text_request(key: &str, model: &str) -> ProviderCredentials {
@@ -116,8 +113,6 @@ fn save_language_preset(
     store
         .update_profile_options(
             id,
-            None,
-            None,
             None,
             None,
             None,

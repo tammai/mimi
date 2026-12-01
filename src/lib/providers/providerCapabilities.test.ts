@@ -67,7 +67,6 @@ const BASE_SETTINGS: SettingsSnapshot = {
   windowsAudioSource: "",
   systemAudioTarget: { kind: "system" },
   showInDock: false,
-  networkProxy: { mode: "system", url: null },
 };
 
 it("uses only a matching native Apple text catalog, including an empty catalog", () => {

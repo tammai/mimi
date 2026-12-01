@@ -22,7 +22,7 @@ or maintenance concern they explain:
 | Area | Records |
 | --- | --- |
 | Desktop | [Overlay](desktop/overlay), [settings and local storage](desktop/settings), [session lifecycle](desktop/lifecycle), [audio capture](desktop/audio), [native platform integration](desktop/platform) |
-| Desktop settings | [Appearance and languages](desktop/settings/appearance), [service configuration](desktop/settings/services), [credentials](desktop/settings/credentials), [history and export](desktop/settings/history), [updates](desktop/settings/updates), [feedback](desktop/settings/feedback), [navigation](desktop/settings/navigation) |
+| Desktop settings | [Appearance and languages](desktop/settings/appearance), [service configuration](desktop/settings/services), [credentials](desktop/settings/credentials), [history and export](desktop/settings/history), [releases](desktop/settings/releases), [feedback](desktop/settings/feedback), [navigation](desktop/settings/navigation) |
 | Providers | [Apple](providers/apple), [Gemini](providers/gemini), [other recognition protocols](providers/protocols), [text translation](providers/translation), [catalogs and shared service contracts](providers/catalogs) |
 | Shared runtime | [Subtitle ownership](runtime/subtitles), [translation scheduling](runtime/translation), [lifecycle and resources](runtime/lifecycle), [transport](runtime/transport) |
 | Development | [Build and distribution](development/build), [verification](development/verification), [development tools and repository organization](development/tooling) |
@@ -39,11 +39,11 @@ or maintenance concern they explain:
   and [recording permission continuity](desktop/platform/2026-10-04-recording-permission-continuity.md)
   — stable installed identities and separate recording grants.
 - [Build throughput](development/build/2026-10-08-build-throughput.md)
-  — local validation/package profiles, cache boundaries and updater verification.
+  — local validation/package profiles and cache boundaries.
 - [Windows portable releases](development/build/2026-09-26-windows-portable-release-design.md)
   and [Linux desktop support](desktop/platform/2026-09-27-linux-support-design.md).
-- [Signed in-app updater](desktop/settings/updates/2026-09-02-signed-in-app-updater-design.md)
-  — user-initiated download/install/relaunch and release metadata.
+- [No in-app updater](desktop/settings/releases/2026-12-01-remove-in-app-updater.md)
+  — manual upgrades from the fork's releases page; no update checks.
 
 ## Streaming and audio
 
