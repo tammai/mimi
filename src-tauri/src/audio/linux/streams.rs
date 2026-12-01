@@ -586,11 +586,11 @@ mod tests {
             ..Default::default()
         };
         registry.reconcile(0, (0..600).map(|i| (i, metadata(i))).collect());
-        let snapshot = registry.snapshot("zh");
+        let snapshot = registry.snapshot("vi");
         assert_eq!(snapshot.applications.len(), LIMIT);
         assert!(snapshot.applications[0]
             .name
-            .starts_with("未知应用 · 未命名音频流 · #"));
+            .starts_with("Ứng dụng không xác định · Luồng âm thanh chưa đặt tên · #"));
         assert_eq!(clean_name(Some(" \nApp\0 ")), Some("App".into()));
         assert_eq!(clean_name(Some("\n")), None);
         assert_eq!(clean_name(Some(&"a".repeat(500))).unwrap().len(), 100);

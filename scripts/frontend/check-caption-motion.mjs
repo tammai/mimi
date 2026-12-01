@@ -218,7 +218,7 @@ try {
       "Latency/status visibility or caption geometry was not verified");
   }
   const readouts = await verify(page, { baseUrl, readoutLayoutOnly: true, widths: [360, 580], themes: ["dark"] });
-  assert.equal(readouts.checked, 18, "Expected nine locales at narrow and ordinary overlay widths");
+  assert.equal(readouts.checked, 16, "Expected eight locales at narrow and ordinary overlay widths");
   for (const width of [360, 580]) for (const language of ["vi", "en", "ja", "de", "fr", "ko", "th", "ru"]) {
     const cases = readouts.readoutLayout.filter(item => item.width === width && item.language === language);
     assert.equal(cases.length, 1, "Missing or duplicate localized readout layout");
