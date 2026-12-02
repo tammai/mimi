@@ -130,6 +130,10 @@ const INITIAL_SETTINGS: SettingsSnapshot = {
   windowsAudioSource: "",
   systemAudioTarget: { kind: "system" },
   showInDock: true,
+  liveDubEnabled: false,
+  liveDubOutputDeviceId: "",
+  liveDubAvailable: false,
+  liveDubServiceSpeaks: false,
 };
 
 interface StoreState {

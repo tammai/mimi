@@ -130,7 +130,8 @@ pub fn target_language_code(
 
 /// A single Gemini server envelope can contain transcription updates and a
 /// turn boundary together, so decoding returns every meaningful event in wire
-/// order. Audio payloads are represented only by a marker and never retained.
+/// order. Spoken translation audio is passed on as raw PCM; its `Debug` form
+/// reports only the size.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GeminiLiveServerEvent {
     SetupComplete,
@@ -142,7 +143,7 @@ pub enum GeminiLiveServerEvent {
         text: String,
         language_code: Option<String>,
     },
-    OutputAudio,
+    OutputAudio(Vec<super::output_audio::SpeechPcm16>),
     GenerationComplete,
     Interrupted,
     TurnComplete,
@@ -215,12 +216,31 @@ fn decode_server_content(
             });
         }
     }
-    let has_audio = content
+    let audio_parts: Vec<_> = content
         .pointer("/modelTurn/parts")
         .and_then(Value::as_array)
-        .is_some_and(|parts| parts.iter().any(|part| part.get("inlineData").is_some()));
-    if has_audio {
-        events.push(GeminiLiveServerEvent::OutputAudio);
+        .into_iter()
+        .flatten()
+        .filter_map(|part| part.get("inlineData"))
+        .collect();
+    if !audio_parts.is_empty() {
+        events.push(GeminiLiveServerEvent::OutputAudio(
+            audio_parts
+                .into_iter()
+                .filter_map(|data| {
+                    // Only raw PCM is playable; other encodings are skipped.
+                    let rate = super::output_audio::pcm_sample_rate_from_mime(
+                        data.get("mimeType")
+                            .and_then(Value::as_str)
+                            .unwrap_or("audio/pcm"),
+                    )?;
+                    Some(super::output_audio::decode_pcm16_base64(
+                        data.get("data"),
+                        rate,
+                    ))
+                })
+                .collect(),
+        ));
     }
     if content
         .get("generationComplete")
@@ -537,7 +557,11 @@ mod tests {
                     text: "こんにちは ".into(),
                     language_code: Some("ja-jp".into())
                 },
-                GeminiLiveServerEvent::OutputAudio,
+                // The fixture payload is not base64, so it decodes to silence.
+                GeminiLiveServerEvent::OutputAudio(vec![super::super::output_audio::SpeechPcm16 {
+                    sample_rate_hz: 24_000,
+                    bytes: Vec::new(),
+                }]),
                 GeminiLiveServerEvent::GenerationComplete,
                 GeminiLiveServerEvent::TurnComplete,
             ]

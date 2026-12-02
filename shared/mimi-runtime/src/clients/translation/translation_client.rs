@@ -10,6 +10,7 @@ use crate::clients::realtime::openai_realtime_client::{
 };
 use crate::clients::realtime::xai_realtime_client::{XAIRealtimeClient, XAIRealtimeClientError};
 use crate::clients::transport::provider_events::ProviderEventSender;
+use crate::clients::transport::translated_speech::TranslatedSpeechSender;
 use crate::core::diagnostics::latency::TranslationLatency;
 use crate::core::protocols::translation::text_translation_error::TextTranslationError;
 use crate::core::services::configuration::LiveTranslationConfiguration;
@@ -104,6 +105,23 @@ impl TranslationClient {
                 })
                 .map_err(TranslationClientError::Xai)
             }
+        }
+    }
+
+    /// Routes the provider's spoken translation to `sender` (Live Dub). Text
+    /// pipelines produce no speech and are returned unchanged; see
+    /// `LiveTranslationConfiguration::returns_translated_speech`.
+    pub fn with_translated_speech(self, sender: TranslatedSpeechSender) -> Self {
+        match self {
+            Self::HighQuality(client) => Self::HighQuality(client),
+            Self::OpenAIRealtime(client) => {
+                Self::OpenAIRealtime(client.with_translated_speech(sender))
+            }
+            Self::GeminiLive(client) => Self::GeminiLive(client.with_translated_speech(sender)),
+            Self::AzureOpenAIRealtime(client) => {
+                Self::AzureOpenAIRealtime(client.with_translated_speech(sender))
+            }
+            Self::XaiRealtime(client) => Self::XaiRealtime(client.with_translated_speech(sender)),
         }
     }
 

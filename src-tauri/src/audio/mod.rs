@@ -3,6 +3,7 @@
 
 #[path = "processing/echo_pipeline.rs"]
 pub(crate) mod echo_pipeline;
+pub mod live_dub;
 pub mod send_pipeline;
 
 /// Local presentation only. Device names never enter support diagnostics.

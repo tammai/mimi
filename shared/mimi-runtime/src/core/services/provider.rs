@@ -96,6 +96,23 @@ impl ProviderKind {
         )
     }
 
+    /// Speech-to-speech routes stream the spoken translation (the audio Live
+    /// Dub plays); recognition-plus-text routes return text only. Mirrors the
+    /// client dispatch in `TranslationClient::new`.
+    pub fn returns_translated_speech(
+        self,
+        speech_translation_mode: SpeechTranslationMode,
+        xai_speech_mode: XAISpeechMode,
+    ) -> bool {
+        match self {
+            Self::OpenAIRealtime | Self::GoogleGeminiLive | Self::AzureOpenAIRealtime => {
+                speech_translation_mode != SpeechTranslationMode::AsrMt
+            }
+            Self::XAIRealtime => xai_speech_mode != XAISpeechMode::AsrMt,
+            Self::CustomOpenAIASR | Self::AppleSpeech => false,
+        }
+    }
+
     pub const fn is_custom_speech(self) -> bool {
         matches!(self, Self::CustomOpenAIASR)
     }

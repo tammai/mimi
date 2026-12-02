@@ -503,6 +503,7 @@ impl SessionManager {
                 }
                 *slot = Some((generation, echo));
             }
+            self.start_live_dub(&configuration, generation).await?;
             connect_source_group(
                 self.sources(),
                 |source| {
@@ -541,6 +542,10 @@ impl SessionManager {
                 );
                 error.to_string()
             })?;
+            let new_client = match self.live_dub_sender(source, generation) {
+                Some(speech) => new_client.with_translated_speech(speech),
+                None => new_client,
+            };
             self.ensure_generation_current(generation)?;
             let scope =
                 self.settings.active_profile().ok().and_then(|profile| {
@@ -756,6 +761,7 @@ impl SessionManager {
             if let Some(echo) = self.take_echo_pipeline(stopping_generation) {
                 echo.stop();
             }
+            self.stop_live_dub(stopping_generation);
             self.stop_health_checks().await;
             self.cancel_recovery().await;
             self.cancel_translation_timeout();
@@ -805,6 +811,7 @@ impl SessionManager {
                 pipeline_log!("audio processing drain timed out");
             }
         }
+        self.stop_live_dub(stopping_generation);
         for source in [AudioSource::System, AudioSource::Microphone] {
             if stopping_generation != NO_GENERATION {
                 self.finish_pipeline_for_generation(

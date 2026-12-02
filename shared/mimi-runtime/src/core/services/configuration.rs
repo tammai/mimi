@@ -207,6 +207,12 @@ impl LiveTranslationConfiguration {
         self.provider.is_standalone_asr() || self.uses_independent_asr()
     }
 
+    /// See `ProviderKind::returns_translated_speech`.
+    pub fn returns_translated_speech(&self) -> bool {
+        self.provider
+            .returns_translated_speech(self.speech_translation_mode, self.xai_speech_mode)
+    }
+
     /// A legacy session-envelope probe reads only its independently selected
     /// text credentials. It never borrows the speech key or legacy text model.
     pub fn xai_text_probe_configuration(

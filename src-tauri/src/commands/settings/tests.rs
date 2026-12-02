@@ -481,6 +481,41 @@ fn dock_preference_is_settings_scoped() {
 }
 
 #[test]
+fn live_dub_changes_only_from_settings_while_stopped() {
+    for draft in [
+        serde_json::json!({"liveDubEnabled": false}),
+        serde_json::json!({"liveDubOutputDeviceId": "BuiltInSpeakerDevice"}),
+    ] {
+        let draft: SettingsDraft = serde_json::from_value(draft).unwrap();
+        assert!(ensure_settings_draft_window_allowed("settings", &draft).is_ok());
+        assert!(ensure_settings_draft_window_allowed("overlay-control", &draft).is_err());
+        assert!(ensure_settings_draft_allowed(&draft, false).is_ok());
+        assert!(ensure_settings_draft_allowed(&draft, true).is_err());
+        assert!(draft.validate_live_dub().is_ok());
+    }
+}
+
+#[test]
+fn live_dub_rejects_oversized_devices_and_unsupported_platforms() {
+    let oversized = SettingsDraft {
+        live_dub_output_device_id: Some("x".repeat(MAXIMUM_LIVE_DUB_DEVICE_ID_LENGTH + 1)),
+        ..SettingsDraft::default()
+    };
+    assert_eq!(
+        oversized.validate_live_dub().unwrap_err(),
+        "live_dub_invalid_device"
+    );
+    let enable = SettingsDraft {
+        live_dub_enabled: Some(true),
+        ..SettingsDraft::default()
+    };
+    assert_eq!(
+        enable.validate_live_dub().is_ok(),
+        cfg!(target_os = "macos")
+    );
+}
+
+#[test]
 fn intermediate_subtitle_toggle_is_allowed_during_an_active_session() {
     for enabled in [false, true] {
         let draft: SettingsDraft =
@@ -614,8 +649,14 @@ fn settings_payload_is_camel_case_and_write_only() {
         windows_audio_source: String::new(),
         system_audio_target: Default::default(),
         show_in_dock: false,
+        live_dub_enabled: false,
+        live_dub_output_device_id: String::new(),
+        live_dub_available: true,
+        live_dub_service_speaks: true,
     };
     let json = serde_json::to_value(&payload).unwrap();
+    assert_eq!(json["liveDubEnabled"], false);
+    assert_eq!(json["liveDubServiceSpeaks"], true);
     assert_eq!(json["activeProfileId"], "openai-default");
     assert_eq!(json["microphoneInputAvailable"], true);
     assert_eq!(json["credentialStorage"], "keychain");

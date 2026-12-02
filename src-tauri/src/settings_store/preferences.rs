@@ -96,6 +96,12 @@ pub struct Preferences {
     pub system_audio_target: crate::core::audio::system_audio_target::SystemAudioTarget,
     /// macOS Dock/Cmd-Tab presence. Missing preferences show Mimi in the Dock.
     pub show_in_dock: bool,
+    /// Live Dub: play the spoken translation of the microphone to
+    /// `live_dub_output_device_id`. Off by default; never applies to system audio.
+    pub live_dub_enabled: bool,
+    /// Host device identifier from `audio::live_dub::output_devices`; empty
+    /// means none chosen. A local device reference, never diagnostics content.
+    pub live_dub_output_device_id: String,
 }
 
 impl Default for Preferences {
@@ -131,6 +137,8 @@ impl Default for Preferences {
             windows_audio_source: String::new(),
             system_audio_target: Default::default(),
             show_in_dock: true,
+            live_dub_enabled: false,
+            live_dub_output_device_id: String::new(),
         }
     }
 }

@@ -3,6 +3,7 @@
 mod turn_state;
 
 use crate::clients::transport::provider_events::ProviderEventSender;
+use crate::clients::transport::translated_speech::TranslatedSpeechSender;
 use crate::core::models::TargetLanguage;
 #[cfg(test)]
 use crate::core::models::UtteranceRole;
@@ -105,9 +106,17 @@ pub struct XAIRealtimeClient {
     source_hint: crate::core::models::SourceLanguage,
     target_language: TargetLanguage,
     events: ProviderEventSender,
+    translated_speech: Option<TranslatedSpeechSender>,
 }
 
 impl XAIRealtimeClient {
+    /// Plays the provider's spoken translation through `sender`. Subtitles are
+    /// unaffected; without a sender the audio is discarded as before.
+    pub fn with_translated_speech(mut self, sender: TranslatedSpeechSender) -> Self {
+        self.translated_speech = Some(sender);
+        self
+    }
+
     pub fn with_source_language(mut self, source: crate::core::models::SourceLanguage) -> Self {
         self.source_hint = source;
         self
@@ -167,6 +176,7 @@ impl XAIRealtimeClient {
             source_hint: crate::core::models::SourceLanguage::Automatic,
             target_language,
             events,
+            translated_speech: None,
         })
     }
 
@@ -225,6 +235,7 @@ impl XAIRealtimeClient {
             inner: Arc::clone(&self.inner),
             stream,
             events: self.events.clone(),
+            translated_speech: self.translated_speech.clone(),
             setup: setup_tx,
             setup_event_id: setup_event_id.clone(),
             generation,
@@ -512,6 +523,7 @@ struct ReceiveContext {
     inner: Arc<Inner>,
     stream: futures_util::stream::SplitStream<WebSocketStream<MaybeTlsStream<TcpStream>>>,
     events: ProviderEventSender,
+    translated_speech: Option<TranslatedSpeechSender>,
     setup: watch::Sender<SetupState>,
     setup_event_id: String,
     generation: u64,
@@ -714,7 +726,7 @@ async fn handle_server_event(context: &ReceiveContext, event: XAIRealtimeServerE
                 .complete_translation(transcript, response_id);
             emit_all_if_current(context, events);
         }
-        XAIRealtimeServerEvent::OutputAudioDelta => {}
+        XAIRealtimeServerEvent::OutputAudioDelta(audio) => offer_speech_if_current(context, audio),
         XAIRealtimeServerEvent::ResponseDone {
             response_id,
             status,
@@ -805,6 +817,17 @@ async fn handle_server_event(context: &ReceiveContext, event: XAIRealtimeServerE
 fn emit_all_if_current(context: &ReceiveContext, events: Vec<RealtimeServerEvent>) {
     for event in events {
         emit_if_current(context, event);
+    }
+}
+
+fn offer_speech_if_current(
+    context: &ReceiveContext,
+    audio: crate::core::protocols::realtime::output_audio::SpeechPcm16,
+) {
+    if context.inner.generation.load(Ordering::SeqCst) == context.generation {
+        if let Some(sender) = &context.translated_speech {
+            sender.offer_speech(audio);
+        }
     }
 }
 

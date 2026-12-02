@@ -4,6 +4,7 @@ mod rotation;
 mod turn_boundary;
 
 use crate::clients::transport::provider_events::ProviderEventSender;
+use crate::clients::transport::translated_speech::TranslatedSpeechSender;
 use crate::core::models::TargetLanguage;
 use crate::core::protocols::realtime::gemini_live::{
     GeminiLiveEndpoint, GeminiLiveProtocolError, GeminiLiveRequestEncoder, GeminiLiveServerEvent,
@@ -286,9 +287,17 @@ pub struct GeminiLiveClient {
     api_key: String,
     target_language: TargetLanguage,
     events: ProviderEventSender,
+    translated_speech: Option<TranslatedSpeechSender>,
 }
 
 impl GeminiLiveClient {
+    /// Plays the provider's spoken translation through `sender`. Subtitles are
+    /// unaffected; without a sender the audio is discarded as before.
+    pub fn with_translated_speech(mut self, sender: TranslatedSpeechSender) -> Self {
+        self.translated_speech = Some(sender);
+        self
+    }
+
     #[cfg(test)]
     pub(crate) fn probe_transport_stop(&self) -> Option<ProbeTransportStop> {
         self.inner.probe_transport_stop.lock().unwrap().clone()
@@ -377,6 +386,7 @@ impl GeminiLiveClient {
             api_key: api_key.to_string(),
             target_language,
             events,
+            translated_speech: None,
         })
     }
 
@@ -1041,7 +1051,12 @@ async fn handle_server_event(context: &ReceiveContext, event: GeminiLiveServerEv
             report_failure(context, GeminiLiveClientError::from_provider_code(&code));
             return true;
         }
-        GeminiLiveServerEvent::OutputAudio | GeminiLiveServerEvent::GenerationComplete => {}
+        GeminiLiveServerEvent::OutputAudio(parts) => {
+            for audio in parts {
+                offer_speech_if_current(context, audio);
+            }
+        }
+        GeminiLiveServerEvent::GenerationComplete => {}
         GeminiLiveServerEvent::Ignored { kind } => {
             emit_if_current(context, RealtimeServerEvent::Ignored { kind });
         }
@@ -1060,6 +1075,17 @@ fn note_transcript(context: &ReceiveContext) {
 fn emit_all_if_current(context: &ReceiveContext, events: Vec<RealtimeServerEvent>) {
     for event in events {
         emit_if_current(context, event);
+    }
+}
+
+fn offer_speech_if_current(
+    context: &ReceiveContext,
+    audio: crate::core::protocols::realtime::output_audio::SpeechPcm16,
+) {
+    if context.inner.generation.load(Ordering::SeqCst) == context.generation {
+        if let Some(sender) = &context.client.translated_speech {
+            sender.offer_speech(audio);
+        }
     }
 }
 

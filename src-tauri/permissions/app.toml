@@ -25,6 +25,7 @@ commands.allow = [
   "app_quit",
   "windows_audio_status",
   "audio_applications",
+  "live_dub_output_devices",
   "support_diagnostics",
   "development_debug_snapshot",
   "development_debug_start",

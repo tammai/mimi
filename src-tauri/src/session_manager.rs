@@ -10,6 +10,7 @@ mod lanes;
 mod lifecycle;
 #[cfg(test)]
 mod lifecycle_tests;
+mod live_dub;
 mod ownership;
 mod publication;
 mod recording_state;
@@ -34,6 +35,7 @@ use crate::settings_store::SettingsStore;
 use cleanup_owner::CleanupOwners;
 use history::LocalCaptureStats;
 use lanes::{EchoPipelineSlot, RuntimeLane};
+use live_dub::LiveDubSlot;
 use mimi_runtime::core::lifecycle::recovery::{RecoveryContinuity, NO_GENERATION};
 use ownership::lifecycle_activity_is_active;
 use publication::{status_should_show_overlay, HealthCheckLatency, StateBroadcasts};
@@ -51,6 +53,8 @@ pub struct SessionManager {
     /// One DSP stage per connection attempt; a same-generation settings
     /// rebuild also replaces the reference history and adaptive filter.
     echo_pipeline: EchoPipelineSlot,
+    /// Live Dub output for the microphone lane, owned by one generation.
+    live_dub: LiveDubSlot,
     audio_attempt: Arc<Mutex<Option<(u64, u64)>>>,
     diagnostic_epoch: Instant,
     diagnostic_error: Arc<Mutex<Option<(SafeFailure, Instant)>>>,
@@ -132,6 +136,7 @@ impl SessionManager {
         Arc::new(Self {
             lanes: [RuntimeLane::new(&app), RuntimeLane::new(&app)],
             echo_pipeline: Default::default(),
+            live_dub: Default::default(),
             audio_attempt: Default::default(),
             app,
             diagnostic_epoch: Instant::now(),

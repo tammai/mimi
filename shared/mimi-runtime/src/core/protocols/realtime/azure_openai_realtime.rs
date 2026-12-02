@@ -178,7 +178,7 @@ pub enum AzureOpenAIRealtimeServerEvent {
         text: Option<String>,
         stream: AzureTranslationStream,
     },
-    OutputAudioDelta,
+    OutputAudioDelta(super::output_audio::SpeechPcm16),
     SessionClosed,
     ProviderError {
         code: String,
@@ -244,9 +244,12 @@ impl AzureOpenAIRealtimeServerEvent {
                     stream: AzureTranslationStream::ResponseText,
                 })
             }
-            "session.output_audio.delta" | "response.output_audio.delta" => {
-                Ok(Self::OutputAudioDelta)
-            }
+            "session.output_audio.delta" | "response.output_audio.delta" => Ok(
+                Self::OutputAudioDelta(super::output_audio::decode_pcm16_base64(
+                    value.get("delta"),
+                    AzureOpenAIRealtimeEndpoint::SAMPLE_RATE_HZ,
+                )),
+            ),
             "session.closed" => Ok(Self::SessionClosed),
             "error" => decode_provider_error(value),
             other => Ok(Self::Ignored {

@@ -209,7 +209,7 @@ pub enum XAIRealtimeServerEvent {
         transcript: Option<String>,
         response_id: Option<String>,
     },
-    OutputAudioDelta,
+    OutputAudioDelta(super::output_audio::SpeechPcm16),
     ResponseDone {
         response_id: Option<String>,
         status: Option<String>,
@@ -316,7 +316,13 @@ impl XAIRealtimeServerEvent {
                 transcript: optional_nonempty_string(value, &["transcript", "text"]),
                 response_id: response_identifier(value),
             }),
-            "response.output_audio.delta" => Ok(Self::OutputAudioDelta),
+            // The session requests `audio/pcm` at this rate for output.
+            "response.output_audio.delta" => Ok(Self::OutputAudioDelta(
+                super::output_audio::decode_pcm16_base64(
+                    value.get("delta"),
+                    XAIRealtimeEndpoint::SAMPLE_RATE_HZ,
+                ),
+            )),
             "response.done" => Ok(Self::ResponseDone {
                 response_id: response_identifier(value),
                 status: value

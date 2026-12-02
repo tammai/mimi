@@ -3,3 +3,4 @@
 pub mod connection_diagnostics;
 pub mod provider_events;
 pub mod provider_network;
+pub mod translated_speech;

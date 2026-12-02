@@ -112,6 +112,23 @@ pub async fn capture_status(
     Ok(state.session.capture_status())
 }
 
+/// Output devices for Live Dub. Listing opens no stream; UI-test mode returns
+/// a synthetic device and never queries the OS. Names stay local to settings.
+#[tauri::command]
+pub async fn live_dub_output_devices(
+) -> Result<Vec<crate::audio::live_dub::OutputDeviceOption>, String> {
+    if app_is_ui_test() {
+        return Ok(vec![crate::audio::live_dub::OutputDeviceOption {
+            id: "test.virtual-output".into(),
+            name: "Test Virtual Output".into(),
+        }]);
+    }
+    tokio::task::spawn_blocking(crate::audio::live_dub::output_devices)
+        .await
+        .map_err(|_| crate::audio::live_dub::LiveDubError::StartFailed.to_string())?
+        .map_err(|error| error.to_string())
+}
+
 /// Listing does not start capture or read provider credentials. UI-test mode
 /// returns synthetic choices and never invokes OS capture APIs.
 #[tauri::command]

@@ -149,6 +149,12 @@ pub struct SettingsSnapshotPayload {
     pub windows_audio_source: String,
     pub system_audio_target: crate::core::audio::system_audio_target::SystemAudioTarget,
     pub show_in_dock: bool,
+    pub live_dub_enabled: bool,
+    pub live_dub_output_device_id: String,
+    /// Live Dub has a native player on this platform.
+    pub live_dub_available: bool,
+    /// The active profile streams spoken translation that Live Dub can play.
+    pub live_dub_service_speaks: bool,
 }
 
 impl SettingsSnapshotPayload {
@@ -159,6 +165,10 @@ impl SettingsSnapshotPayload {
             &active_profile_id,
             prefs.target_language,
         );
+        let live_dub_service_speaks = profiles
+            .iter()
+            .find(|profile| profile.id == active_profile_id)
+            .is_some_and(|profile| profile.returns_translated_speech());
         Ok(Self {
             credential_storage: store.credential_storage(),
             profiles: profiles
@@ -198,6 +208,10 @@ impl SettingsSnapshotPayload {
             windows_audio_source: prefs.windows_audio_source,
             system_audio_target: prefs.system_audio_target,
             show_in_dock: prefs.show_in_dock,
+            live_dub_enabled: prefs.live_dub_enabled,
+            live_dub_output_device_id: prefs.live_dub_output_device_id,
+            live_dub_available: cfg!(target_os = "macos"),
+            live_dub_service_speaks,
         })
     }
 }
@@ -233,6 +247,31 @@ pub struct SettingsDraft {
     pub windows_audio_source: Option<String>,
     pub system_audio_target: Option<crate::core::audio::system_audio_target::SystemAudioTarget>,
     pub show_in_dock: Option<bool>,
+    pub live_dub_enabled: Option<bool>,
+    pub live_dub_output_device_id: Option<String>,
+}
+
+/// Host device identifiers are short; reject anything that is not one.
+const MAXIMUM_LIVE_DUB_DEVICE_ID_LENGTH: usize = 512;
+
+impl SettingsDraft {
+    fn changes_live_dub(&self) -> bool {
+        self.live_dub_enabled.is_some() || self.live_dub_output_device_id.is_some()
+    }
+
+    fn validate_live_dub(&self) -> Result<(), String> {
+        if self.live_dub_enabled == Some(true) && !cfg!(target_os = "macos") {
+            return Err(crate::audio::live_dub::LiveDubError::Unsupported.to_string());
+        }
+        if self
+            .live_dub_output_device_id
+            .as_ref()
+            .is_some_and(|id| id.len() > MAXIMUM_LIVE_DUB_DEVICE_ID_LENGTH)
+        {
+            return Err("live_dub_invalid_device".into());
+        }
+        Ok(())
+    }
 }
 
 /// Reads public settings and per-profile credential presence. API-key values
@@ -317,7 +356,9 @@ fn ensure_settings_draft_window_allowed(label: &str, draft: &SettingsDraft) -> R
         || draft.record_session_audio.is_some()
         || draft.audio_input.is_some()
         || draft.windows_audio_source.is_some()
-        || draft.system_audio_target.is_some())
+        || draft.system_audio_target.is_some()
+        || draft.live_dub_enabled.is_some()
+        || draft.live_dub_output_device_id.is_some())
         && label != "settings"
     {
         return Err("These preferences can only be changed in settings.".into());
@@ -353,7 +394,8 @@ async fn apply_settings_draft(
         || draft.record_session_audio.is_some()
         || draft.audio_input.is_some()
         || draft.windows_audio_source.is_some()
-        || draft.system_audio_target.is_some();
+        || draft.system_audio_target.is_some()
+        || draft.changes_live_dub();
     let _lifecycle = state
         .session
         .settings_mutation_guard(changes_listening_settings)
@@ -444,7 +486,8 @@ fn apply_settings_draft_guarded(
         || draft.audio_input.is_some()
         || draft.windows_audio_source.is_some()
         || draft.system_audio_target.is_some()
-        || draft.show_in_dock.is_some();
+        || draft.show_in_dock.is_some()
+        || draft.changes_live_dub();
     if !needs_save {
         return SettingsSnapshotPayload::try_from_store(&state.settings);
     }
@@ -456,6 +499,7 @@ fn apply_settings_draft_guarded(
     {
         return Err("application_audio_invalid_target".into());
     }
+    draft.validate_live_dub()?;
     if draft
         .system_audio_target
         .as_ref()
@@ -498,6 +542,12 @@ fn apply_settings_draft_guarded(
             }
             if let Some(target) = draft.system_audio_target {
                 prefs.apply_system_audio_target(target);
+            }
+            if let Some(enabled) = draft.live_dub_enabled {
+                prefs.live_dub_enabled = enabled;
+            }
+            if let Some(device_id) = &draft.live_dub_output_device_id {
+                prefs.live_dub_output_device_id = device_id.clone();
             }
             if let Some(font_size) = draft.font_size {
                 prefs.font_size = font_size;
@@ -688,7 +738,8 @@ fn ensure_settings_draft_allowed(draft: &SettingsDraft, is_active: bool) -> Resu
             || draft.record_session_audio.is_some()
             || draft.audio_input.is_some()
             || draft.windows_audio_source.is_some()
-            || draft.system_audio_target.is_some())
+            || draft.system_audio_target.is_some()
+            || draft.changes_live_dub())
     {
         Err(
             "Listening settings cannot be changed through settings while a session is active."

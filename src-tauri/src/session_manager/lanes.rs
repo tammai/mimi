@@ -460,6 +460,7 @@ impl SessionManager {
         if let Some(echo) = self.take_echo_pipeline(generation) {
             echo.stop();
         }
+        self.stop_live_dub(generation);
         for source in [AudioSource::System, AudioSource::Microphone] {
             if let Some(pipeline) = self.take_pipeline_for_generation(source, generation) {
                 pipeline.stop();

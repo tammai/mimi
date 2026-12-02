@@ -15,6 +15,7 @@ import type {
   ProfileOptionsDraft,
   AudioInput,
   AudioSource,
+  LiveDubOutputDevice,
   ProviderCredentialsInput,
   SessionStateEvent,
   SessionArchiveState,
@@ -116,6 +117,11 @@ export function sessionSwitchSystemAudioTarget(target: SystemAudioTarget): Promi
 
 export function sessionSwitchTargetLanguage(language: TargetLanguage): Promise<void> {
   return invoke("session_switch_target_language", { language });
+}
+
+/** Output devices for Live Dub; browser previews have none. */
+export function liveDubOutputDevices(): Promise<LiveDubOutputDevice[]> {
+  return isTauri ? invoke<LiveDubOutputDevice[]>("live_dub_output_devices") : Promise.resolve([]);
 }
 
 export function installedFontFamilies(): Promise<string[]> {

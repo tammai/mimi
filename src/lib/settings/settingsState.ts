@@ -219,6 +219,8 @@ export function mergeSettingsSnapshot(
     systemAudioTarget: draft.systemAudioTarget ?? current.systemAudioTarget ?? { kind: "system" },
     windowsAudioSource: draft.windowsAudioSource ?? current.windowsAudioSource,
     showInDock: draft.showInDock ?? current.showInDock,
+    liveDubEnabled: draft.liveDubEnabled ?? current.liveDubEnabled ?? false,
+    liveDubOutputDeviceId: draft.liveDubOutputDeviceId ?? current.liveDubOutputDeviceId ?? "",
     subtitleBlendsWithBackground:
       draft.subtitleBlendsWithBackground ??
       current.subtitleBlendsWithBackground,

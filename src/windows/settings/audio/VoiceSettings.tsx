@@ -5,6 +5,7 @@ import { profileErrorMessage } from "../../../lib/providers/connectionDiagnostic
 import { profileSelectionState } from "../../../lib/profiles/profileSelection";
 import { useStore } from "../../../lib/store";
 import { AudioInputSettings } from "./AudioInputSettings";
+import { LiveDubSettings } from "./LiveDubSettings";
 import { ProfileLanguageSettings } from "../services/languages/ProfileLanguageSettings";
 import { SettingsRow, SettingsSection, SettingsSelect } from "../controls/SettingsPrimitives";
 import { settingsPageCopy } from "../navigation/SettingsPageCopy";
@@ -30,6 +31,7 @@ export function VoiceSettings({ onOpenModels, onOpenAppleResources }: { onOpenMo
   };
   return <div className="voice-settings">
     <AudioInputSettings />
+    <LiveDubSettings />
     <SettingsSection id="voice-model" title={settingsPageCopy().selection} hideHeading>
       <SettingsRow label={settingsPageCopy().selection}>
         {settings.profiles.length ? <SettingsSelect label={settingsPageCopy().selection} value={settings.activeProfileId} busy={busy}

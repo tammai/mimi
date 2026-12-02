@@ -123,6 +123,13 @@ pub struct ServiceProfile {
 
 impl ServiceProfile {
     pub const MAXIMUM_ID_LENGTH: usize = 64;
+
+    /// Whether sessions with this profile stream spoken translation (Live
+    /// Dub). Reads only non-secret profile metadata.
+    pub fn returns_translated_speech(&self) -> bool {
+        self.provider
+            .returns_translated_speech(self.speech_translation_mode, self.xai_speech_mode)
+    }
     pub const MAXIMUM_NAME_LENGTH: usize = 64;
 
     pub fn new(

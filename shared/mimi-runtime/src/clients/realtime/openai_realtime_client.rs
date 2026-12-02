@@ -1,6 +1,7 @@
 //! OpenAI Realtime Translation WebSocket client.
 
 use crate::clients::transport::provider_events::ProviderEventSender;
+use crate::clients::transport::translated_speech::TranslatedSpeechSender;
 use crate::core::models::TargetLanguage;
 use crate::core::protocols::realtime::openai_realtime::{
     OpenAIRealtimeEndpoint, OpenAIRealtimeFailure, OpenAIRealtimeProtocolError,
@@ -138,9 +139,17 @@ pub struct OpenAIRealtimeClient {
     api_key: String,
     target_language: TargetLanguage,
     events: ProviderEventSender,
+    translated_speech: Option<TranslatedSpeechSender>,
 }
 
 impl OpenAIRealtimeClient {
+    /// Plays the provider's spoken translation through `sender`. Subtitles are
+    /// unaffected; without a sender the audio is discarded as before.
+    pub fn with_translated_speech(mut self, sender: TranslatedSpeechSender) -> Self {
+        self.translated_speech = Some(sender);
+        self
+    }
+
     pub fn content_revision(&self) -> u64 {
         self.events.content_revision()
     }
@@ -205,6 +214,7 @@ impl OpenAIRealtimeClient {
             api_key: api_key.to_string(),
             target_language,
             events,
+            translated_speech: None,
         })
     }
 
@@ -255,6 +265,7 @@ impl OpenAIRealtimeClient {
             inner: Arc::clone(&self.inner),
             stream,
             events: self.events.clone(),
+            translated_speech: self.translated_speech.clone(),
             target_language: self.target_language,
             setup: setup_tx,
             setup_event_id: setup_event_id.clone(),
@@ -534,6 +545,7 @@ struct ReceiveContext {
     inner: Arc<Inner>,
     stream: futures_util::stream::SplitStream<WebSocketStream<MaybeTlsStream<TcpStream>>>,
     events: ProviderEventSender,
+    translated_speech: Option<TranslatedSpeechSender>,
     target_language: TargetLanguage,
     setup: watch::Sender<SetupState>,
     setup_event_id: String,
@@ -709,7 +721,9 @@ async fn handle_server_event(context: &ReceiveContext, event: OpenAIRealtimeServ
                 .append_translation_delta(&text, elapsed_ms);
             emit_all_if_current(context, events);
         }
-        OpenAIRealtimeServerEvent::OutputAudioDelta => {}
+        OpenAIRealtimeServerEvent::OutputAudioDelta(audio) => {
+            offer_speech_if_current(context, audio)
+        }
         OpenAIRealtimeServerEvent::SessionClosed => {
             if *context.setup.borrow() == SetupState::Awaiting {
                 let _ = context.setup.send(SetupState::Rejected(
@@ -785,6 +799,17 @@ async fn handle_server_event(context: &ReceiveContext, event: OpenAIRealtimeServ
 fn emit_all_if_current(context: &ReceiveContext, events: Vec<RealtimeServerEvent>) {
     for event in events {
         emit_if_current(context, event);
+    }
+}
+
+fn offer_speech_if_current(
+    context: &ReceiveContext,
+    audio: crate::core::protocols::realtime::output_audio::SpeechPcm16,
+) {
+    if context.inner.generation.load(Ordering::SeqCst) == context.generation {
+        if let Some(sender) = &context.translated_speech {
+            sender.offer_speech(audio);
+        }
     }
 }
 

@@ -164,6 +164,19 @@ export interface SettingsSnapshot {
   systemAudioTarget: SystemAudioTarget;
   /** macOS only; false retains menu-bar utility behavior. */
   showInDock: boolean;
+  /** Plays the microphone's spoken translation to the selected output. */
+  liveDubEnabled?: boolean;
+  /** Host output device identifier; empty means none chosen. */
+  liveDubOutputDeviceId?: string;
+  /** A native Live Dub player exists on this platform. */
+  liveDubAvailable?: boolean;
+  /** The active profile streams spoken translation. */
+  liveDubServiceSpeaks?: boolean;
+}
+
+export interface LiveDubOutputDevice {
+  id: string;
+  name: string;
 }
 
 export type UiLanguage = "system" | "vi" | "en" | "ja" | "de" | "fr" | "ko" | "th" | "ru";
@@ -206,6 +219,8 @@ export interface SettingsDraft {
   windowsAudioSource?: string;
   systemAudioTarget?: SystemAudioTarget;
   showInDock?: boolean;
+  liveDubEnabled?: boolean;
+  liveDubOutputDeviceId?: string;
 }
 
 export type ServiceProvider =

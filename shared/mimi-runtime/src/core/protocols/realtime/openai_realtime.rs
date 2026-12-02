@@ -201,7 +201,7 @@ pub enum OpenAIRealtimeServerEvent {
         text: String,
         elapsed_ms: Option<u64>,
     },
-    OutputAudioDelta,
+    OutputAudioDelta(super::output_audio::SpeechPcm16),
     SessionClosed,
     ProviderError {
         failure: OpenAIRealtimeFailure,
@@ -256,7 +256,12 @@ impl OpenAIRealtimeServerEvent {
                 text: required_string(value, "delta")?,
                 elapsed_ms: elapsed_ms(value),
             }),
-            "session.output_audio.delta" => Ok(Self::OutputAudioDelta),
+            "session.output_audio.delta" => Ok(Self::OutputAudioDelta(
+                super::output_audio::decode_pcm16_base64(
+                    value.get("delta"),
+                    OpenAIRealtimeEndpoint::SAMPLE_RATE_HZ,
+                ),
+            )),
             "session.closed" => Ok(Self::SessionClosed),
             "error" => {
                 let error = &value["error"];
@@ -434,10 +439,13 @@ mod tests {
         );
         assert_eq!(
             OpenAIRealtimeServerEvent::decode(
-                r#"{"type":"session.output_audio.delta","delta":"private-audio"}"#
+                r#"{"type":"session.output_audio.delta","delta":"AQID"}"#
             )
             .unwrap(),
-            OpenAIRealtimeServerEvent::OutputAudioDelta
+            OpenAIRealtimeServerEvent::OutputAudioDelta(super::super::output_audio::SpeechPcm16 {
+                sample_rate_hz: 24_000,
+                bytes: vec![1, 2, 3],
+            })
         );
     }
 

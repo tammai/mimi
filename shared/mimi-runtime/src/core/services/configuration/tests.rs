@@ -549,3 +549,29 @@ fn debug_description_redacts_the_api_key() {
     assert!(!description.contains(secret));
     assert!(description.contains("[REDACTED]"));
 }
+
+#[test]
+fn only_speech_to_speech_routes_return_translated_speech() {
+    let speech = |provider| {
+        LiveTranslationConfiguration::for_provider(
+            provider,
+            "synthetic-key",
+            SourceLanguage::English,
+            TargetLanguage::Japanese,
+            TranslationMode::Turbo,
+        )
+    };
+    for provider in [
+        ProviderKind::OpenAIRealtime,
+        ProviderKind::GoogleGeminiLive,
+        ProviderKind::XAIRealtime,
+    ] {
+        assert!(speech(provider).returns_translated_speech(), "{provider:?}");
+    }
+    // Recognition followed by text translation has no spoken output.
+    let asr = speech(ProviderKind::OpenAIRealtime)
+        .with_speech_translation_mode(SpeechTranslationMode::AsrMt);
+    assert!(!asr.returns_translated_speech());
+    assert!(!speech(ProviderKind::CustomOpenAIASR).returns_translated_speech());
+    assert!(!speech(ProviderKind::AppleSpeech).returns_translated_speech());
+}

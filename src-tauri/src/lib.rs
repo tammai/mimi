@@ -414,6 +414,7 @@ pub fn run() {
             commands::help::app_open_support_issue,
             commands::session::capture_status,
             commands::session::audio_applications,
+            commands::session::live_dub_output_devices,
             commands::app::app_is_ui_test,
             commands::app::app_ui_test_frontend_ready,
             desktop_shortcuts::app_desktop_shortcut_commands,
