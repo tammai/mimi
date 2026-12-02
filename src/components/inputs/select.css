@@ -98,7 +98,7 @@
   cursor: pointer;
   user-select: none;
 }
-.mimi-select__option[data-active="true"] { background: var(--select-hover); }
+.mimi-select__option[data-active="true"] { background: var(--select-hover); color: var(--select-hover-text, inherit); }
 .mimi-select__option[aria-disabled="true"] { cursor: default; }
 .mimi-select__option[aria-disabled="true"] .mimi-select__label,
 .mimi-select__option[aria-disabled="true"] .mimi-select__icon,

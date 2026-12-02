@@ -9,8 +9,12 @@ These project rules apply to implementation and review.
 ## Layout
 
 - Start with the existing design tokens, components, icons and nearby screens.
-  Keep the established black, white and neutral-gray visual language. Use
-  status colors only for a concrete state; preserve existing provider branding.
+  Settings follows the macOS Human Interface Guidelines: neutral system
+  surfaces, inset grouped rows and the user's system accent color for selection,
+  switches, primary actions and focus rings (`--settings-accent`, default macOS
+  blue on Windows/Linux). Keep accent use to those roles; use other status
+  colors only for a concrete state and preserve existing provider branding.
+  The subtitle overlay and floating control panel keep their neutral palette.
 - Configuration pickers show the provider mark in both the selected value and
   every option, including editable Quick setup presets, consistently with the
   floating controls. Application pickers
@@ -99,8 +103,9 @@ These project rules apply to implementation and review.
   feedback in `SettingsRow.feedback`, below the label/control grid; never put a
   long status sentence beside a picker inside the auto-sized control column.
   Stack application and output pickers at narrow widths together.
-- Keep 16 px between directly adjacent setting rows without a divider; retain
-  existing spacing around separators. A no-overflow result alone is not
+- Put related setting rows in one inset group (`.settings-group`, or a section
+  body whose direct children are rows) separated by hairlines; do not add
+  `settings-divider` elements inside a group. A no-overflow result alone is not
   visual acceptance: inspect the screenshot for touching control borders,
   vertical rhythm and heading/section separation before presenting it.
 - Check all nine supported interface languages (Simplified/Traditional Chinese, English, Japanese, Korean,

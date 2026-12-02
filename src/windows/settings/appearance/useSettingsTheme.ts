@@ -33,7 +33,7 @@ export function useSettingsTheme() {
     theme === "system" ? (systemDark ? "dark" : "light") : theme;
   useEffect(() => {
     document.body.style.backgroundColor =
-      resolvedTheme === "light" ? "#ffffff" : "#0b0b0b";
+      resolvedTheme === "light" ? "#f5f5f5" : "#1f1f1f";
     return () => {
       document.body.style.backgroundColor = "";
     };

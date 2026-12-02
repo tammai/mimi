@@ -30,7 +30,7 @@ export function SettingsQuitFooter({ onQuit }: { onQuit: () => Promise<void> }) 
         onClick={quit}
       >
         <LogOut size={14} aria-hidden="true" />
-        <span>{isQuitting ? I18N.tray.quitting : I18N.tray.quit}</span>
+        <span title={isQuitting ? I18N.tray.quitting : I18N.tray.quit}>{isQuitting ? I18N.tray.quitting : I18N.tray.quit}</span>
       </button>
     </footer>
   );

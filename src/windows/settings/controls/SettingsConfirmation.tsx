@@ -1,6 +1,5 @@
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Icon, type IconName } from "../../../components/Icon";
 import { I18N } from "../../../lib/i18n";
 import "./settings-confirmation.css";
 
@@ -13,7 +12,6 @@ export interface SettingsConfirmationProps {
   cancelLabel?: string;
   hideConfirm?: boolean;
   confirmLabel?: string;
-  confirmIcon?: IconName;
   variant?: "default" | "danger";
 }
 
@@ -22,6 +20,8 @@ const THEME_PROPERTIES = [
   "--settings-control", "--settings-border-strong", "--settings-text",
   "--settings-text-muted", "--settings-text-faint", "--settings-border", "--settings-danger",
   "--settings-selection-soft", "--settings-ink",
+  // macOS control tokens: accent fill, focus ring and raised push buttons.
+  "--settings-accent", "--settings-accent-text", "--settings-focus", "--settings-control-shadow",
   "--provider-light-display", "--provider-dark-display", "--provider-backing-background",
 ];
 
@@ -44,7 +44,6 @@ export function SettingsConfirmation({
   cancelLabel = I18N.settings.cancel,
   hideConfirm = false,
   confirmLabel = I18N.settings.confirmDelete,
-  confirmIcon = "trash",
   variant = "danger",
 }: SettingsConfirmationProps) {
   const messageId = useId();
@@ -165,7 +164,6 @@ export function SettingsConfirmation({
             </button>
             {!hideConfirm && <button type="button" className={`settings-confirmation__button settings-confirmation__confirm settings-confirmation__confirm--${variant}`}
               disabled={disabled} onClick={onConfirm}>
-              <Icon name={confirmIcon} />
               {confirmLabel}
             </button>}
           </div>

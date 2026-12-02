@@ -112,7 +112,6 @@ export function SessionExportDialogs({
         <SettingsConfirmation
           message={copy.rename}
           variant="default"
-          confirmIcon="checkmark"
           confirmLabel={copy.save}
           disabled={busy || [...nameDraft.trim()].length > 120}
           onCancel={onCancelRename}
@@ -136,7 +135,6 @@ export function SessionExportDialogs({
         <SettingsConfirmation
           message={copy.export}
           variant="default"
-          confirmIcon="download"
           confirmLabel={copy.chooseFile}
           disabled={exportDisabled || (exportAudio ? !canExportAudio : !canExportTranscript)}
           onCancel={onCancelExport}

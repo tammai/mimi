@@ -1,41 +1,76 @@
+/* Palette follows the macOS Human Interface Guidelines: neutral system
+   surfaces, label/secondary-label text tiers and the user's system accent
+   color for selection, switches, primary actions and focus rings. Other
+   platforms use the default macOS blue. Grouped content sits in inset boxes
+   (`--settings-group`) on the window background, as in System Settings. */
 .settings-console {
-  --settings-canvas: #161616;
-  --settings-panel: #111111;
-  --settings-panel-raised: #1a1a1a;
-  --settings-control: #202020;
+  --settings-canvas: #1f1f1f;
+  --settings-panel: #2a2a2a;
+  --settings-panel-raised: #2c2c2c;
+  --settings-group: rgba(255, 255, 255, 0.045);
+  --settings-group-border: rgba(255, 255, 255, 0.07);
+  --settings-control: #393939;
+  --settings-control-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.4), inset 0 0.5px 0 rgba(255, 255, 255, 0.1);
   --settings-border: rgba(var(--settings-ink), 0.1);
-  --settings-border-strong: rgba(var(--settings-ink), 0.18);
-  --settings-text: #f4f4f4;
-  --settings-text-muted: #adadad;
-  --settings-text-faint: #8a8a8a;
-  --settings-selection-soft: rgba(var(--settings-ink), 0.075);
+  --settings-border-strong: rgba(var(--settings-ink), 0.16);
+  --settings-text: rgba(255, 255, 255, 0.88);
+  --settings-text-muted: rgba(255, 255, 255, 0.6);
+  --settings-text-faint: rgba(255, 255, 255, 0.5);
+  --settings-selection-soft: rgba(var(--settings-ink), 0.08);
   --settings-ink: 255, 255, 255;
-  --settings-danger: #ff938d;
+  --settings-accent: #0a84ff;
+  --settings-accent-text: #ffffff;
+  --settings-focus: rgba(10, 132, 255, 0.6);
+  --settings-danger: #ff6961;
+  box-sizing: border-box;
   width: 100%;
   height: 100%;
+  /* Hairline under the native title bar, as on macOS windows whose title
+     bar sits above a sidebar and content area. */
+  border-top: 1px solid var(--settings-border-strong);
   color: var(--settings-text);
   background: var(--settings-canvas);
   font-family: var(--mimi-ui-font);
-  font-size: 14px;
-  line-height: 1.45;
+  font-size: 13px;
+  line-height: 1.4;
   color-scheme: dark;
   -webkit-font-smoothing: antialiased;
 }
 
 .settings-console--light {
-  --settings-canvas: #ffffff;
-  --settings-panel: #f4f4f4;
-  --settings-panel-raised: #f5f5f5;
-  --settings-control: #eeeeee;
+  --settings-canvas: #f5f5f5;
+  --settings-panel: #e8e8e8;
+  --settings-panel-raised: #fafafa;
+  --settings-group: rgba(0, 0, 0, 0.03);
+  --settings-group-border: rgba(0, 0, 0, 0.06);
+  --settings-control: #ffffff;
+  --settings-control-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.16), 0 0.5px 1.5px rgba(0, 0, 0, 0.12);
   --settings-border: rgba(0, 0, 0, 0.1);
-  --settings-border-strong: rgba(0, 0, 0, 0.2);
-  --settings-text: #171717;
-  --settings-text-muted: #545454;
-  --settings-text-faint: #707070;
-  --settings-selection-soft: rgba(0, 0, 0, 0.055);
+  --settings-border-strong: rgba(0, 0, 0, 0.16);
+  --settings-text: rgba(0, 0, 0, 0.86);
+  --settings-text-muted: #636366;
+  --settings-text-faint: #6e6e73;
+  --settings-selection-soft: rgba(0, 0, 0, 0.06);
   --settings-ink: 0, 0, 0;
-  --settings-danger: #ba3029;
+  --settings-accent: #007aff;
+  --settings-focus: rgba(0, 122, 255, 0.5);
+  --settings-danger: #d70015;
   color-scheme: light;
+}
+
+/* WebKit on macOS exposes the user's System Settings accent color. The
+   focus ring keeps that hue at the system's translucent ring strength. */
+@supports (color: -apple-system-control-accent) {
+  .settings-console,
+  .settings-console--light {
+    --settings-accent: -apple-system-control-accent;
+  }
+  @supports (color: color-mix(in srgb, -apple-system-control-accent 55%, transparent)) {
+    .settings-console,
+    .settings-console--light {
+      --settings-focus: color-mix(in srgb, -apple-system-control-accent 55%, transparent);
+    }
+  }
 }
 
 .settings-console ::-webkit-scrollbar-thumb {
@@ -60,18 +95,18 @@
 
 .settings-console {
   display: grid;
-  grid-template-columns: 172px minmax(0, 1fr);
+  grid-template-columns: 216px minmax(0, 1fr);
 }
 
 .settings-sidebar {
-  --settings-sidebar-item-inset: 12px;
+  --settings-sidebar-item-inset: 8px;
   display: flex;
   min-width: 0;
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
-  padding: 30px 14px 18px;
-  border-right: 1px solid var(--settings-border);
+  padding: 24px 10px 14px;
+  border-right: 0.5px solid var(--settings-border-strong);
   background: var(--settings-panel);
 }
 
@@ -92,16 +127,16 @@
 .settings-sidebar-action {
   display: flex;
   width: 100%;
-  min-height: 34px;
+  min-height: 28px;
   align-items: center;
-  gap: 10px;
-  padding: 7px var(--settings-sidebar-item-inset);
+  gap: 8px;
+  padding: 4px var(--settings-sidebar-item-inset);
   border: 0;
-  border-radius: 7px;
+  border-radius: 6px;
   background: transparent;
-  color: var(--settings-text-faint);
-  font-size: 11.5px;
-  font-weight: 500;
+  color: var(--settings-text-muted);
+  font-size: 13px;
+  font-weight: 400;
   line-height: 1.45;
   text-align: left;
   cursor: pointer;
@@ -112,9 +147,14 @@
   flex: 0 0 auto;
 }
 
-.settings-sidebar-action > span {
+/* Sidebar labels stay on one line; a long localized label ends in an
+   ellipsis and its title attribute shows the full name. */
+.settings-sidebar-action > span,
+.settings-category-nav__item > span {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .settings-sidebar-action:hover:not(:disabled) {
@@ -133,7 +173,7 @@
 }
 
 .settings-sidebar-action:focus-visible {
-  outline: 2px solid var(--settings-text);
+  outline: 3px solid var(--settings-focus);
   outline-offset: -2px;
 }
 
@@ -141,19 +181,21 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 2px 10px;
-  padding: 0 12px 30px;
+  gap: 2px 6px;
+  padding: 0 8px 18px;
+  /* The name and its label share one size; weight and color separate them. */
+  font-size: 20px;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
 }
 
 .settings-brand__name {
-  font-size: 27px;
-  font-weight: 750;
-  letter-spacing: -1.4px;
+  font-weight: 700;
 }
 
 .settings-brand__label {
   color: var(--settings-text-faint);
-  font-size: 11px;
+  font-weight: 400;
 }
 
 .settings-console__scroll {
@@ -167,18 +209,18 @@
 .settings-console__frame {
   width: min(100%, 1200px);
   margin: 0 auto;
-  padding: 32px 32px 40px;
+  padding: 24px 28px 36px;
 }
 
 .settings-page-header {
-  margin-bottom: 24px;
+  margin-bottom: 18px;
 }
 
 .settings-page-header h1 {
-  font-size: 25px;
+  font-size: 20px;
   line-height: 1.25;
-  font-weight: 680;
-  letter-spacing: -0.035em;
+  font-weight: 700;
+  letter-spacing: -0.015em;
 }
 
 .settings-page-header p {
@@ -229,7 +271,7 @@
 
 .quick-start-tabs [role="tab"]:focus-visible,
 [id^="quick-start-panel-"]:focus-visible {
-  outline: 2px solid var(--settings-text);
+  outline: 3px solid var(--settings-focus);
   outline-offset: 4px;
   border-radius: 2px;
 }
@@ -428,55 +470,59 @@
 
 .settings-button:hover:not(:disabled),
 .provider-option:hover:not(:disabled),
-.profile-language-choice:hover:not(:disabled),
-.settings-category-nav__item:hover:not(:disabled) {
-  filter: brightness(1.08);
+.profile-language-choice:hover:not(:disabled) {
+  filter: brightness(1.06);
 }
 
+/* macOS controls darken while pressed rather than shrinking. */
 .settings-button:active:not(:disabled),
 .provider-option:active:not(:disabled),
-.profile-language-choice:active:not(:disabled),
-.settings-category-nav__item:active:not(:disabled) {
-  transform: scale(0.985);
+.profile-language-choice:active:not(:disabled) {
+  filter: brightness(0.92);
 }
 
 .settings-category-nav {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding-bottom: 32px;
+  gap: 2px;
+  padding-bottom: 24px;
 }
 
+/* Source-list rows: 13 px regular labels; the selected row is filled with
+   the system accent color, as in the macOS System Settings sidebar. */
 .settings-category-nav__item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 39px;
-  padding: 9px 12px;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  color: var(--settings-text-faint);
+  gap: 8px;
+  min-height: 28px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--settings-text);
   background: transparent;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.3;
   text-align: left;
 }
 
 .settings-category-nav__item svg {
   flex: 0 0 auto;
   font-size: 15px;
+  color: var(--settings-accent);
 }
 .settings-category-nav__item:hover:not(.is-selected) {
-  color: var(--settings-text);
   background: var(--settings-selection-soft);
+}
+.settings-category-nav__item:active:not(.is-selected) {
+  background: rgba(var(--settings-ink), 0.12);
 }
 .settings-category-nav__item.is-selected {
-  color: var(--settings-text);
-  background: var(--settings-selection-soft);
-  font-weight: 650;
+  color: var(--settings-accent-text);
+  background: var(--settings-accent);
 }
 .settings-category-nav__item.is-selected svg {
-  stroke-width: 2.2;
+  color: currentColor;
 }
 
 .settings-layout,
@@ -486,7 +532,7 @@
 .settings-category-panel {
   display: flex;
   flex-direction: column;
-  gap: 30px;
+  gap: 22px;
 }
 .settings-category-panel.is-inactive {
   display: none;
@@ -495,20 +541,39 @@
   min-width: 0;
 }
 .settings-card__header {
-  margin-bottom: 16px;
+  margin-bottom: 8px;
+  padding-inline: 2px;
 }
 .settings-card__heading h2 {
-  color: var(--settings-text-muted);
-  font-size: 12px;
-  font-weight: 600;
+  color: var(--settings-text);
+  font-size: 13px;
+  font-weight: 700;
 }
 .settings-card__body {
   display: flex;
   min-width: 0;
   flex-direction: column;
 }
-.settings-card__body > .settings-row + .settings-row {
-  margin-top: 16px;
+/* Inset grouped rows, as in macOS System Settings: one rounded box per
+   group, rows separated by hairlines inset from both edges. Section
+   dividers are replaced by those separators inside a group. */
+.settings-card__body:has(> .settings-row),
+.settings-group,
+.settings-session-card,
+.subtitle-preview__controls {
+  padding: 0 12px;
+  border: 0.5px solid var(--settings-group-border);
+  border-radius: 10px;
+  background: var(--settings-group);
+}
+:is(.settings-card__body:has(> .settings-row), .settings-group, .settings-session-card, .subtitle-preview__controls) > :not(.settings-divider, .settings-sr-only) {
+  padding-block: 9px;
+}
+:is(.settings-card__body:has(> .settings-row), .settings-group, .settings-session-card, .subtitle-preview__controls) > :not(.settings-divider, .settings-sr-only) ~ :not(.settings-divider, .settings-sr-only) {
+  border-top: 1px solid var(--settings-border);
+}
+:is(.settings-card__body:has(> .settings-row), .settings-group, .settings-session-card, .subtitle-preview__controls) > .settings-divider {
+  display: none;
 }
 .settings-field-group {
   display: flex;
@@ -520,16 +585,16 @@
 .settings-field > span:first-child,
 .settings-field > label,
 .credential-panel__label {
-  color: var(--settings-text-muted);
-  font-size: 12px;
-  font-weight: 590;
+  color: var(--settings-text);
+  font-size: 13px;
+  font-weight: 400;
   line-height: 1.4;
 }
 
 .settings-help,
 .settings-caption {
   color: var(--settings-text-faint);
-  font-size: 12px;
+  font-size: 11px;
   line-height: 1.5;
 }
 
@@ -541,10 +606,12 @@
 
 .settings-row {
   display: grid;
-  grid-template-columns: minmax(120px, 1fr) minmax(0, auto);
+  /* The label column may shrink and wrap so it never slides under a
+     wide control in narrow windows or long translations. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
   align-items: center;
   gap: 8px 18px;
-  min-height: 36px;
+  min-height: 28px;
 }
 
 .settings-row__copy {
@@ -563,23 +630,25 @@
 
 .settings-row__shortcut {
   padding: 1px 4px;
-  border: 1px solid var(--settings-border);
-  border-radius: 3px;
-  color: var(--settings-text-muted);
-  font: 12px/1.5 var(--mimi-ui-font);
+  border: 0;
+  border-radius: 4px;
+  color: var(--settings-text-faint);
+  background: var(--settings-selection-soft);
+  font: 11px/1.5 var(--mimi-ui-font);
   white-space: nowrap;
 }
 
 .settings-row__label {
   color: var(--settings-text);
-  font-size: 12.5px;
-  font-weight: 590;
+  font-size: 13px;
+  font-weight: 400;
+  overflow-wrap: break-word;
 }
 
 .settings-row__description {
   max-width: 390px;
   color: var(--settings-text-faint);
-  font-size: 12px;
+  font-size: 11px;
   line-height: 1.45;
 }
 
@@ -616,6 +685,29 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Settings pickers are macOS pop-up buttons: a raised 28 px control whose
+   menu highlights the keyboard/pointer row with the accent color. The
+   floating control panel keeps its own select styling. */
+.settings-console .mimi-select__trigger {
+  --select-menu-bg: var(--settings-panel-raised);
+  --select-hover: var(--settings-accent);
+  --select-hover-text: var(--settings-accent-text);
+  height: 28px;
+  padding: 0 8px 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--settings-control);
+  box-shadow: var(--settings-control-shadow);
+  font-size: 13px;
+}
+.settings-console .mimi-select__trigger:hover:not(:disabled, [aria-busy="true"]) {
+  filter: brightness(1.04);
+}
+.settings-console .mimi-select__trigger:focus-visible {
+  outline: 3px solid var(--settings-focus);
+  outline-offset: 1px;
+}
+
 .settings-select-wrap {
   position: relative;
   display: inline-flex;
@@ -642,7 +734,7 @@
 
 .font-size-control input[type="range"] {
   width: 100%;
-  accent-color: var(--settings-text);
+  accent-color: var(--settings-accent);
 }
 
 .font-size-control output {
@@ -654,89 +746,97 @@
 .subtitle-alignment-control {
   display: inline-grid;
   grid-template-columns: repeat(3, 38px);
-  gap: 3px;
-  padding: 3px;
-  border: 1px solid var(--settings-border);
-  border-radius: 10px;
-  background: var(--settings-control);
-}
-
-.subtitle-alignment-control button {
-  display: grid;
-  height: 30px;
-  place-items: center;
+  gap: 2px;
+  padding: 2px;
   border: 0;
   border-radius: 7px;
-  color: var(--settings-text-faint);
+  background: rgba(var(--settings-ink), 0.07);
+}
+
+/* macOS segmented control: the selected segment is a raised control
+   surface inside a recessed track, not an inverted fill. */
+.subtitle-alignment-control button {
+  display: grid;
+  height: 24px;
+  place-items: center;
+  border: 0;
+  border-radius: 5px;
+  color: var(--settings-text-muted);
   background: transparent;
   cursor: pointer;
 }
 
-.subtitle-alignment-control button:hover {
+.subtitle-alignment-control button:hover:not(.is-selected) {
   color: var(--settings-text);
-  background: rgba(var(--settings-ink), 0.055);
 }
 
 .subtitle-alignment-control button.is-selected {
-  color: var(--settings-canvas);
-  background: var(--settings-text);
+  color: var(--settings-text);
+  background: var(--settings-control);
+  box-shadow: var(--settings-control-shadow);
 }
 
+/* macOS push buttons: 13 px regular text on a raised control surface.
+   The default action uses the accent color; destructive actions keep the
+   push-button shape with system red text. */
 .settings-button {
   display: inline-flex;
-  min-height: 34px;
+  min-height: 28px;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  padding: 0 13px;
-  border: 1px solid transparent;
-  border-radius: 9px;
-  font-size: 11.75px;
-  font-weight: 630;
+  gap: 6px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--settings-text);
+  background: var(--settings-control);
+  box-shadow: var(--settings-control-shadow);
+  font-size: 13px;
+  font-weight: 400;
   white-space: nowrap;
 }
 
 .settings-button svg,
 .settings-link svg {
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .settings-button--compact {
-  min-height: 32px;
-  padding: 0 10px;
-  font-size: 11.5px;
+  min-height: 24px;
+  padding: 0 9px;
+  font-size: 12px;
 }
 
 .settings-button--quiet {
-  border-color: var(--settings-border-strong);
-  color: var(--settings-text-muted);
+  color: var(--settings-text);
   background: var(--settings-control);
 }
 
 .settings-button--primary {
-  color: var(--settings-canvas);
-  background: var(--settings-text);
+  color: var(--settings-accent-text);
+  background: var(--settings-accent);
+  box-shadow: none;
 }
 
 .settings-button--danger {
-  border-color: currentColor;
   color: var(--settings-danger);
-  background: transparent;
+  background: var(--settings-control);
 }
 
 .settings-link {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   padding: 3px;
-  color: var(--settings-text-muted);
+  color: var(--settings-accent);
   background: transparent;
-  font-size: 11.5px;
-  font-weight: 610;
+  font-size: 13px;
+  font-weight: 400;
 }
 
 .settings-link:hover:not(:disabled) {
-  color: var(--settings-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .settings-link--danger {
@@ -757,11 +857,11 @@
   display: flex;
   align-items: flex-start;
   gap: 7px;
-  padding: 9px 10px;
-  border: 1px solid var(--settings-border);
-  border-radius: 9px;
+  padding: 8px 10px;
+  border: 0.5px solid var(--settings-group-border);
+  border-radius: 8px;
   color: var(--settings-text-muted);
-  background: rgba(var(--settings-ink), 0.025);
+  background: var(--settings-group);
   font-size: 13px;
   line-height: 1.45;
 }
@@ -890,11 +990,11 @@
 
 .settings-field input {
   width: 100%;
-  height: 36px;
+  height: 28px;
   min-width: 0;
-  padding: 0 10px;
-  border: 1px solid var(--settings-border-strong);
-  border-radius: 9px;
+  padding: 0 8px;
+  border: 0.5px solid var(--settings-border-strong);
+  border-radius: 6px;
   color: var(--settings-text);
   background: var(--settings-control);
   outline: 0;
@@ -949,15 +1049,12 @@
 }
 .provider-picker__heading h2 {
   margin: 0;
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 600;
-  line-height: 1.5;
+  line-height: 1.4;
 }
 .provider-picker[data-initial-setup="true"] .provider-picker__heading {
   margin-bottom: 8px;
-}
-.provider-picker[data-initial-setup="true"] .provider-picker__heading h2 {
-  font-size: 20px;
 }
 .provider-picker__options {
   display: grid;
@@ -1021,23 +1118,27 @@
   gap: 9px;
 }
 
+/* macOS switch: recessed neutral track when off, accent track when on,
+   white knob in both states. */
 .mimi-switch {
   position: relative;
   display: inline-flex;
-  width: 40px;
-  height: 24px;
+  width: 38px;
+  height: 22px;
   flex: 0 0 auto;
   align-items: center;
   padding: 2px;
   border: 0;
   border-radius: 999px;
-  background: rgba(var(--settings-ink), 0.2);
+  background: rgba(var(--settings-ink), 0.14);
+  box-shadow: inset 0 0 0 0.5px rgba(var(--settings-ink), 0.08);
   cursor: pointer;
   transition: background-color 160ms ease;
 }
 
 .mimi-switch.is-checked {
-  background: var(--settings-text);
+  background: var(--settings-accent);
+  box-shadow: none;
 }
 
 .mimi-switch:disabled {
@@ -1046,17 +1147,16 @@
 }
 
 .mimi-switch__thumb {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   background: #fff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.3);
   transform: translateX(0);
   transition: transform 160ms ease;
 }
 
 .mimi-switch.is-checked .mimi-switch__thumb {
-  background: var(--settings-canvas);
   transform: translateX(16px);
 }
 
@@ -1065,13 +1165,13 @@
 .settings-console input:focus-visible,
 .settings-console summary:focus-visible,
 .settings-console [role="switch"]:focus-visible {
-  outline: 2px solid var(--settings-text);
+  outline: 3px solid var(--settings-focus);
   outline-offset: 2px;
 }
 
 .settings-console input:focus-visible,
 .settings-console select:focus-visible {
-  border-color: rgba(var(--settings-ink), 0.56);
+  border-color: var(--settings-accent);
 }
 
 @media (forced-colors: active) {
@@ -1159,18 +1259,15 @@
 
 @media (max-width: 680px) {
   .settings-console {
-    grid-template-columns: 144px minmax(0, 1fr);
+    grid-template-columns: 168px minmax(0, 1fr);
   }
   .settings-sidebar {
     --settings-sidebar-item-inset: 10px;
     padding: 24px 8px 16px;
   }
   .settings-brand {
-    gap: 8px;
-    padding: 0 10px 25px;
-  }
-  .settings-brand__name {
-    font-size: 24px;
+    padding: 0 10px 18px;
+    font-size: 17px;
   }
   .settings-console__frame {
     padding: 28px 22px;
@@ -1187,8 +1284,12 @@
     gap: 12px;
   }
   .settings-row:has(.settings-select-wrap, .application-audio-picker),
-  .settings-row:has(.font-size-control) {
+  .settings-row:has(.font-size-control),
+  .settings-row:has(> .settings-row__control > .settings-button) {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .settings-row__control:has(> .settings-button) {
+    justify-content: flex-start;
   }
   .settings-row__control:has(.settings-select-wrap, .application-audio-picker) {
     justify-content: stretch;
@@ -1319,7 +1420,7 @@
   background: #aaa;
 }
 .appearance-option.is-selected .appearance-preview {
-  outline: 2px solid var(--settings-text);
+  outline: 3px solid var(--settings-focus);
   outline-offset: 3px;
 }
 .appearance-option:hover .appearance-preview {
@@ -1432,7 +1533,7 @@
   color: var(--settings-text);
   background: var(--settings-selection-soft);
 }
-.session-history__item:focus-visible { outline: 2px solid var(--settings-text-muted); }
+.session-history__item:focus-visible { outline: 3px solid var(--settings-focus); }
 .session-history__item small {
   color: var(--settings-text-faint);
   font-size: 10px;
@@ -1585,7 +1686,7 @@
   cursor: pointer;
 }
 .session-transcript__pagination button:disabled { opacity: 0.4; cursor: default; }
-.session-transcript__pagination button:focus-visible { outline: 2px solid var(--settings-text-muted); }
+.session-transcript__pagination button:focus-visible { outline: 3px solid var(--settings-focus); }
 .session-export__actions {
   display: flex;
   flex-wrap: wrap;
@@ -1794,7 +1895,7 @@
 }
 .service-row__delete:not(:disabled) { color: var(--settings-danger); }
 .service-row button:focus-visible {
-  outline: 2px solid var(--settings-text);
+  outline: 3px solid var(--settings-focus);
   outline-offset: 2px;
 }
 .service-row button:disabled {
@@ -1966,7 +2067,7 @@
   color: var(--settings-canvas);
 }
 .profile-language-choice:focus-visible {
-  outline: 2px solid var(--settings-text);
+  outline: 3px solid var(--settings-focus);
   outline-offset: 2px;
 }
 .profile-language-choice:disabled {
@@ -2011,9 +2112,6 @@
 .subtitle-preview__controls {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 24px;
-  padding: 24px 0 0;
-  border-top: 1px solid var(--settings-border);
 }
 .subtitle-preview__controls .settings-row {
   gap: 16px;
@@ -2023,20 +2121,14 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
   gap: 16px;
-  padding-bottom: 22px;
-  border-bottom: 1px solid var(--settings-border);
 }
 .subtitle-preview__selectors .settings-row {
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+  gap: 6px;
 }
 .subtitle-preview__selectors .settings-select-wrap {
   width: 100%;
-}
-.subtitle-preview__controls .settings-row__label {
-  font-size: 11px;
-  color: var(--settings-text-muted);
 }
 .service-detail .credential-form {
   grid-template-columns: minmax(0, 1fr);
@@ -2108,7 +2200,7 @@
 }
 .subtitle-color-swatch:focus-visible,
 .subtitle-color-picker:has(input:focus-visible) {
-  outline: 2px solid var(--settings-text);
+  outline: 3px solid var(--settings-focus);
   outline-offset: 2px;
 }
 .subtitle-color-picker {
@@ -2148,7 +2240,7 @@
   text-transform: uppercase;
 }
 .subtitle-color-hex:focus-visible {
-  outline: 2px solid var(--settings-text);
+  outline: 3px solid var(--settings-focus);
   outline-offset: 1px;
 }
 .subtitle-color-hex.is-invalid {
@@ -2408,7 +2500,7 @@
   transform: rotate(90deg);
 }
 .settings-diagnostic-preview summary:focus-visible {
-  outline: 2px solid var(--settings-text);
+  outline: 3px solid var(--settings-focus);
   outline-offset: 4px;
 }
 
@@ -2437,7 +2529,7 @@
 
 .settings-diagnostic-preview pre:focus-visible,
 .settings-diagnostic-preview textarea:focus-visible {
-  outline: 2px solid var(--settings-text);
+  outline: 3px solid var(--settings-focus);
   outline-offset: 2px;
 }
 
@@ -2527,9 +2619,9 @@
 }
 .service-credential-toolbar .settings-button,
 .service-detail .credential-form__actions .settings-button {
-  min-height: 32px;
-  padding: 0 10px;
-  font-size: 11.5px;
+  min-height: 24px;
+  padding: 0 9px;
+  font-size: 12px;
 }
 .service-stages,
 .service-stage {
@@ -2685,7 +2777,7 @@
   line-height: 1.5;
 }
 .credential-badge:focus-visible {
-  outline: 2px solid var(--settings-text);
+  outline: 3px solid var(--settings-focus);
   outline-offset: 2px;
 }
 
@@ -2704,10 +2796,10 @@
 .config-input > input { width: 100%; min-width: 0; padding-right: 42px; }
 .config-input__paste { position: absolute; right: 9px; display: flex; padding: 4px; border: 0; background: transparent; color: var(--settings-text-muted); cursor: pointer; }
 .config-input__paste:disabled { opacity: .4; cursor: default; }
-.config-input__paste:focus-visible { outline: 2px solid var(--settings-text-muted); outline-offset: 2px; border-radius: 4px; }
+.config-input__paste:focus-visible { outline: 3px solid var(--settings-focus); outline-offset: 2px; border-radius: 4px; }
 /* A compound field has one focus outline; its action buttons keep their own. */
 .settings-console .config-input:has(> :is(input, textarea):focus-visible) {
-  outline: 2px solid var(--settings-text);
+  outline: 3px solid var(--settings-focus);
   outline-offset: -1px;
 }
 .settings-console .config-input > :is(input, textarea):focus-visible { outline: none; }
@@ -2738,18 +2830,18 @@
   cursor: pointer;
 }
 .saved-credential-input__toggle:disabled { opacity: .4; cursor: default; }
-.saved-credential-input__toggle:focus-visible { outline: 2px solid var(--settings-text-muted); outline-offset: 2px; border-radius: 4px; }
+.saved-credential-input__toggle:focus-visible { outline: 3px solid var(--settings-focus); outline-offset: 2px; border-radius: 4px; }
 @media (max-width: 700px) { .service-stage .settings-field > .config-input-group { grid-column: 1 / -1; } }
 
-/* Session controls share the flat section style of other settings pages. */
+/* Session controls are the first inset group on the Subtitles page. */
 .settings-session-card {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 0;
+}
+.settings-session-card,
+.settings-group {
   margin-bottom: 22px;
-  padding: 0 0 22px;
-  border-bottom: 1px solid var(--settings-border);
-  background: transparent;
 }
 
 .settings-session-control {
@@ -2759,10 +2851,7 @@
   gap: 16px;
 }
 
-.settings-session-control + .settings-session-control {
-  padding-top: 16px;
-  border-top: 1px solid var(--settings-border);
-}
+
 
 .settings-session-control__copy {
   min-width: 0;
@@ -2781,8 +2870,8 @@
 .settings-session-control__heading h2,
 .settings-session-control__heading h3 {
   margin: 0;
-  font-size: 14px;
-  font-weight: 620;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .settings-session-control__heading kbd {
@@ -2793,7 +2882,7 @@
 
 .settings-session-control__copy > p {
   color: var(--settings-text-muted);
-  font-size: 12px;
+  font-size: 11px;
   line-height: 1.6;
 }
 
@@ -2947,7 +3036,7 @@
   cursor: pointer;
 }
 .config-input__expand:disabled { opacity: .4; cursor: default; }
-.config-input__expand:focus-visible { outline: 2px solid var(--settings-text-muted); outline-offset: 2px; }
+.config-input__expand:focus-visible { outline: 3px solid var(--settings-focus); outline-offset: 2px; }
 .config-input--expandable .config-input__paste { top: 6px; }
 .config-input--expanded > textarea {
   box-sizing: border-box;
@@ -2977,7 +3066,7 @@
   color: var(--settings-text-muted); cursor: pointer;
 }
 .config-input__copy:disabled { opacity: .4; cursor: default; }
-.config-input__copy:focus-visible { outline: 2px solid var(--settings-text-muted); outline-offset: 2px; }
+.config-input__copy:focus-visible { outline: 3px solid var(--settings-focus); outline-offset: 2px; }
 .config-input--copyable > input { padding-right: 74px; }
 .config-input--copyable.config-input--expandable > input { padding-right: 106px; }
 .config-input--copyable.config-input--expandable .config-input__expand { right: 73px; }
@@ -3118,21 +3207,23 @@
 }
 .service-detail__header .service-detail__quick-actions { margin: 0; }
 .service-detail__configuration { display: grid; gap: 24px; margin-top: 24px; }
-.service-detail .service-editor-module--setup { padding-top: 0; border-top: 0; }
+/* Each editor module is one inset group, titled inside its box. */
 .service-editor-module {
   min-width: 0;
-  padding: 24px 0 0;
-  border-top: 1px solid var(--settings-border);
+  padding: 12px;
+  border: 0.5px solid var(--settings-group-border);
+  border-radius: 10px;
   margin: 0;
   display: grid;
-  gap: 16px;
+  gap: 12px;
+  background: var(--settings-group);
 }
 .service-editor-module__heading h3 {
   margin: 0;
   color: var(--settings-text);
-  font-size: 14px;
-  font-weight: 650;
-  line-height: 1.5;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
 }
 .service-editor-module > .profile-form { margin: 0; }
 .service-editor-module .credential-panel { border-top: 0; padding-top: 0; }
@@ -3159,7 +3250,7 @@
 @media (max-width: 700px) {
   .service-detail__header { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .service-detail__header .service-detail__quick-actions { justify-content: flex-start; }
-  .service-editor-module { padding: 20px 0 0; }
+  .service-editor-module { padding: 10px; }
   .service-editor-module .service-stage .settings-field,
   .service-editor-module .service-detail__name > .settings-field,
   .service-editor-module--languages .settings-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }

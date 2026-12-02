@@ -24,7 +24,7 @@
   cursor: pointer;
 }
 .session-audio-player__toggle:hover:not(:disabled) { background: var(--settings-selection-soft); }
-.session-audio-player__toggle:focus-visible { outline: 2px solid var(--settings-text-muted); outline-offset: 3px; }
+.session-audio-player__toggle:focus-visible { outline: 3px solid var(--settings-focus); outline-offset: 3px; }
 .session-audio-player__toggle:disabled { opacity: .45; cursor: default; }
 .session-audio-player__toggle svg { width: 16px; height: 16px; }
 .session-audio-player__timeline { display: grid; min-width: 0; gap: 3px; }

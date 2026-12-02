@@ -241,7 +241,7 @@ export function SettingsView() {
                   onClick={() => selectCategory(category.id)}
                 >
                   <Icon name={category.icon} />
-                  <span>{category.label}</span>
+                  <span title={category.label}>{category.label}</span>
                 </button>
               );
             })}
@@ -255,7 +255,7 @@ export function SettingsView() {
               onClick={() => selectCategory("guide")}
             >
               <Icon name="captions-bubble" />
-              <span>{I18N.settings.quickStartNav}</span>
+              <span title={I18N.settings.quickStartNav}>{I18N.settings.quickStartNav}</span>
             </button>
           </div>
         </div>

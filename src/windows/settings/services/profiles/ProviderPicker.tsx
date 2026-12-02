@@ -89,7 +89,6 @@ export function ProviderPicker(
           disabled={disabled}
           variant="default"
           confirmLabel={I18N.settings.confirmAddProfile}
-          confirmIcon="plus"
           onCancel={() => { if(!cancelDisabled) setSelectedProvider(null); }}
           onConfirm={() => onChoose(selectedProvider)}
         >

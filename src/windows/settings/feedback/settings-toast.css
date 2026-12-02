@@ -33,4 +33,4 @@
   cursor: pointer;
 }
 .settings-toast > button:hover { background: var(--settings-selection-soft); }
-.settings-toast > button:focus-visible { outline: 2px solid var(--settings-text); outline-offset: 2px; }
+.settings-toast > button:focus-visible { outline: 3px solid var(--settings-focus); outline-offset: 2px; }

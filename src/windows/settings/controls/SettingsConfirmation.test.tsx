@@ -51,19 +51,19 @@ it("opens a real body modal, focuses Cancel, and retains the destructive confirm
   expect(modal().querySelector("small")).toBeNull();
   expect(confirm().textContent).toBe(I18N.settings.confirmDelete);
   expect(confirm().classList.contains("settings-confirmation__confirm--danger")).toBe(true);
-  expect(confirm().querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+  // macOS dialog buttons are text-only.
+  expect(confirm().querySelector("svg")).toBeNull();
   expect(document.activeElement).toBe(cancel());
   expect([...modal().querySelectorAll("button")].every(button => button.type === "button")).toBe(true);
   await act(() => confirm().click());
   expect(actions.onConfirm).toHaveBeenCalledOnce();
 });
 
-it("shares the modal with normal Add confirmation content, icon, and label", async () => {
-  await render({ variant: "default", confirmLabel: "Add service", confirmIcon: "plus", children: <div className="provider-picker__preview"><h3>Selected service</h3></div> });
+it("shares the modal with normal Add confirmation content and label", async () => {
+  await render({ variant: "default", confirmLabel: "Add service", children: <div className="provider-picker__preview"><h3>Selected service</h3></div> });
   expect(modal().getAttribute("role")).toBe("dialog");
   expect(confirm().textContent).toBe("Add service");
   expect(confirm().classList.contains("settings-confirmation__confirm--default")).toBe(true);
-  expect(confirm().querySelector(".lucide-plus")).not.toBeNull();
   expect(modal().querySelector(".provider-picker__preview h3")?.textContent).toBe("Selected service");
 });
 

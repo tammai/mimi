@@ -5,6 +5,7 @@ import "./select.css";
 
 type MenuStyle = CSSProperties & {
   "--select-hover": string;
+  "--select-hover-text": string;
   "--provider-light-display": string;
   "--provider-dark-display": string;
   "--provider-backing-background": string;
@@ -151,6 +152,8 @@ export function Select({ label, value, options, disabled = false, busy = false, 
       borderColor: theme.getPropertyValue("--select-menu-border"),
       fontFamily: theme.fontFamily,
       "--select-hover": theme.getPropertyValue("--select-hover"),
+      // Optional: surfaces whose highlight is an accent fill also set its text color.
+      "--select-hover-text": theme.getPropertyValue("--select-hover-text"),
       "--provider-light-display": theme.getPropertyValue("--provider-light-display"),
       "--provider-dark-display": theme.getPropertyValue("--provider-dark-display"),
       "--provider-backing-background": theme.getPropertyValue("--provider-backing-background"),

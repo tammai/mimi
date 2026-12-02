@@ -542,7 +542,7 @@ export function SessionExport({ visible, onReaderChange }: { visible: boolean; o
     <SettingsSection id="session-export" title={I18N.settings.sessionExportTitle} hideHeading>
       <div ref={workspace}>
         {!readerOpen && (
-          <>
+          <div className="settings-group">
             <SettingsRow
               label={I18N.settings.retainSessionHistory}
               description={I18N.settings.retainSessionHistoryHelp}
@@ -568,7 +568,7 @@ export function SessionExport({ visible, onReaderChange }: { visible: boolean; o
                 onChange={(recordSessionAudio) => changeSetting({ recordSessionAudio })}
               />
             </SettingsRow>
-          </>
+          </div>
         )}
         <div className={`session-export__details${readerOpen ? " session-export__details--reader" : ""}`}>
           {active && (!readerOpen || !selected) && (
